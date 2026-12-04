@@ -1,0 +1,28 @@
+using HelpDesk.Api.Domain.Entities;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Api.Data;
+
+public class AppDbContext(DbContextOptions<AppDbContext> options)
+    : IdentityDbContext<ApplicationUser, IdentityRole<int>, int>(options)
+{
+    public DbSet<Category> Categories => Set<Category>();
+
+    public DbSet<SubCategory> SubCategories => Set<SubCategory>();
+
+    public DbSet<AssigneeSubCategory> AssigneeSubCategories => Set<AssigneeSubCategory>();
+
+    public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        builder.HasSequence<int>("RequestNumberSeq", "dbo").StartsAt(1).IncrementsBy(1);
+
+        UtcDateTimeOffsetConvention.Apply(builder);
+    }
+}
