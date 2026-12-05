@@ -1,0 +1,42 @@
+<mat-card data-testid="status-api-card">
+  <mat-card-header>
+    <mat-card-title>API status</mat-card-title>
+    <mat-card-subtitle>Browser to API to database</mat-card-subtitle>
+  </mat-card-header>
+
+  <mat-card-content>
+    @if (loading()) {
+      <mat-spinner diameter="32" data-testid="status-loading-spinner" />
+    }
+
+    @if (errorMessage(); as message) {
+      <p class="error" data-testid="status-error-text">{{ message }}</p>
+    }
+
+    @if (health(); as report) {
+      <p>
+        Status: <strong data-testid="status-api-badge">{{ report.status }}</strong>
+      </p>
+      <p>
+        Build: <span data-testid="status-build-text">{{ report.buildNumber }}</span>
+      </p>
+      <ul>
+        @for (check of report.checks; track check.name) {
+          <li data-testid="status-check-item">{{ check.name }}: {{ check.status }} ({{ check.durationMs }} ms)</li>
+        }
+      </ul>
+    }
+
+    @if (info(); as details) {
+      <p data-testid="status-info-text">
+        {{ details.name }} · {{ details.environment }} · {{ details.subCategoryCount }} sub-categories seeded
+      </p>
+    }
+  </mat-card-content>
+
+  <mat-card-actions>
+    <button mat-flat-button type="button" [disabled]="loading()" (click)="refresh()" data-testid="status-refresh-btn">
+      Check again
+    </button>
+  </mat-card-actions>
+</mat-card>
