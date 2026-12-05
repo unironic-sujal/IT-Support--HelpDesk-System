@@ -23,5 +23,41 @@ services:
       - "5100:80"
       - "2525:25"
 
+  api:
+    build:
+      context: ./backend
+      args:
+        BUILD_NUMBER: ${BUILD_NUMBER:-local}
+    depends_on:
+      db:
+        condition: service_healthy
+      smtp4dev:
+        condition: service_started
+    environment:
+      ConnectionStrings__Default: "Server=db,1433;Database=HelpDesk;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      Database__MigrateOnStartup: "true"
+      Features__DevEndpoints: "true"
+      Smtp__Host: smtp4dev
+      Smtp__Port: "25"
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD in .env}
+      Seed__RequesterPassword: ${SEED_REQUESTER_PASSWORD:?Set SEED_REQUESTER_PASSWORD in .env}
+      Seed__AssigneePassword: ${SEED_ASSIGNEE_PASSWORD:?Set SEED_ASSIGNEE_PASSWORD in .env}
+      Ai__Provider: ${AI_PROVIDER:-RuleBased}
+      Ai__ApiKey: ${AI_API_KEY:-}
+      Logging__Console__FormatterName: json
+    ports:
+      - "5080:8080"
+    volumes:
+      - uploads:/app/uploads
+
+  web:
+    build:
+      context: ./frontend
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
 volumes:
   mssql-data:
+  uploads:
