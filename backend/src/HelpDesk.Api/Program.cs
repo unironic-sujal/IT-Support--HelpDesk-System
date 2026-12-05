@@ -4,6 +4,8 @@ using HelpDesk.Api.Common.Health;
 using HelpDesk.Api.Common.Validation;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Entities;
+using HelpDesk.Api.Infrastructure.Ai;
+using HelpDesk.Api.Infrastructure.Email;
 using HelpDesk.Api.Services;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpLogging;
@@ -38,6 +40,8 @@ builder.Services
 builder.Services.AddScoped<DbSeeder>();
 builder.Services.AddScoped<DbInitializer>();
 builder.Services.AddScoped<ISystemInfoService, SystemInfoService>();
+builder.Services.AddHelpDeskEmail(builder.Configuration);
+builder.Services.AddHelpDeskAi(builder.Configuration);
 
 builder.Services.AddControllers(options => options.Filters.Add<ValidationActionFilter>());
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
