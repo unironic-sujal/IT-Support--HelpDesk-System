@@ -80,3 +80,15 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  docker-build:
+    name: docker-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Validate compose file
+        run: docker compose --env-file .env.example config --quiet
+
+      - name: Build images
+        run: docker compose --env-file .env.example build
