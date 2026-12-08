@@ -1,0 +1,51 @@
+using System.Globalization;
+using HelpDesk.Api.Data;
+using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Api.Services;
+
+public interface ISettingsService
+{
+    Task LoadAsync(CancellationToken cancellationToken = default);
+
+    int GetInt(string key);
+
+    int GetSlaTargetMinutes(Priority priority);
+}
+
+/// <summary>Reads AppSettings once at startup and keeps them in memory. Change a value, then restart the API.</summary>
+public sealed class SettingsService(IServiceScopeFactory scopeFactory) : ISettingsService
+{
+    private volatile IReadOnlyDictionary<string, string>? values;
+
+    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        values = await db.AppSettings
+            .AsNoTracking()
+            .ToDictionaryAsync(setting => setting.Key, setting => setting.Value, cancellationToken);
+    }
+
+    public int GetInt(string key)
+    {
+        var current = values ?? throw new InvalidOperationException("Settings have not been loaded yet.");
+        if (!current.TryGetValue(key, out var raw))
+        {
+            throw new InvalidOperationException($"Setting {key} is missing.");
+        }
+
+        return int.Parse(raw, CultureInfo.InvariantCulture);
+    }
+
+    public int GetSlaTargetMinutes(Priority priority) => GetInt(priority switch
+    {
+        Priority.Critical => SettingKeys.SlaCritical,
+        Priority.High => SettingKeys.SlaHigh,
+        Priority.Medium => SettingKeys.SlaMedium,
+        Priority.Low => SettingKeys.SlaLow,
+        _ => throw new ArgumentOutOfRangeException(nameof(priority), priority, "Unknown priority."),
+    });
+}

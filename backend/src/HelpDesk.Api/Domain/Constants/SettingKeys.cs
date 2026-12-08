@@ -1,0 +1,13 @@
+namespace HelpDesk.Api.Domain.Constants;
+
+public static class SettingKeys
+{
+    public const string SlaCritical = "Sla.Critical.Minutes";
+    public const string SlaHigh = "Sla.High.Minutes";
+    public const string SlaMedium = "Sla.Medium.Minutes";
+    public const string SlaLow = "Sla.Low.Minutes";
+    public const string AuthMaxFailedAccessAttempts = "Auth.MaxFailedAccessAttempts";
+    public const string AuthLockoutMinutes = "Auth.LockoutMinutes";
+    public const string AuthJwtExpiryMinutes = "Auth.JwtExpiryMinutes";
+    public const string AuthLoginRateLimitPerMinute = "Auth.LoginRateLimitPerMinute";
+}
