@@ -1,9 +1,14 @@
+using HelpDesk.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.Api.Data;
 
-/// <summary>Applies migrations (waiting for SQL Server to be ready) and then runs the seeder.</summary>
-public sealed class DbInitializer(AppDbContext db, DbSeeder seeder, ILogger<DbInitializer> logger)
+/// <summary>Applies migrations (waiting for SQL Server), loads the settings, then runs the seeder.</summary>
+public sealed class DbInitializer(
+    AppDbContext db,
+    ISettingsService settings,
+    IServiceProvider services,
+    ILogger<DbInitializer> logger)
 {
     private const int MaxAttempts = 10;
 
@@ -27,7 +32,9 @@ public sealed class DbInitializer(AppDbContext db, DbSeeder seeder, ILogger<DbIn
             }
         }
 
-        await seeder.SeedAsync(cancellationToken);
+        await settings.LoadAsync(cancellationToken);
+        await services.GetRequiredService<DbSeeder>().SeedAsync(cancellationToken);
+
         logger.LogInformation("Database migrated and seeded.");
     }
 }
