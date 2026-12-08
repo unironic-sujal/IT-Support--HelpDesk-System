@@ -26,6 +26,7 @@ public sealed class GlobalExceptionHandler(
                 "Validation failed",
                 "One or more fields are invalid.",
                 GroupErrors(validation)),
+            UnauthorizedException unauthorized => Create(StatusCodes.Status401Unauthorized, "Unauthorized", unauthorized.Message),
             NotFoundException notFound => Create(StatusCodes.Status404NotFound, "Not found", notFound.Message),
             ConflictException conflict => Create(StatusCodes.Status409Conflict, "Conflict", conflict.Message),
             ForbiddenException forbidden => Create(StatusCodes.Status403Forbidden, "Forbidden", forbidden.Message),
