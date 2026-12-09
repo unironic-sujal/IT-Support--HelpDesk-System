@@ -16,6 +16,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
 
+    public DbSet<Request> Requests => Set<Request>();
+
+    public DbSet<RequestHistory> RequestHistories => Set<RequestHistory>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
