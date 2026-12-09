@@ -1,0 +1,76 @@
+<div class="header">
+  <h1>My Requests</h1>
+  <a mat-flat-button routerLink="/requests/new" data-testid="my-requests-new-btn">Raise a request</a>
+</div>
+
+@if (loading()) {
+  <mat-spinner diameter="32" data-testid="my-requests-loading-spinner" />
+}
+
+@if (errorMessage(); as message) {
+  <p class="error" role="alert" data-testid="my-requests-error-text">
+    {{ message }}
+    <button mat-button type="button" (click)="load()" data-testid="my-requests-retry-btn">Retry</button>
+  </p>
+}
+
+@if (result(); as data) {
+  @if (data.totalCount === 0) {
+    <mat-card data-testid="my-requests-empty-card">
+      <mat-card-content>
+        <p data-testid="my-requests-empty-text">You have not raised any requests yet.</p>
+      </mat-card-content>
+    </mat-card>
+  } @else {
+    <table mat-table [dataSource]="data.items" data-testid="my-requests-table">
+      <ng-container matColumnDef="reference">
+        <th mat-header-cell *matHeaderCellDef>Reference</th>
+        <td mat-cell *matCellDef="let row">
+          <a [routerLink]="['/requests', row.id]" data-testid="my-requests-link">{{ row.reference }}</a>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="title">
+        <th mat-header-cell *matHeaderCellDef>Title</th>
+        <td mat-cell *matCellDef="let row">{{ row.title }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="subCategory">
+        <th mat-header-cell *matHeaderCellDef>Sub-category</th>
+        <td mat-cell *matCellDef="let row">{{ row.subCategory }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="priority">
+        <th mat-header-cell *matHeaderCellDef>Priority</th>
+        <td mat-cell *matCellDef="let row"><app-priority-badge [priority]="row.priority" /></td>
+      </ng-container>
+
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef>Status</th>
+        <td mat-cell *matCellDef="let row"><app-status-badge [status]="row.status" /></td>
+      </ng-container>
+
+      <ng-container matColumnDef="assignee">
+        <th mat-header-cell *matHeaderCellDef>Assignee</th>
+        <td mat-cell *matCellDef="let row">{{ row.assigneeName ?? 'Unassigned' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="createdAt">
+        <th mat-header-cell *matHeaderCellDef>Created</th>
+        <td mat-cell *matCellDef="let row">{{ row.createdAt | date: 'medium' }}</td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns" data-testid="my-requests-row"></tr>
+    </table>
+
+    <mat-paginator
+      [length]="data.totalCount"
+      [pageIndex]="data.page - 1"
+      [pageSize]="data.pageSize"
+      [pageSizeOptions]="pageSizeOptions"
+      (page)="onPage($event)"
+      data-testid="my-requests-paginator"
+    />
+  }
+}
