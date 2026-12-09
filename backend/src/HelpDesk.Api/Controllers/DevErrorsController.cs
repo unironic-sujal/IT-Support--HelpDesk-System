@@ -3,10 +3,12 @@ using FluentValidation.Results;
 using HelpDesk.Api.Common.Dev;
 using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Dtos;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HelpDesk.Api.Controllers;
 
+[AllowAnonymous]
 [ApiController]
 [DevEndpointsOnly]
 [Route("api/dev")]

@@ -3,13 +3,13 @@ using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Common.Health;
 using HelpDesk.Api.Common.Validation;
 using HelpDesk.Api.Data;
-using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Infrastructure.Ai;
+using HelpDesk.Api.Infrastructure.Auth;
 using HelpDesk.Api.Infrastructure.Email;
+using HelpDesk.Api.Infrastructure.Security;
 using HelpDesk.Api.Services;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpLogging;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -23,25 +23,17 @@ if (string.IsNullOrWhiteSpace(connectionString))
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
-
-builder.Services
-    .AddIdentityCore<ApplicationUser>(options =>
-    {
-        options.User.RequireUniqueEmail = true;
-        options.Password.RequiredLength = 8;
-        options.Password.RequireUppercase = true;
-        options.Password.RequireLowercase = true;
-        options.Password.RequireDigit = true;
-        options.Password.RequireNonAlphanumeric = true;
-    })
-    .AddRoles<IdentityRole<int>>()
-    .AddEntityFrameworkStores<AppDbContext>();
+builder.Services.AddSingleton<ISettingsService, SettingsService>();
+builder.Services.AddHelpDeskIdentity();
 
 builder.Services.AddScoped<DbSeeder>();
 builder.Services.AddScoped<DbInitializer>();
 builder.Services.AddScoped<ISystemInfoService, SystemInfoService>();
+
 builder.Services.AddHelpDeskEmail(builder.Configuration);
 builder.Services.AddHelpDeskAi(builder.Configuration);
+builder.Services.AddHelpDeskAuth(builder.Configuration);
+builder.Services.AddHelpDeskSecurity(builder.Configuration);
 
 builder.Services.AddControllers(options => options.Filters.Add<ValidationActionFilter>());
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
@@ -62,11 +54,19 @@ builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseHttpLogging();
+app.UseSecurityHeaders();
 
-app.MapOpenApi();
+if (app.Configuration.GetValue<bool>("Security:HttpsRedirection"))
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+
+app.MapOpenApi().AllowAnonymous();
 app.UseSwaggerUI(options =>
 {
     options.SwaggerEndpoint("/openapi/v1.json", "HelpDesk API v1");
@@ -74,13 +74,22 @@ app.UseSwaggerUI(options =>
     options.DocumentTitle = "HelpDesk IT Support API";
 });
 
+app.UseCors(SecurityServiceCollectionExtensions.CorsPolicyName);
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapControllers();
-app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponseWriter.WriteAsync });
+app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponseWriter.WriteAsync }).AllowAnonymous();
 
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<DbInitializer>().InitializeAsync();
+}
+else
+{
+    await app.Services.GetRequiredService<ISettingsService>().LoadAsync();
 }
 
 await app.RunAsync();
