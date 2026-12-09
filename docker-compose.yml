@@ -44,6 +44,7 @@ services:
       Seed__AssigneePassword: ${SEED_ASSIGNEE_PASSWORD:?Set SEED_ASSIGNEE_PASSWORD in .env}
       Ai__Provider: ${AI_PROVIDER:-RuleBased}
       Ai__ApiKey: ${AI_API_KEY:-}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
       Logging__Console__FormatterName: json
     ports:
       - "5080:8080"
