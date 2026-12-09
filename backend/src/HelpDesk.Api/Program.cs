@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Common.Health;
@@ -29,13 +30,17 @@ builder.Services.AddHelpDeskIdentity();
 builder.Services.AddScoped<DbSeeder>();
 builder.Services.AddScoped<DbInitializer>();
 builder.Services.AddScoped<ISystemInfoService, SystemInfoService>();
+builder.Services.AddScoped<ICatalogService, CatalogService>();
+builder.Services.AddScoped<IRequestService, RequestService>();
 
 builder.Services.AddHelpDeskEmail(builder.Configuration);
 builder.Services.AddHelpDeskAi(builder.Configuration);
 builder.Services.AddHelpDeskAuth(builder.Configuration);
 builder.Services.AddHelpDeskSecurity(builder.Configuration);
 
-builder.Services.AddControllers(options => options.Filters.Add<ValidationActionFilter>());
+builder.Services
+    .AddControllers(options => options.Filters.Add<ValidationActionFilter>())
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
 builder.Services.AddProblemDetails(options =>
