@@ -2,10 +2,12 @@ using HelpDesk.Api.Common.Dev;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Infrastructure.Ai;
 using HelpDesk.Api.Infrastructure.Email;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HelpDesk.Api.Controllers;
 
+[AllowAnonymous]
 [ApiController]
 [DevEndpointsOnly]
 [Route("api/dev")]
