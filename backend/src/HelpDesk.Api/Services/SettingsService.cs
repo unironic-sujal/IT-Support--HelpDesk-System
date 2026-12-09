@@ -2,7 +2,9 @@ using System.Globalization;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Enums;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace HelpDesk.Api.Services;
 
@@ -27,6 +29,14 @@ public sealed class SettingsService(IServiceScopeFactory scopeFactory) : ISettin
         values = await db.AppSettings
             .AsNoTracking()
             .ToDictionaryAsync(setting => setting.Key, setting => setting.Value, cancellationToken);
+
+        var identityOptions = scope.ServiceProvider.GetService<IOptions<IdentityOptions>>()?.Value;
+        if (identityOptions is not null)
+        {
+            identityOptions.Lockout.AllowedForNewUsers = true;
+            identityOptions.Lockout.MaxFailedAccessAttempts = GetInt(SettingKeys.AuthMaxFailedAccessAttempts);
+            identityOptions.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(GetInt(SettingKeys.AuthLockoutMinutes));
+        }
     }
 
     public int GetInt(string key)

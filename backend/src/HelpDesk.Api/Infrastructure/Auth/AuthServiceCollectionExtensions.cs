@@ -1,6 +1,5 @@
 using System.Text;
 using HelpDesk.Api.Data;
-using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -24,16 +23,10 @@ public static class AuthServiceCollectionExtensions
                 options.Password.RequireLowercase = true;
                 options.Password.RequireDigit = true;
                 options.Password.RequireNonAlphanumeric = true;
+                options.Lockout.AllowedForNewUsers = true;
             })
             .AddRoles<IdentityRole<int>>()
             .AddEntityFrameworkStores<AppDbContext>();
-
-        services.AddOptions<IdentityOptions>().Configure<ISettingsService>((options, settings) =>
-        {
-            options.Lockout.AllowedForNewUsers = true;
-            options.Lockout.MaxFailedAccessAttempts = settings.GetInt(SettingKeys.AuthMaxFailedAccessAttempts);
-            options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(settings.GetInt(SettingKeys.AuthLockoutMinutes));
-        });
 
         return services;
     }
