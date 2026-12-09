@@ -1,0 +1,82 @@
+<a mat-button [routerLink]="backPath()" data-testid="request-detail-back-link">Back</a>
+
+@if (loading()) {
+  <mat-spinner diameter="32" data-testid="request-detail-loading-spinner" />
+}
+
+@if (notFound()) {
+  <mat-card>
+    <mat-card-content>
+      <p data-testid="request-detail-not-found-text">This request was not found.</p>
+    </mat-card-content>
+  </mat-card>
+}
+
+@if (errorMessage(); as message) {
+  <p class="error" role="alert" data-testid="request-detail-error-text">{{ message }}</p>
+}
+
+@if (detail(); as request) {
+  <mat-card data-testid="request-detail-card">
+    <mat-card-header>
+      <mat-card-title>
+        <span data-testid="request-detail-reference-text">{{ request.reference }}</span>
+      </mat-card-title>
+      <mat-card-subtitle data-testid="request-detail-title-text">{{ request.title }}</mat-card-subtitle>
+    </mat-card-header>
+
+    <mat-card-content>
+      <p>
+        <app-priority-badge [priority]="request.priority" />
+        <app-status-badge [status]="request.status" />
+      </p>
+
+      <dl class="details">
+        <dt>Category</dt>
+        <dd>{{ request.category }} / {{ request.subCategory }}</dd>
+        <dt>Requester</dt>
+        <dd>{{ request.requesterName }}</dd>
+        <dt>Assignee</dt>
+        <dd>{{ request.assigneeName ?? 'Unassigned' }}</dd>
+        @if (request.assetTag) {
+          <dt>Asset tag</dt>
+          <dd data-testid="request-detail-asset-tag-text">{{ request.assetTag }}</dd>
+        }
+        @if (request.deviceType) {
+          <dt>Device type</dt>
+          <dd>{{ request.deviceType }}</dd>
+        }
+        @if (request.targetSystem) {
+          <dt>System or application</dt>
+          <dd>{{ request.targetSystem }}</dd>
+        }
+        <dt>Created</dt>
+        <dd>{{ request.createdAt | date: 'medium' }}</dd>
+        <dt>Last updated</dt>
+        <dd>{{ request.updatedAt | date: 'medium' }}</dd>
+        @if (request.resolvedAt) {
+          <dt>Resolved</dt>
+          <dd>{{ request.resolvedAt | date: 'medium' }}</dd>
+        }
+      </dl>
+
+      <h2>Description</h2>
+      <p class="description" data-testid="request-detail-description-text">{{ request.description }}</p>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card class="history" data-testid="request-history-card">
+    <mat-card-header>
+      <mat-card-title>History</mat-card-title>
+    </mat-card-header>
+    <mat-card-content>
+      <ol class="timeline">
+        @for (entry of history(); track entry.id) {
+          <li data-testid="request-history-item">
+            <strong>{{ entry.createdAt | date: 'medium' }}</strong> · {{ entry.actorName }} · {{ describeEvent(entry) }}
+          </li>
+        }
+      </ol>
+    </mat-card-content>
+  </mat-card>
+}
