@@ -1,0 +1,100 @@
+<mat-card data-testid="new-request-card">
+  <mat-card-header>
+    <mat-card-title>Raise a request</mat-card-title>
+  </mat-card-header>
+
+  <mat-card-content>
+    @if (loadError(); as message) {
+      <p class="error" role="alert" data-testid="new-request-load-error-text">{{ message }}</p>
+    }
+
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      @if (formError(); as message) {
+        <p class="error" role="alert" data-testid="new-request-error-text">{{ message }}</p>
+      }
+
+      <mat-form-field appearance="outline">
+        <mat-label>Sub-category</mat-label>
+        <mat-select
+          formControlName="subCategoryId"
+          (selectionChange)="onSubCategoryChange($event.value)"
+          data-testid="new-request-subcategory-select"
+        >
+          @for (item of subCategories(); track item.id) {
+            <mat-option [value]="item.id">{{ item.name }}</mat-option>
+          }
+        </mat-select>
+        <mat-error>{{ errorText(form.controls.subCategoryId, 'Sub-category') }}</mat-error>
+      </mat-form-field>
+
+      @if (selected(); as subCategory) {
+        <p class="hint" data-testid="new-request-subcategory-description-text">{{ subCategory.description }}</p>
+        <p>
+          Priority:
+          <span data-testid="new-request-priority-badge">
+            <app-priority-badge [priority]="subCategory.defaultPriority" />
+          </span>
+        </p>
+      }
+
+      @if (plan().blocked) {
+        <p class="error" role="alert" data-testid="new-request-vpn-blocked-text">
+          VPN Access requests are not available yet. They arrive in a later sprint.
+        </p>
+      }
+
+      <mat-form-field appearance="outline">
+        <mat-label>Title</mat-label>
+        <input matInput formControlName="title" data-testid="new-request-title-input" />
+        <mat-error>{{ errorText(form.controls.title, 'Title') }}</mat-error>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Description</mat-label>
+        <textarea matInput rows="5" formControlName="description" data-testid="new-request-description-input"></textarea>
+        <mat-error>{{ errorText(form.controls.description, 'Description') }}</mat-error>
+      </mat-form-field>
+
+      @if (plan().assetTag !== 'Hidden') {
+        <mat-form-field appearance="outline">
+          <mat-label>Asset tag{{ plan().assetTag === 'Required' ? ' (required)' : '' }}</mat-label>
+          <input matInput formControlName="assetTag" data-testid="new-request-asset-tag-input" />
+          <mat-hint>Letters, digits and hyphens, 3 to 20 characters</mat-hint>
+          <mat-error>{{ errorText(form.controls.assetTag, 'Asset tag') }}</mat-error>
+        </mat-form-field>
+      }
+
+      @if (plan().deviceType !== 'Hidden') {
+        <mat-form-field appearance="outline">
+          <mat-label>Device type{{ plan().deviceType === 'Required' ? ' (required)' : '' }}</mat-label>
+          <mat-select formControlName="deviceType" data-testid="new-request-device-type-select">
+            @for (type of deviceTypes; track type) {
+              <mat-option [value]="type">{{ type }}</mat-option>
+            }
+          </mat-select>
+          <mat-error>{{ errorText(form.controls.deviceType, 'Device type') }}</mat-error>
+        </mat-form-field>
+      }
+
+      @if (plan().targetSystem !== 'Hidden') {
+        <mat-form-field appearance="outline">
+          <mat-label>System or application (required)</mat-label>
+          <input matInput formControlName="targetSystem" data-testid="new-request-target-system-input" />
+          <mat-error>{{ errorText(form.controls.targetSystem, 'System or application') }}</mat-error>
+        </mat-form-field>
+      }
+
+      <div class="actions">
+        <button
+          mat-flat-button
+          type="submit"
+          [disabled]="submitting() || plan().blocked"
+          data-testid="new-request-submit-btn"
+        >
+          Submit request
+        </button>
+        <a mat-button routerLink="/my-requests" data-testid="new-request-cancel-link">Cancel</a>
+      </div>
+    </form>
+  </mat-card-content>
+</mat-card>
