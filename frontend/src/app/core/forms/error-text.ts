@@ -1,0 +1,30 @@
+import { AbstractControl } from '@angular/forms';
+
+/** The first message to show for a control: client validation first, then the API's field error. */
+export function errorText(control: AbstractControl, label: string): string | null {
+  const errors = control.errors;
+  if (!errors) {
+    return null;
+  }
+
+  if (errors['required']) {
+    return `${label} is required.`;
+  }
+  if (errors['email']) {
+    return 'Enter a valid email address.';
+  }
+  if (errors['minlength']) {
+    return `${label} is too short.`;
+  }
+  if (errors['maxlength']) {
+    return `${label} is too long.`;
+  }
+  if (errors['pattern']) {
+    return `${label} is not in the expected format.`;
+  }
+  if (typeof errors['server'] === 'string') {
+    return errors['server'];
+  }
+
+  return `${label} is not valid.`;
+}
