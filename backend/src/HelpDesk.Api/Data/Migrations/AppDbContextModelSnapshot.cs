@@ -351,6 +351,221 @@ namespace HelpDesk.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.Request", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AssetTag")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset?>("AssignedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("AssigneeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<byte?>("DeviceType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("HoldReason")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte>("Priority")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(9)
+                        .HasColumnType("nvarchar(9)")
+                        .HasComputedColumnSql("'IT-' + RIGHT('00000' + CONVERT(varchar(10), [RequestNumber]), 6)", true);
+
+                    b.Property<int>("ReopenCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RequestNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValueSql("NEXT VALUE FOR dbo.RequestNumberSeq");
+
+                    b.Property<int>("RequesterId")
+                        .HasColumnType("int");
+
+                    b.Property<byte?>("ResolutionType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("SlaAtRiskAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("SlaConsumedSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("SlaDueAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("SlaRunStartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("SlaTargetMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int>("SubCategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TargetSystem")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte?>("VpnDurationMonths")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateOnly?>("VpnExpiryDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("VpnReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateOnly?>("VpnStartDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_Requests_Unassigned")
+                        .HasFilter("[Status] = 1 AND [AssigneeId] IS NULL");
+
+                    b.HasIndex("Reference")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Requests_Reference");
+
+                    b.HasIndex("RequestNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Requests_RequestNumber");
+
+                    b.HasIndex("SlaDueAt")
+                        .HasDatabaseName("IX_Requests_SlaDue")
+                        .HasFilter("[SlaDueAt] IS NOT NULL");
+
+                    b.HasIndex("VpnExpiryDate")
+                        .HasDatabaseName("IX_Requests_VpnExpiry")
+                        .HasFilter("[VpnExpiryDate] IS NOT NULL");
+
+                    b.HasIndex("AssigneeId", "Status")
+                        .HasDatabaseName("IX_Requests_Assignee_Status");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("AssigneeId", "Status"), new[] { "Priority", "SlaDueAt" });
+
+                    b.HasIndex("RequesterId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_Requests_Requester_Created");
+
+                    b.HasIndex("SubCategoryId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_Requests_SubCategory_Created");
+
+                    b.HasIndex("Status", "Priority", "CreatedAt")
+                        .IsDescending(false, false, true)
+                        .HasDatabaseName("IX_Requests_Status_Priority");
+
+                    b.ToTable("Requests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Requests_DeviceType", "[DeviceType] IS NULL OR [DeviceType] BETWEEN 1 AND 6");
+
+                            t.HasCheckConstraint("CK_Requests_HoldReason", "([Status] = 3 AND [HoldReason] IN (1, 2, 3)) OR ([Status] <> 3 AND [HoldReason] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Requests_Priority", "[Priority] BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_Requests_ResolutionType", "([Status] = 4 AND [ResolutionType] IN (1, 2)) OR ([Status] <> 4 AND [ResolutionType] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Requests_ResolvedAt", "([Status] = 4 AND [ResolvedAt] IS NOT NULL) OR ([Status] <> 4 AND [ResolvedAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Requests_Status", "[Status] BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_Requests_VpnDuration", "[VpnDurationMonths] IS NULL OR [VpnDurationMonths] BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("CK_Requests_VpnFields", "([VpnStartDate] IS NULL AND [VpnDurationMonths] IS NULL AND [VpnReason] IS NULL) OR ([VpnStartDate] IS NOT NULL AND [VpnDurationMonths] IS NOT NULL AND [VpnReason] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestHistory", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("ActorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte>("EventType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("NewValue")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("OldValue")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("RequestId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("RequestId", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_RequestHistory_Request");
+
+                    b.ToTable("RequestHistory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RequestHistory_EventType", "[EventType] BETWEEN 1 AND 10");
+                        });
+                });
+
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.SubCategory", b =>
                 {
                     b.Property<int>("Id")
@@ -766,6 +981,50 @@ namespace HelpDesk.Api.Data.Migrations
                     b.Navigation("Assignee");
 
                     b.Navigation("SubCategory");
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.Request", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "Assignee")
+                        .WithMany()
+                        .HasForeignKey("AssigneeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "Requester")
+                        .WithMany()
+                        .HasForeignKey("RequesterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.SubCategory", "SubCategory")
+                        .WithMany()
+                        .HasForeignKey("SubCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assignee");
+
+                    b.Navigation("Requester");
+
+                    b.Navigation("SubCategory");
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestHistory", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "ActorUser")
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.Request", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ActorUser");
+
+                    b.Navigation("Request");
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.SubCategory", b =>
