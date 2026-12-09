@@ -1,0 +1,29 @@
+.details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0;
+}
+
+.description {
+  white-space: pre-wrap;
+}
+
+.history {
+  margin-top: 16px;
+}
+
+.timeline {
+  padding-left: 20px;
+}
+
+.error {
+  color: #b3261e;
+}
