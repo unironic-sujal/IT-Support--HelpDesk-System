@@ -1,0 +1,38 @@
+using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Dtos;
+using HelpDesk.Api.Infrastructure.Auth;
+using HelpDesk.Api.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace HelpDesk.Api.Controllers;
+
+[ApiController]
+[Route("api/requests")]
+public sealed class RequestsController(IRequestService requests, ICurrentUser currentUser) : ControllerBase
+{
+    [HttpPost]
+    [Authorize(Roles = Roles.Requester)]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<RequestDetailDto>> Create([FromBody] CreateRequestDto dto, CancellationToken cancellationToken)
+    {
+        var created = await requests.CreateAsync(currentUser.Id, dto, cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+    }
+
+    [HttpGet("mine")]
+    [Authorize(Roles = Roles.Requester)]
+    [ProducesResponseType<PagedResult<RequestListItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<RequestListItemDto>>> GetMine([FromQuery] MyRequestsQuery query, CancellationToken cancellationToken) =>
+        Ok(await requests.GetMineAsync(currentUser.Id, query, cancellationToken));
+
+    [HttpGet("{id:int}")]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestDetailDto>> GetById(int id, CancellationToken cancellationToken) =>
+        Ok(await requests.GetByIdAsync(currentUser.Id, currentUser.Role, id, cancellationToken));
+
+    [HttpGet("{id:int}/history")]
+    [ProducesResponseType<IReadOnlyList<HistoryEntryDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<HistoryEntryDto>>> GetHistory(int id, CancellationToken cancellationToken) =>
+        Ok(await requests.GetHistoryAsync(currentUser.Id, currentUser.Role, id, cancellationToken));
+}
