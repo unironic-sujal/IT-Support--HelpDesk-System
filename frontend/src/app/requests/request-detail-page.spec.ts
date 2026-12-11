@@ -32,6 +32,7 @@ const detail: RequestDetail = {
   sla: { state: 'Paused', dueAt: null, targetMinutes: 1440, usedMinutes: 200, remainingMinutes: 1240 },
   actions: [],
   priorityOptions: [],
+  assigneeOptions: [],
   rowVersion: 'AAAAAAAAB9E=',
 };
 
@@ -118,6 +119,27 @@ describe('RequestDetailPage', () => {
     expect(find(element, 'comment-internal-tab-btn')).not.toBeNull();
     expect(find(element, 'comment-internal-chip')?.textContent).toContain('Internal note');
     expect(find(element, 'request-sla-badge-text')?.textContent).toContain('On track');
+  });
+
+  it('offers an Admin the assign card with the Assignees and their workload', async () => {
+    const adminDetail: RequestDetail = {
+      ...staffDetail,
+      assigneeName: 'Sam Assignee',
+      actions: ['Assign', 'AddInternalNote'],
+      assigneeOptions: [
+        { id: 3, fullName: 'Neha Assignee', openRequests: 2, isAvailable: true, isCurrent: false },
+        { id: 4, fullName: 'Sam Assignee', openRequests: 5, isAvailable: true, isCurrent: true },
+        { id: 5, fullName: 'Omar Assignee', openRequests: 1, isAvailable: false, isCurrent: false },
+      ],
+    };
+    const element = await render({ getById: () => of(adminDetail), getHistory: () => of(history) }, 'Admin');
+
+    const card = find(element, 'assign-card');
+    expect(card?.textContent).toContain('Reassign request');
+    expect(card?.textContent).toContain('Neha Assignee · 2 open');
+    expect(card?.textContent).toContain('Omar Assignee · 1 open · unavailable');
+    expect(card?.textContent).toContain('Sam Assignee · 5 open · current');
+    expect(find(element, 'priority-card')).toBeNull();
   });
 
   it('opens the resolve panel and asks for the resolution before sending', async () => {

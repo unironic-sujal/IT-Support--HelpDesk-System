@@ -209,6 +209,10 @@
           </dl>
         </article>
 
+        @if (can('Assign')) {
+          <app-assign-card [request]="request" (done)="applyChange($event)" (stale)="refresh()" />
+        }
+
         @if (can('ChangePriority')) {
           <app-priority-card [request]="request" (done)="applyChange($event)" (stale)="refresh()" />
         }

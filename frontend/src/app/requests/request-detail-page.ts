@@ -16,6 +16,7 @@ import { Icon } from '../shared/ui/icon';
 import { EmptyState, ErrorState } from '../shared/ui/state-panels';
 import { SLA_TONE_TEXT } from '../shared/ui/sla-text';
 import { HoldReason, RequestStatus } from '../core/api/requests.models';
+import { AssignCard } from './detail/assign-card';
 import { ConversationPanel } from './detail/conversation-panel';
 import { PriorityCard } from './detail/priority-card';
 import { WorkflowPanel, WorkflowPanelKind } from './detail/workflow-panel';
@@ -34,7 +35,7 @@ const STAFF_HOLD_NOTICES: Record<HoldReason, string> = {
 
 @Component({
   selector: 'app-request-detail-page',
-  imports: [ConversationPanel, DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, PriorityCard, RouterLink, StatusBadge, WorkflowPanel],
+  imports: [AssignCard, ConversationPanel, DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, PriorityCard, RouterLink, StatusBadge, WorkflowPanel],
   templateUrl: './request-detail-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -111,7 +112,10 @@ export class RequestDetailPage {
       case 'PriorityChanged':
         return `Priority changed: ${entry.oldValue ?? 'unknown'} to ${entry.newValue ?? 'unknown'}`;
       case 'Assigned':
-        return entry.newValue ? `Assigned to ${entry.newValue}` : 'Assignee removed';
+        if (!entry.newValue) {
+          return 'Assignee removed';
+        }
+        return entry.oldValue ? `Reassigned from ${entry.oldValue} to ${entry.newValue}` : `Assigned to ${entry.newValue}`;
       case 'ApprovalRequested':
         return 'Approval requested';
       case 'Approved':
