@@ -9,7 +9,9 @@ Sprint 1 (sign in, raise a request, see it) is complete: login with lockout and 
 routes, request creation with priority and history, and Playwright API and UI tests that run in CI.
 Sprint 2 is under way. The API now has the status workflow (valid transitions, 409 for the rest, concurrent-edit
 protection), reopen, priority changes with a reason, an SLA clock that pauses while a request is on hold,
-comments and internal notes, and automatic assignment to the least busy Assignee. The screens for these follow.
+comments and internal notes, and automatic assignment to the least busy Assignee. The screens are in place too:
+the Assigned Requests queue (most urgent first, with live SLA text) and the request workbench with start, hold,
+resume, resolve, reopen, priority change, and the conversation with internal notes.
 
 ## Architecture
 
@@ -155,8 +157,7 @@ The 80% service-layer coverage target is tracked, not enforced.
 
 ## Known issues
 
-- The workflow, priority, comment and assignment endpoints exist, but their screens, the notification emails and the
-  Admin assignment screen are still to come in Sprint 2. Attachments arrive in Sprint 3.
+- The notification emails and the Admin assignment screen are still to come in Sprint 2. Attachments arrive in Sprint 3.
 - VPN Access requests are refused until Sprint 3 (US-14.1).
 - `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
 - No Content-Security-Policy yet (Sprint 4 hardening).
