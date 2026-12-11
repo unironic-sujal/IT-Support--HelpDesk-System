@@ -12,6 +12,9 @@ protection), reopen, priority changes with a reason, an SLA clock that pauses wh
 comments and internal notes, and automatic assignment to the least busy Assignee. The screens are in place too:
 the Assigned Requests queue (most urgent first, with live SLA text) and the request workbench with start, hold,
 resume, resolve, reopen, priority change, and the conversation with internal notes.
+Emails go out for a new request, an assignment, every status change, a resolution (with the resolution comment),
+a reopen, and to the Admins when no Assignee is available. They are sent in the background, so a mail problem is
+logged and never breaks the action. Open them in smtp4dev.
 
 ## Architecture
 
@@ -94,6 +97,7 @@ Local secrets live in user-secrets, never in files:
 | `Database__MigrateOnStartup` | Apply migrations and seed on startup |
 | `Features__DevEndpoints` | Developer-only endpoints under `/api/dev` (never enable outside dev and test) |
 | `Smtp__Host`, `Smtp__Port`, `Smtp__User`, `Smtp__Password` | Mail server |
+| `Notifications__PublicBaseUrl` | Where the web app is served; emails link to it (default http://localhost:8080, use http://localhost:4200 with ng serve) |
 | `Ai__Provider`, `Ai__ApiKey`, `Ai__TimeoutSeconds` | AI service settings |
 | `JWT_SIGNING_KEY` / `Jwt__SigningKey` | Secret that signs the login tokens (at least 32 characters, never committed) |
 | `Features__TestEndpoints` | Turns on `POST /api/test/reset` for the Playwright tests (never outside dev and test) |
@@ -157,7 +161,7 @@ The 80% service-layer coverage target is tracked, not enforced.
 
 ## Known issues
 
-- The notification emails and the Admin assignment screen are still to come in Sprint 2. Attachments arrive in Sprint 3.
+- The Admin assignment screen is still to come in Sprint 2. Approval emails come with approvals in Sprint 3. Attachments arrive in Sprint 3.
 - VPN Access requests are refused until Sprint 3 (US-14.1).
 - `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
 - No Content-Security-Policy yet (Sprint 4 hardening).
