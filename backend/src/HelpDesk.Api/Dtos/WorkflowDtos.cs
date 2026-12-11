@@ -1,0 +1,25 @@
+using HelpDesk.Api.Domain.Enums;
+
+namespace HelpDesk.Api.Dtos;
+
+/// <summary>
+/// Moves a request to another status. A hold reason goes with Blocked / Waiting. The comment is the resolution
+/// (required for Resolved) or the question to the Requester (required for an Information hold).
+/// RowVersion is the value the screen last loaded; if the request changed since, the answer is 409.
+/// </summary>
+public sealed record ChangeStatusDto(RequestStatus ToStatus, HoldReason? HoldReason, string? Comment, string? RowVersion);
+
+public sealed record ReopenRequestDto(string Reason, string? RowVersion);
+
+public sealed record ChangePriorityDto(Priority Priority, string Reason, string? RowVersion);
+
+public sealed record AddCommentDto(string Body, bool IsInternal);
+
+public sealed record CommentDto(
+    int Id,
+    int AuthorId,
+    string AuthorName,
+    string AuthorRole,
+    string Body,
+    bool IsInternal,
+    DateTimeOffset CreatedAt);

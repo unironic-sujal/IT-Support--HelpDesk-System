@@ -4,6 +4,7 @@ using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
+using HelpDesk.Api.Services.Workflow;
 using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.Api.Services;
@@ -21,7 +22,11 @@ public interface IRequestService
     Task<IReadOnlyList<HistoryEntryDto>> GetHistoryAsync(int userId, string role, int id, CancellationToken cancellationToken);
 }
 
-public sealed class RequestService(AppDbContext db, ISettingsService settings, TimeProvider clock) : IRequestService
+public sealed class RequestService(
+    AppDbContext db,
+    ISettingsService settings,
+    IAssignmentService assignment,
+    TimeProvider clock) : IRequestService
 {
     public async Task<RequestDetailDto> CreateAsync(int requesterId, CreateRequestDto dto, CancellationToken cancellationToken)
     {
@@ -46,6 +51,7 @@ public sealed class RequestService(AppDbContext db, ISettingsService settings, T
             CreatedAt = now,
             UpdatedAt = now,
         };
+        SlaCalculator.Start(request, now, settings.GetInt(SettingKeys.SlaAtRiskPercent));
 
         db.Requests.Add(request);
         db.RequestHistories.Add(new RequestHistory
@@ -57,9 +63,40 @@ public sealed class RequestService(AppDbContext db, ISettingsService settings, T
             CreatedAt = now,
         });
 
-        await db.SaveChangesAsync(cancellationToken);
+        // A request that needs approval is assigned after the approval (US-8.1 AC4), not now.
+        if (subCategory.RequiresApproval)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        else
+        {
+            await SaveWithAssignmentAsync(request, now, cancellationToken);
+        }
 
-        return await LoadDetailAsync(request.Id, cancellationToken);
+        return await LoadDetailAsync(requesterId, Roles.Requester, request.Id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Counts each candidate's open requests, picks one and saves the new request inside one transaction, behind a
+    /// database lock, so two requests created at the same moment cannot both pick the same Assignee (US-8.1 AC5).
+    /// </summary>
+    private async Task SaveWithAssignmentAsync(Request request, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (!db.Database.IsRelational())
+        {
+            await assignment.AssignAsync(request, now, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlRawAsync(
+            "EXEC sp_getapplock @Resource = 'HelpDesk.AutoAssign', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;",
+            cancellationToken);
+
+        await assignment.AssignAsync(request, now, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<PagedResult<RequestListItemDto>> GetMineAsync(int requesterId, RequestListQuery query, CancellationToken cancellationToken)
@@ -114,7 +151,7 @@ public sealed class RequestService(AppDbContext db, ISettingsService settings, T
     public async Task<RequestDetailDto> GetByIdAsync(int userId, string role, int id, CancellationToken cancellationToken)
     {
         await EnsureAccessAsync(userId, role, id, cancellationToken);
-        return await LoadDetailAsync(id, cancellationToken);
+        return await LoadDetailAsync(userId, role, id, cancellationToken);
     }
 
     public async Task<IReadOnlyList<HistoryEntryDto>> GetHistoryAsync(int userId, string role, int id, CancellationToken cancellationToken)
@@ -147,43 +184,57 @@ public sealed class RequestService(AppDbContext db, ISettingsService settings, T
             .Select(request => new { request.RequesterId, request.AssigneeId })
             .FirstOrDefaultAsync(cancellationToken);
 
-        var allowed = owner is not null && role switch
-        {
-            Roles.Admin => true,
-            Roles.Requester => owner.RequesterId == userId,
-            Roles.Assignee => owner.AssigneeId == userId,
-            _ => false,
-        };
-
-        if (!allowed)
+        if (owner is null || !RequestPermissions.CanView(owner.RequesterId, owner.AssigneeId, userId, role))
         {
             throw new NotFoundException("Request not found.");
         }
     }
 
-    private async Task<RequestDetailDto> LoadDetailAsync(int id, CancellationToken cancellationToken) =>
-        await db.Requests
+    private async Task<RequestDetailDto> LoadDetailAsync(int userId, string role, int id, CancellationToken cancellationToken)
+    {
+        var row = await db.Requests
             .AsNoTracking()
             .Where(request => request.Id == id)
-            .Select(request => new RequestDetailDto(
-                request.Id,
-                request.Reference,
-                request.Title,
-                request.Description,
-                request.SubCategory!.Category!.Name,
-                request.SubCategory!.Name,
-                request.Priority,
-                request.Status,
-                request.HoldReason,
-                request.Requester!.FullName,
-                request.Assignee != null ? request.Assignee.FullName : null,
-                request.AssetTag,
-                request.DeviceType,
-                request.TargetSystem,
-                request.SlaTargetMinutes,
-                request.CreatedAt,
-                request.UpdatedAt,
-                request.ResolvedAt))
+            .Select(request => new
+            {
+                Entity = request,
+                Category = request.SubCategory!.Category!.Name,
+                SubCategory = request.SubCategory!.Name,
+                request.SubCategory!.MinimumPriority,
+                RequesterName = request.Requester!.FullName,
+                AssigneeName = request.Assignee != null ? request.Assignee.FullName : null,
+            })
             .FirstOrDefaultAsync(cancellationToken)
-        ?? throw new NotFoundException("Request not found.");
+            ?? throw new NotFoundException("Request not found.");
+
+        var request = row.Entity;
+        var now = clock.GetUtcNow();
+        var sla = SlaCalculator.Evaluate(request, now, settings.GetInt(SettingKeys.SlaAtRiskPercent));
+        var state = new RequestState(request.Status, request.HoldReason, request.ResolutionType, request.RequesterId, request.AssigneeId, request.Priority);
+
+        return new RequestDetailDto(
+            request.Id,
+            request.Reference,
+            request.Title,
+            request.Description,
+            row.Category,
+            row.SubCategory,
+            request.Priority,
+            request.Status,
+            request.HoldReason,
+            row.RequesterName,
+            row.AssigneeName,
+            request.AssetTag,
+            request.DeviceType,
+            request.TargetSystem,
+            request.SlaTargetMinutes,
+            request.CreatedAt,
+            request.UpdatedAt,
+            request.ResolvedAt,
+            row.MinimumPriority,
+            request.ReopenCount,
+            new SlaDto(sla.State, sla.DueAt, sla.TargetMinutes, sla.UsedMinutes, sla.RemainingMinutes),
+            RequestPermissions.ActionsFor(state, userId, role),
+            Convert.ToBase64String(request.RowVersion));
+    }
 }

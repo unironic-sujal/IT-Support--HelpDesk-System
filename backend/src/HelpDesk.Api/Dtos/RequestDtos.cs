@@ -40,7 +40,15 @@ public sealed record RequestDetailDto(
     int SlaTargetMinutes,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    DateTimeOffset? ResolvedAt);
+    DateTimeOffset? ResolvedAt,
+    Priority MinimumPriority,
+    int ReopenCount,
+    SlaDto Sla,
+    IReadOnlyList<RequestAction> Actions,
+    string RowVersion);
+
+/// <summary>The SLA clock as text-ready numbers. Remaining is negative once the target has passed.</summary>
+public sealed record SlaDto(SlaState State, DateTimeOffset? DueAt, int TargetMinutes, int UsedMinutes, int RemainingMinutes);
 
 public sealed record HistoryEntryDto(
     long Id,

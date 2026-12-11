@@ -31,7 +31,10 @@ builder.Services.AddScoped<DbSeeder>();
 builder.Services.AddScoped<DbInitializer>();
 builder.Services.AddScoped<ISystemInfoService, SystemInfoService>();
 builder.Services.AddScoped<ICatalogService, CatalogService>();
+builder.Services.AddScoped<IAssignmentService, AssignmentService>();
 builder.Services.AddScoped<IRequestService, RequestService>();
+builder.Services.AddScoped<IRequestWorkflowService, RequestWorkflowService>();
+builder.Services.AddScoped<ICommentService, CommentService>();
 builder.Services.AddScoped<ITestResetService, TestResetService>();
 
 builder.Services.AddHelpDeskEmail(builder.Configuration);
