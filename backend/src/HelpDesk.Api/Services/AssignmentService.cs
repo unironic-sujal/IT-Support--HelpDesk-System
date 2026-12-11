@@ -1,0 +1,63 @@
+using HelpDesk.Api.Data;
+using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Domain.Entities;
+using HelpDesk.Api.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Api.Services;
+
+public interface IAssignmentService
+{
+    /// <summary>
+    /// Picks the available Assignee linked to the request's sub-category with the fewest open requests and sets it on
+    /// the request, with a history entry. Ties go to the Assignee assigned least recently (DD-17). Nothing is saved:
+    /// the caller saves, in the same transaction as the count (US-8.1 AC5). Returns the Assignee's name, or null when
+    /// nobody is available and the request stays New and unassigned (US-8.3).
+    /// </summary>
+    Task<string?> AssignAsync(Request request, DateTimeOffset now, CancellationToken cancellationToken);
+}
+
+public sealed class AssignmentService(AppDbContext db) : IAssignmentService
+{
+    public async Task<string?> AssignAsync(Request request, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var subCategoryId = request.SubCategoryId;
+
+        var chosen = await db.Users
+            .Where(user => user.IsActive
+                && user.IsAvailable
+                && db.AssigneeSubCategories.Any(link => link.AssigneeId == user.Id && link.SubCategoryId == subCategoryId)
+                && db.UserRoles.Any(userRole => userRole.UserId == user.Id
+                    && db.Roles.Any(role => role.Id == userRole.RoleId && role.Name == Roles.Assignee)))
+            .Select(user => new
+            {
+                User = user,
+                Open = db.Requests.Count(item => item.AssigneeId == user.Id && item.Status != RequestStatus.Resolved),
+            })
+            .OrderBy(candidate => candidate.Open)
+            .ThenBy(candidate => candidate.User.LastAssignedAt)
+            .ThenBy(candidate => candidate.User.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (chosen is null)
+        {
+            return null;
+        }
+
+        request.AssigneeId = chosen.User.Id;
+        request.AssignedAt = now;
+        chosen.User.LastAssignedAt = now;
+
+        db.RequestHistories.Add(new RequestHistory
+        {
+            Request = request,
+            EventType = HistoryEventType.Assigned,
+            NewValue = chosen.User.FullName,
+            Reason = "Assigned automatically",
+            ActorUserId = null,
+            CreatedAt = now,
+        });
+
+        return chosen.User.FullName;
+    }
+}

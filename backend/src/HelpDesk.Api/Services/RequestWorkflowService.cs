@@ -1,0 +1,240 @@
+using FluentValidation;
+using FluentValidation.Results;
+using HelpDesk.Api.Common.Errors;
+using HelpDesk.Api.Data;
+using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Domain.Entities;
+using HelpDesk.Api.Domain.Enums;
+using HelpDesk.Api.Dtos;
+using HelpDesk.Api.Services.Workflow;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Api.Services;
+
+public interface IRequestWorkflowService
+{
+    Task<RequestDetailDto> ChangeStatusAsync(int actorId, string role, int id, ChangeStatusDto dto, CancellationToken cancellationToken);
+
+    Task<RequestDetailDto> ReopenAsync(int actorId, string role, int id, ReopenRequestDto dto, CancellationToken cancellationToken);
+
+    Task<RequestDetailDto> ChangePriorityAsync(int actorId, string role, int id, ChangePriorityDto dto, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Status changes, reopen and priority changes (US-7.1 to 7.5, US-5.2, US-5.3). Order of refusal: 404 when the
+/// request is outside the user's visibility, 403 when the role may not do this at all, 409 when the change is
+/// not valid for the current status, 400 for a bad value. A refused change writes nothing.
+/// </summary>
+public sealed class RequestWorkflowService(
+    AppDbContext db,
+    IRequestService requests,
+    ISettingsService settings,
+    TimeProvider clock) : IRequestWorkflowService
+{
+    public async Task<RequestDetailDto> ChangeStatusAsync(int actorId, string role, int id, ChangeStatusDto dto, CancellationToken cancellationToken)
+    {
+        var request = await LoadAsync(actorId, role, id, dto.RowVersion, cancellationToken);
+
+        if (!RequestPermissions.IsStaff(role))
+        {
+            throw new ForbiddenException("Requesters can only reopen their own resolved requests.");
+        }
+
+        var from = request.Status;
+        var to = dto.ToStatus;
+        if (!StatusTransitions.IsAllowed(from, to, RequestPermissions.ActorFor(role), request.HoldReason))
+        {
+            throw new ConflictException(RefusalMessage(from, request.HoldReason, to));
+        }
+
+        if (from == RequestStatus.New && to == RequestStatus.InProgress && request.AssigneeId is null)
+        {
+            throw new ConflictException("Assign the request to someone before starting work on it.");
+        }
+
+        var now = clock.GetUtcNow();
+        var atRiskPercent = settings.GetInt(SettingKeys.SlaAtRiskPercent);
+        var holdReason = to == RequestStatus.BlockedWaitingForApproval ? dto.HoldReason : null;
+
+        request.Status = to;
+        request.HoldReason = holdReason;
+        request.UpdatedAt = now;
+
+        switch (to)
+        {
+            case RequestStatus.InProgress:
+                SlaCalculator.Start(request, now, atRiskPercent);
+                break;
+            case RequestStatus.BlockedWaitingForApproval:
+                SlaCalculator.Pause(request, now);
+                break;
+            case RequestStatus.Resolved:
+                SlaCalculator.Pause(request, now);
+                request.ResolutionType = ResolutionType.Completed;
+                request.ResolvedAt = now;
+                break;
+        }
+
+        db.RequestHistories.Add(new RequestHistory
+        {
+            RequestId = request.Id,
+            EventType = HistoryEventType.StatusChanged,
+            OldValue = from.ToString(),
+            NewValue = to.ToString(),
+            Reason = holdReason?.ToString(),
+            ActorUserId = actorId,
+            CreatedAt = now,
+        });
+        AddComment(request.Id, actorId, dto.Comment, now);
+
+        await SaveAsync(cancellationToken);
+        return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
+    }
+
+    public async Task<RequestDetailDto> ReopenAsync(int actorId, string role, int id, ReopenRequestDto dto, CancellationToken cancellationToken)
+    {
+        var request = await LoadAsync(actorId, role, id, dto.RowVersion, cancellationToken);
+
+        if (role is not (Roles.Requester or Roles.Admin))
+        {
+            throw new ForbiddenException("Only the requester or an Admin can reopen a request.");
+        }
+
+        if (request.Status != RequestStatus.Resolved)
+        {
+            throw new ConflictException($"Only a resolved request can be reopened. This one is {StatusTransitions.Label(request.Status, request.HoldReason)}.");
+        }
+
+        if (request.ResolutionType == ResolutionType.RejectedByApprover)
+        {
+            throw new ConflictException("This request was closed because its approval was rejected. Raise a new request instead.");
+        }
+
+        var now = clock.GetUtcNow();
+        request.Status = RequestStatus.InProgress;
+        request.ResolvedAt = null;
+        request.ResolutionType = null;
+        request.ReopenCount++;
+        request.UpdatedAt = now;
+        SlaCalculator.Start(request, now, settings.GetInt(SettingKeys.SlaAtRiskPercent));
+
+        db.RequestHistories.Add(new RequestHistory
+        {
+            RequestId = request.Id,
+            EventType = HistoryEventType.Reopened,
+            OldValue = nameof(RequestStatus.Resolved),
+            NewValue = nameof(RequestStatus.InProgress),
+            Reason = dto.Reason.Trim(),
+            ActorUserId = actorId,
+            CreatedAt = now,
+        });
+
+        await SaveAsync(cancellationToken);
+        return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
+    }
+
+    public async Task<RequestDetailDto> ChangePriorityAsync(int actorId, string role, int id, ChangePriorityDto dto, CancellationToken cancellationToken)
+    {
+        var request = await LoadAsync(actorId, role, id, dto.RowVersion, cancellationToken);
+
+        if (!RequestPermissions.IsStaff(role))
+        {
+            throw new ForbiddenException("Only an Assignee or an Admin can change the priority.");
+        }
+
+        if (request.Status == RequestStatus.Resolved)
+        {
+            throw new ConflictException("The priority of a resolved request cannot be changed. Reopen it first.");
+        }
+
+        if (dto.Priority == request.Priority)
+        {
+            throw Invalid(nameof(ChangePriorityDto.Priority), $"The request already has {request.Priority} priority.");
+        }
+
+        var minimum = request.SubCategory!.MinimumPriority;
+        if (dto.Priority > minimum)
+        {
+            throw Invalid(
+                nameof(ChangePriorityDto.Priority),
+                $"{request.SubCategory.Name} requests cannot be set below {minimum} priority.");
+        }
+
+        var now = clock.GetUtcNow();
+        var old = request.Priority;
+        request.Priority = dto.Priority;
+        request.UpdatedAt = now;
+        SlaCalculator.Retarget(request, settings.GetSlaTargetMinutes(dto.Priority), now, settings.GetInt(SettingKeys.SlaAtRiskPercent));
+
+        db.RequestHistories.Add(new RequestHistory
+        {
+            RequestId = request.Id,
+            EventType = HistoryEventType.PriorityChanged,
+            OldValue = old.ToString(),
+            NewValue = dto.Priority.ToString(),
+            Reason = dto.Reason.Trim(),
+            ActorUserId = actorId,
+            CreatedAt = now,
+        });
+
+        await SaveAsync(cancellationToken);
+        return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
+    }
+
+    private async Task<Request> LoadAsync(int actorId, string role, int id, string? rowVersion, CancellationToken cancellationToken)
+    {
+        var request = await db.Requests
+            .Include(item => item.SubCategory)
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+        if (request is null || !RequestPermissions.CanView(request.RequesterId, request.AssigneeId, actorId, role))
+        {
+            throw new NotFoundException("Request not found.");
+        }
+
+        if (rowVersion is not null)
+        {
+            // EF adds this value to the UPDATE, so a request changed since the screen loaded it is refused.
+            db.Entry(request).Property(item => item.RowVersion).OriginalValue = Convert.FromBase64String(rowVersion);
+        }
+
+        return request;
+    }
+
+    private void AddComment(int requestId, int authorId, string? body, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return;
+        }
+
+        db.RequestComments.Add(new RequestComment
+        {
+            RequestId = requestId,
+            AuthorId = authorId,
+            Body = body.Trim(),
+            IsInternal = false,
+            CreatedAt = now,
+        });
+    }
+
+    private async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("This request was changed by someone else. Reload it and try again.");
+        }
+    }
+
+    private static string RefusalMessage(RequestStatus from, HoldReason? holdReason, RequestStatus to) =>
+        from == RequestStatus.BlockedWaitingForApproval && to == RequestStatus.InProgress && holdReason == HoldReason.Approval
+            ? "A request waiting for approval continues when the approval is decided."
+            : $"A request that is {StatusTransitions.Label(from, holdReason)} cannot be changed to {StatusTransitions.Label(to)}.";
+
+    private static ValidationException Invalid(string field, string message) =>
+        new([new ValidationFailure(field, message)]);
+}

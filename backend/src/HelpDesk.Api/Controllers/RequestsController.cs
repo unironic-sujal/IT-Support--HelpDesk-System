@@ -9,7 +9,11 @@ namespace HelpDesk.Api.Controllers;
 
 [ApiController]
 [Route("api/requests")]
-public sealed class RequestsController(IRequestService requests, ICurrentUser currentUser) : ControllerBase
+public sealed class RequestsController(
+    IRequestService requests,
+    IRequestWorkflowService workflow,
+    ICommentService comments,
+    ICurrentUser currentUser) : ControllerBase
 {
     [HttpPost]
     [Authorize(Roles = Roles.Requester)]
@@ -41,4 +45,32 @@ public sealed class RequestsController(IRequestService requests, ICurrentUser cu
     [ProducesResponseType<IReadOnlyList<HistoryEntryDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<HistoryEntryDto>>> GetHistory(int id, CancellationToken cancellationToken) =>
         Ok(await requests.GetHistoryAsync(currentUser.Id, currentUser.Role, id, cancellationToken));
+
+    [HttpPost("{id:int}/status")]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestDetailDto>> ChangeStatus(int id, [FromBody] ChangeStatusDto dto, CancellationToken cancellationToken) =>
+        Ok(await workflow.ChangeStatusAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
+
+    [HttpPost("{id:int}/reopen")]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestDetailDto>> Reopen(int id, [FromBody] ReopenRequestDto dto, CancellationToken cancellationToken) =>
+        Ok(await workflow.ReopenAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
+
+    [HttpPost("{id:int}/priority")]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestDetailDto>> ChangePriority(int id, [FromBody] ChangePriorityDto dto, CancellationToken cancellationToken) =>
+        Ok(await workflow.ChangePriorityAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
+
+    [HttpGet("{id:int}/comments")]
+    [ProducesResponseType<IReadOnlyList<CommentDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<CommentDto>>> GetComments(int id, CancellationToken cancellationToken) =>
+        Ok(await comments.ListAsync(currentUser.Id, currentUser.Role, id, cancellationToken));
+
+    [HttpPost("{id:int}/comments")]
+    [ProducesResponseType<CommentDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<CommentDto>> AddComment(int id, [FromBody] AddCommentDto dto, CancellationToken cancellationToken)
+    {
+        var created = await comments.AddAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken);
+        return CreatedAtAction(nameof(GetComments), new { id }, created);
+    }
 }
