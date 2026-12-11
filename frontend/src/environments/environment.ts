@@ -2,4 +2,6 @@
 export const environment = {
   production: true,
   apiBaseUrl: '',
+  // Shows the seeded demo accounts on the sign-in page. Set to false for a real deployment.
+  showDemoAccounts: true,
 };
