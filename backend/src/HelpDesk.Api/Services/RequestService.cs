@@ -4,6 +4,7 @@ using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
+using HelpDesk.Api.Services.Notifications;
 using HelpDesk.Api.Services.Workflow;
 using Microsoft.EntityFrameworkCore;
 
@@ -30,7 +31,8 @@ public sealed class RequestService(
     AppDbContext db,
     ISettingsService settings,
     IAssignmentService assignment,
-    TimeProvider clock) : IRequestService
+    TimeProvider clock,
+    IRequestNotifier notifier) : IRequestService
 {
     public async Task<RequestDetailDto> CreateAsync(int requesterId, CreateRequestDto dto, CancellationToken cancellationToken)
     {
@@ -77,6 +79,7 @@ public sealed class RequestService(
             await SaveWithAssignmentAsync(request, now, cancellationToken);
         }
 
+        await notifier.RequestCreatedAsync(request.Id);
         return await LoadDetailAsync(requesterId, Roles.Requester, request.Id, cancellationToken);
     }
 
