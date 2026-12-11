@@ -38,4 +38,9 @@ module.exports = defineConfig([
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
     rules: {},
   },
+  {
+    // app-field wraps the projected control in its <label>, which the rule cannot see through.
+    files: ['**/shared/ui/field.ts/*.html'],
+    rules: { '@angular-eslint/template/label-has-associated-control': 'off' },
+  },
 ]);
