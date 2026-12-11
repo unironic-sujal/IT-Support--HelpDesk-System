@@ -1,0 +1,115 @@
+<div class="flex flex-col gap-gutter-lg animate-enter">
+  <app-page-header
+    heading="Assigned Requests"
+    subheading="Sorted automatically by priority, then nearest SLA due time."
+    titleTestId="assigned-requests-title-text"
+  >
+    @if (chip(); as text) {
+      <span
+        class="rounded-sm border border-outline-variant bg-surface-container-low px-gutter-md py-gutter-xs font-mono text-mono-sm tabular-nums text-on-surface-variant"
+        data-testid="assigned-requests-chip-text"
+        >{{ text }}</span
+      >
+    }
+  </app-page-header>
+
+  @if (summary(); as counts) {
+    <section aria-label="Queue summary" class="grid grid-cols-1 items-stretch gap-gutter-md sm:grid-cols-2 lg:grid-cols-4" data-testid="assigned-requests-summary">
+      <app-stat-card label="Open queue" [value]="counts.open" icon="assignment_ind" tone="info" data-testid="assigned-requests-open-stat" />
+      <app-stat-card label="SLA at risk (≥80%)" [value]="counts.atRisk" icon="timer" tone="error" [emphasis]="counts.atRisk > 0" data-testid="assigned-requests-at-risk-stat" />
+      <app-stat-card label="Paused / On hold" [value]="counts.onHold" icon="pause_circle" tone="warning" data-testid="assigned-requests-on-hold-stat" />
+      <app-stat-card label="Resolved this week" [value]="counts.resolvedThisWeek" icon="task_alt" tone="success" data-testid="assigned-requests-resolved-stat" />
+    </section>
+  }
+
+  <app-request-filter-bar
+    [filters]="filters()"
+    [subCategories]="subCategories()"
+    searchPlaceholder="Search reference, requester or title..."
+    allStatusesLabel="Open statuses"
+    (filtersChange)="update($event)"
+    (clear)="clear()"
+  />
+
+  <div class="card overflow-hidden" data-testid="assigned-requests-table">
+    @if (errorMessage(); as message) {
+      <app-error-state heading="Your queue could not be loaded" [message]="message" (retry)="load()" data-testid="assigned-requests-error" />
+    } @else if (loading() && !result()) {
+      <app-table-skeleton />
+    } @else if (result(); as data) {
+      @if (data.items.length === 0) {
+        @if (filtered()) {
+          <app-empty-state icon="search_off" heading="No requests match your filters" message="Try a different search or clear the filters." data-testid="assigned-requests-no-match-card">
+            <button type="button" class="btn-secondary" (click)="clear()" data-testid="assigned-requests-no-match-clear-btn">Clear filters</button>
+          </app-empty-state>
+        } @else {
+          <app-empty-state icon="task_alt" heading="Your queue is clear" message="New requests in your sub-categories are assigned to you automatically." data-testid="assigned-requests-empty-card" />
+        }
+      } @else {
+        <div class="overflow-x-auto transition-opacity duration-state-change" [class.opacity-60]="loading()" [attr.aria-busy]="loading()">
+          <table class="w-full border-collapse text-left">
+            <thead class="table-head">
+              <tr>
+                <th scope="col" class="table-th" [attr.aria-sort]="ariaSort('Reference')">
+                  <button type="button" class="inline-flex items-center gap-1" (click)="sortBy('Reference')" data-testid="assigned-requests-sort-reference-btn">
+                    Reference <app-icon [name]="sortIcon('Reference')" [size]="14" />
+                  </button>
+                </th>
+                <th scope="col" class="table-th">Request &amp; Requester</th>
+                <th scope="col" class="table-th" [attr.aria-sort]="ariaSort('Urgency')">
+                  <button type="button" class="inline-flex items-center gap-1" (click)="sortBy('Urgency')" data-testid="assigned-requests-sort-priority-btn">
+                    Priority <app-icon [name]="sortIcon('Urgency')" [size]="14" />
+                  </button>
+                </th>
+                <th scope="col" class="table-th" [attr.aria-sort]="ariaSort('Status')">
+                  <button type="button" class="inline-flex items-center gap-1" (click)="sortBy('Status')" data-testid="assigned-requests-sort-status-btn">
+                    Status <app-icon [name]="sortIcon('Status')" [size]="14" />
+                  </button>
+                </th>
+                <th scope="col" class="table-th">SLA health</th>
+                <th scope="col" class="table-th text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-outline-variant">
+              @for (row of data.items; track row.id) {
+                <tr class="table-row" data-testid="assigned-requests-row">
+                  <td class="table-td whitespace-nowrap">
+                    <a [routerLink]="['/requests', row.id]" class="font-mono text-mono-md tabular-nums text-primary hover:underline" data-testid="assigned-requests-link">{{ row.reference }}</a>
+                  </td>
+                  <td class="table-td">
+                    <div class="flex flex-col gap-0.5">
+                      <a [routerLink]="['/requests', row.id]" class="font-body text-title-md text-on-surface hover:text-primary" data-testid="assigned-requests-row-title-text">{{ row.title }}</a>
+                      <span class="font-body text-body-sm text-on-surface-variant">{{ row.subCategory }} · {{ row.requesterName }}</span>
+                    </div>
+                  </td>
+                  <td class="table-td whitespace-nowrap"><app-priority-badge [priority]="row.priority" /></td>
+                  <td class="table-td whitespace-nowrap"><app-status-badge [status]="row.status" [holdReason]="row.holdReason" /></td>
+                  <td class="table-td whitespace-nowrap"><app-sla-text [sla]="row.sla" [status]="row.status" /></td>
+                  <td class="table-td whitespace-nowrap text-right">
+                    @if (isUrgent(row)) {
+                      <a [routerLink]="['/requests', row.id]" class="btn-primary px-gutter-md py-1.5" data-testid="assigned-requests-work-btn">
+                        <span class="font-label text-label-md">Work ticket</span>
+                        <app-icon name="arrow_forward" [size]="16" class="icon-nudge" />
+                      </a>
+                    } @else {
+                      <a [routerLink]="['/requests', row.id]" class="btn-secondary py-1.5" data-testid="assigned-requests-open-btn">Open</a>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <app-pagination
+          [page]="data.page"
+          [pageSize]="data.pageSize"
+          [total]="data.totalCount"
+          (pageChange)="setPage($event)"
+          (pageSizeChange)="setPageSize($event)"
+          data-testid="assigned-requests-paginator"
+        />
+      }
+    }
+  </div>
+</div>

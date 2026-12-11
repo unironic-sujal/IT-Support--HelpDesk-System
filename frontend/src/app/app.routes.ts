@@ -44,8 +44,7 @@ export const routes: Routes = [
         path: 'assigned',
         title: 'Assigned Requests',
         canActivate: [roleGuard('Assignee')],
-        loadComponent: placeholder,
-        data: { title: 'Assigned Requests', note: 'This screen arrives in Sprint 2.' },
+        loadComponent: () => import('./requests/assigned-requests-page').then((m) => m.AssignedRequestsPage),
       },
       {
         path: 'dashboard',

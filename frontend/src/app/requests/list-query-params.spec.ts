@@ -68,3 +68,19 @@ describe('list query params', () => {
     expect(hasActiveFilters({ ...DEFAULT_LIST_FILTERS, priority: 'Low' })).toBe(true);
   });
 });
+
+describe('list defaults of a page', () => {
+  const urgent = { ...DEFAULT_LIST_FILTERS, sort: 'Urgency' as const, descending: false };
+
+  it('reads the page defaults when the URL has no sort', () => {
+    const filters = filtersFromParams(convertToParamMap({}), urgent);
+
+    expect(filters.sort).toBe('Urgency');
+    expect(filters.descending).toBe(false);
+  });
+
+  it('keeps the sort out of the URL while it is the page default', () => {
+    expect(paramsFromFilters(urgent, urgent)['sort']).toBeNull();
+    expect(paramsFromFilters({ ...urgent, sort: 'Created', descending: true }, urgent)['sort']).toBe('Created');
+  });
+});
