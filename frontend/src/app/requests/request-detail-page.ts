@@ -3,15 +3,22 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, forkJoin } from 'rxjs';
 import { toApiProblem } from '../core/api/api-problem';
-import { HistoryEntry, RequestDetail } from '../core/api/requests.models';
+import { HistoryEntry, RequestAction, RequestDetail } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
 import { AuthService } from '../core/auth/auth.service';
 import { formatSlaShort } from '../core/format/duration';
+import { slaView } from '../core/format/sla';
+import { Now } from '../core/time/now';
+import { Notifier } from '../core/ui/notifier';
 import { PriorityBadge } from '../shared/badges/priority-badge';
 import { StatusBadge, statusLabel } from '../shared/badges/status-badge';
 import { Icon } from '../shared/ui/icon';
 import { EmptyState, ErrorState } from '../shared/ui/state-panels';
+import { SLA_TONE_TEXT } from '../shared/ui/sla-text';
 import { HoldReason, RequestStatus } from '../core/api/requests.models';
+import { ConversationPanel } from './detail/conversation-panel';
+import { PriorityCard } from './detail/priority-card';
+import { WorkflowPanel, WorkflowPanelKind } from './detail/workflow-panel';
 
 const HOLD_NOTICES: Record<HoldReason, string> = {
   Approval: 'This request is on hold until it is approved. Work resumes as soon as the approval is recorded.',
@@ -19,9 +26,15 @@ const HOLD_NOTICES: Record<HoldReason, string> = {
   ThirdParty: 'This request is waiting on an outside party. It stays on hold until they respond.',
 };
 
+const STAFF_HOLD_NOTICES: Record<HoldReason, string> = {
+  Approval: 'Waiting for the approval. The SLA clock is paused and work resumes once it is recorded.',
+  Information: 'Waiting for the requester to reply. The SLA clock is paused. Resume work when they answer.',
+  ThirdParty: 'Waiting for an outside party. The SLA clock is paused until you resume work.',
+};
+
 @Component({
   selector: 'app-request-detail-page',
-  imports: [DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, RouterLink, StatusBadge],
+  imports: [ConversationPanel, DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, PriorityCard, RouterLink, StatusBadge, WorkflowPanel],
   templateUrl: './request-detail-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -29,12 +42,20 @@ export class RequestDetailPage {
   private readonly route = inject(ActivatedRoute);
   private readonly requestsService = inject(RequestsService);
   private readonly auth = inject(AuthService);
+  private readonly notifier = inject(Notifier);
+  private readonly now = inject(Now);
 
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly detail = signal<RequestDetail | null>(null);
   protected readonly history = signal<HistoryEntry[]>([]);
+  /** The open inline panel (hold, resolve, reopen), if any. */
+  protected readonly panel = signal<WorkflowPanelKind | null>(null);
+  protected readonly acting = signal(false);
+  protected readonly actionError = signal<string | null>(null);
+  /** Bumped after a change so the conversation fetches the comment the change added. */
+  protected readonly conversationKey = signal(0);
 
   /** Newest first, so the latest change is at the top of the sidebar. */
   protected readonly timeline = computed(() => [...this.history()].reverse());
@@ -57,8 +78,19 @@ export class RequestDetailPage {
 
   protected readonly holdNotice = computed(() => {
     const request = this.detail();
-    return request?.holdReason ? HOLD_NOTICES[request.holdReason] : null;
+    if (!request?.holdReason) {
+      return null;
+    }
+
+    return (request.actions.includes('Resume') ? STAFF_HOLD_NOTICES : HOLD_NOTICES)[request.holdReason];
   });
+
+  protected readonly sla = computed(() => {
+    const request = this.detail();
+    return request ? slaView(request.sla, request.status, this.now.value()) : null;
+  });
+
+  protected readonly slaToneText = SLA_TONE_TEXT;
 
   constructor() {
     this.load(Number(this.route.snapshot.paramMap.get('id')));
@@ -99,6 +131,62 @@ export class RequestDetailPage {
 
   protected isMilestone(entry: HistoryEntry): boolean {
     return entry.eventType === 'StatusChanged' || entry.eventType === 'Approved' || entry.eventType === 'Rejected';
+  }
+
+  protected can(action: RequestAction): boolean {
+    return this.detail()?.actions.includes(action) ?? false;
+  }
+
+  protected openPanel(kind: WorkflowPanelKind): void {
+    this.actionError.set(null);
+    this.panel.set(this.panel() === kind ? null : kind);
+  }
+
+  /** Start work and Resume work need no words, so they go straight through. */
+  protected move(toStatus: 'InProgress', done: string): void {
+    const request = this.detail();
+    if (!request || this.acting()) {
+      return;
+    }
+
+    this.acting.set(true);
+    this.actionError.set(null);
+    this.requestsService
+      .changeStatus(request.id, { toStatus, rowVersion: request.rowVersion })
+      .pipe(finalize(() => this.acting.set(false)))
+      .subscribe({
+        next: (updated) => {
+          this.notifier.success(done);
+          this.applyChange(updated);
+        },
+        error: (error: unknown) => {
+          const problem = toApiProblem(error);
+          this.actionError.set(problem.detail ?? 'The change could not be saved.');
+          if (problem.status === 409) {
+            this.refresh();
+          }
+        },
+      });
+  }
+
+  /** The request after a change: show it, close the panel, and fetch what the change wrote (history, comment). */
+  protected applyChange(updated: RequestDetail): void {
+    this.detail.set(updated);
+    this.panel.set(null);
+    this.conversationKey.update((value) => value + 1);
+    this.requestsService.getHistory(updated.id).subscribe((history) => this.history.set(history));
+  }
+
+  /** Reload quietly (no loading state) after the request changed under the user. */
+  protected refresh(): void {
+    const id = Number(this.route.snapshot.paramMap.get('id'));
+    forkJoin({ detail: this.requestsService.getById(id), history: this.requestsService.getHistory(id) }).subscribe({
+      next: ({ detail, history }) => {
+        this.detail.set(detail);
+        this.history.set(history);
+        this.conversationKey.update((value) => value + 1);
+      },
+    });
   }
 
   protected reload(): void {

@@ -1,9 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
-import { describe, expect, it } from 'vitest';
-import { HistoryEntry, RequestDetail } from '../core/api/requests.models';
+import { describe, expect, it, vi } from 'vitest';
+import { HistoryEntry, RequestComment, RequestDetail } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
 import { AuthService } from '../core/auth/auth.service';
 import { RequestDetailPage } from './request-detail-page';
@@ -27,25 +27,52 @@ const detail: RequestDetail = {
   createdAt: '2026-12-08T14:30:00Z',
   updatedAt: '2026-12-08T14:30:00Z',
   resolvedAt: null,
+  minimumPriority: 'Low',
+  reopenCount: 0,
+  sla: { state: 'Paused', dueAt: null, targetMinutes: 1440, usedMinutes: 200, remainingMinutes: 1240 },
+  actions: [],
+  priorityOptions: [],
+  rowVersion: 'AAAAAAAAB9E=',
 };
+
+const staffDetail: RequestDetail = {
+  ...detail,
+  status: 'InProgress',
+  holdReason: null,
+  assigneeName: 'Sam Assignee',
+  sla: { state: 'OnTrack', dueAt: '2099-01-01T00:00:00Z', targetMinutes: 1440, usedMinutes: 100, remainingMinutes: 1340 },
+  actions: ['Hold', 'Resolve', 'ChangePriority', 'AddInternalNote'],
+  priorityOptions: [
+    { priority: 'Critical', slaTargetMinutes: 240 },
+    { priority: 'High', slaTargetMinutes: 480 },
+  ],
+};
+
+const comments: RequestComment[] = [
+  { id: 1, authorId: 7, authorName: 'Sam Assignee', authorRole: 'Assignee', body: 'Which dock is it?', isInternal: false, createdAt: '2026-12-08T15:00:00Z' },
+  { id: 2, authorId: 7, authorName: 'Sam Assignee', authorRole: 'Assignee', body: 'Probably the firmware.', isInternal: true, createdAt: '2026-12-08T15:05:00Z' },
+];
 
 const history: HistoryEntry[] = [
   { id: 1, eventType: 'Created', oldValue: null, newValue: 'New', reason: null, actorName: 'Ravi Requester', createdAt: '2026-12-08T14:30:00Z' },
   { id: 2, eventType: 'StatusChanged', oldValue: 'New', newValue: 'InProgress', reason: null, actorName: 'Sam Assignee', createdAt: '2026-12-08T14:42:00Z' },
 ];
 
-async function render(service: Partial<RequestsService>) {
+let lastFixture: ComponentFixture<RequestDetailPage>;
+
+async function render(service: Partial<RequestsService>, role = 'Requester') {
   await TestBed.configureTestingModule({
     imports: [RequestDetailPage],
     providers: [
       provideRouter([]),
-      { provide: RequestsService, useValue: service },
-      { provide: AuthService, useValue: { user: () => ({ role: 'Requester' }), landingPath: () => '/my-requests' } },
+      { provide: RequestsService, useValue: { getComments: () => of([]), ...service } },
+      { provide: AuthService, useValue: { user: () => ({ role }), landingPath: () => '/my-requests' } },
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map([['id', '12']]) } } },
     ],
   }).compileComponents();
 
   const fixture = TestBed.createComponent(RequestDetailPage);
+  lastFixture = fixture;
   fixture.detectChanges();
   await fixture.whenStable();
   fixture.detectChanges();
@@ -69,6 +96,43 @@ describe('RequestDetailPage', () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toContain('Status changed: New to In Progress');
     expect(items[1]).toContain('Request IT-000012 created');
+  });
+
+  it('offers a requester no workflow buttons and no internal note', async () => {
+    const element = await render({ getById: () => of(detail), getHistory: () => of(history), getComments: () => of([comments[0]]) });
+
+    expect(find(element, 'request-actions')?.children).toHaveLength(0);
+    expect(find(element, 'priority-card')).toBeNull();
+    expect(find(element, 'comment-internal-tab-btn')).toBeNull();
+    expect(find(element, 'post-comment-btn')?.textContent).toContain('Post reply');
+    expect(element.querySelectorAll('[data-testid="comment-item"]')).toHaveLength(1);
+  });
+
+  it('offers the assignee the actions the API allows, the priority card and internal notes', async () => {
+    const element = await render({ getById: () => of(staffDetail), getHistory: () => of(history), getComments: () => of(comments) }, 'Assignee');
+
+    expect(find(element, 'request-hold-btn')).not.toBeNull();
+    expect(find(element, 'request-resolve-btn')).not.toBeNull();
+    expect(find(element, 'request-start-btn')).toBeNull();
+    expect(find(element, 'priority-card')?.textContent).toContain('Critical (4h SLA)');
+    expect(find(element, 'comment-internal-tab-btn')).not.toBeNull();
+    expect(find(element, 'comment-internal-chip')?.textContent).toContain('Internal note');
+    expect(find(element, 'request-sla-badge-text')?.textContent).toContain('On track');
+  });
+
+  it('opens the resolve panel and asks for the resolution before sending', async () => {
+    const changeStatus = vi.fn(() => of(staffDetail));
+    const element = await render({ getById: () => of(staffDetail), getHistory: () => of(history), changeStatus }, 'Assignee');
+
+    (find(element, 'request-resolve-btn') as HTMLButtonElement).click();
+    lastFixture.detectChanges();
+    (find(element, 'workflow-confirm-btn') as HTMLButtonElement).click();
+
+    lastFixture.detectChanges();
+
+    expect(changeStatus).not.toHaveBeenCalled();
+    expect(find(element, 'workflow-panel-title-text')?.textContent).toContain('Resolve request');
+    expect(element.textContent).toContain('Resolution comment is required.');
   });
 
   it('says the request was not found on a 404', async () => {

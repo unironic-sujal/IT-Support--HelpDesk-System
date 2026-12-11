@@ -25,6 +25,39 @@
             {{ request.title }}
           </h1>
         </div>
+
+        <div class="flex flex-wrap items-center gap-gutter-sm" data-testid="request-actions">
+          @if (can('Start')) {
+            <button type="button" class="btn-primary" [disabled]="acting()" (click)="move('InProgress', 'Work has started on the request.')" data-testid="request-start-btn">
+              <app-icon name="bolt" [size]="16" />
+              Start work
+            </button>
+          }
+          @if (can('Resume')) {
+            <button type="button" class="btn-primary" [disabled]="acting()" (click)="move('InProgress', 'Work has resumed and the SLA clock is running again.')" data-testid="request-resume-btn">
+              <app-icon name="bolt" [size]="16" />
+              Resume work
+            </button>
+          }
+          @if (can('Hold')) {
+            <button type="button" class="btn-secondary" [class.border-warning]="panel() === 'hold'" (click)="openPanel('hold')" data-testid="request-hold-btn">
+              <app-icon name="pause_circle" [size]="16" class="text-warning" />
+              Put on hold
+            </button>
+          }
+          @if (can('Resolve')) {
+            <button type="button" class="btn-primary" (click)="openPanel('resolve')" data-testid="request-resolve-btn">
+              <app-icon name="check_circle" [size]="16" />
+              Resolve request
+            </button>
+          }
+          @if (can('Reopen')) {
+            <button type="button" class="btn-secondary" (click)="openPanel('reopen')" data-testid="request-reopen-btn">
+              <app-icon name="refresh" [size]="16" />
+              Reopen request
+            </button>
+          }
+        </div>
       </div>
     }
   </div>
@@ -59,6 +92,17 @@
   @if (detail(); as request) {
     <div class="grid grid-cols-1 items-start gap-gutter-xl lg:grid-cols-12">
       <div class="flex flex-col gap-gutter-lg lg:col-span-8">
+        @if (actionError(); as message) {
+          <div role="alert" class="flex items-start gap-gutter-sm rounded-md border border-error/30 bg-error-container p-gutter-md text-on-error-container">
+            <app-icon name="error" [size]="20" />
+            <p class="font-body text-body-md" data-testid="request-action-error-text">{{ message }}</p>
+          </div>
+        }
+
+        @if (panel(); as kind) {
+          <app-workflow-panel [kind]="kind" [request]="request" (done)="applyChange($event)" (cancelled)="panel.set(null)" (stale)="refresh()" />
+        }
+
         @if (holdNotice(); as notice) {
           <div
             class="flex items-start gap-gutter-sm rounded-md border border-warning/30 bg-warning-container p-gutter-md text-on-warning-container"
@@ -110,11 +154,31 @@
             }
           </dl>
         </article>
+
+        <app-conversation-panel [request]="request" [refreshKey]="conversationKey()" />
       </div>
 
       <aside class="flex flex-col gap-gutter-lg lg:col-span-4">
         <article class="card flex flex-col gap-gutter-md p-gutter-lg">
           <h2 class="border-b border-outline-variant pb-gutter-sm font-title text-title-lg text-on-surface">Assignment &amp; SLA</h2>
+          @if (sla(); as view) {
+            <div class="flex flex-col gap-gutter-xs" data-testid="request-sla-card">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span class="font-body text-body-md text-on-surface-variant">SLA status</span>
+                <span class="font-label text-label-lg" [class]="slaToneText[view.tone]" data-testid="request-sla-badge-text">{{ view.badge }}</span>
+              </div>
+              <div class="h-2 w-full overflow-hidden rounded-full bg-surface-container-high" role="progressbar" aria-label="Share of the SLA target used" [attr.aria-valuenow]="view.percent" aria-valuemin="0" aria-valuemax="100">
+                <div
+                  class="h-full rounded-full"
+                  [class.bg-success]="view.tone === 'ok'"
+                  [class.bg-error]="view.tone === 'risk' || view.tone === 'late'"
+                  [class.bg-outline]="view.tone === 'idle'"
+                  [style.width.%]="view.percent"
+                ></div>
+              </div>
+              <span class="font-body text-body-sm text-on-surface-variant tabular-nums" data-testid="request-sla-detail-text">{{ view.detail }}</span>
+            </div>
+          }
           <dl class="flex flex-col gap-gutter-md">
             <div class="flex items-center justify-between gap-gutter-sm">
               <dt class="font-body text-body-md text-on-surface-variant">Requester</dt>
@@ -132,6 +196,10 @@
                 {{ slaTarget(request) }}
               </dd>
             </div>
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <dt class="font-body text-body-md text-on-surface-variant">Sub-category</dt>
+              <dd class="font-label text-label-lg text-on-surface">{{ request.subCategory }}</dd>
+            </div>
             @if (request.resolvedAt) {
               <div class="flex items-center justify-between gap-gutter-sm">
                 <dt class="font-body text-body-md text-on-surface-variant">Resolved</dt>
@@ -140,6 +208,10 @@
             }
           </dl>
         </article>
+
+        @if (can('ChangePriority')) {
+          <app-priority-card [request]="request" (done)="applyChange($event)" (stale)="refresh()" />
+        }
 
         <article class="card flex flex-col gap-gutter-md p-gutter-lg" data-testid="request-history-card">
           <h2 class="border-b border-outline-variant pb-gutter-sm font-title text-title-lg text-on-surface">Request history</h2>
