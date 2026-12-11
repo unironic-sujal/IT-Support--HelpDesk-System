@@ -3,13 +3,24 @@ using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
+using HelpDesk.Api.Infrastructure.Email;
 using HelpDesk.Api.Services;
+using HelpDesk.Api.Services.Notifications;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 
 namespace HelpDesk.UnitTests.Services;
+
+public sealed class RecordingOutbox : IEmailOutbox
+{
+    public List<OutboundEmail> Sent { get; } = [];
+
+    public void Enqueue(OutboundEmail email) => Sent.Add(email);
+}
 
 /// <summary>An in-memory database with one user per role, a fixed clock and the services under test.</summary>
 public sealed class WorkflowTestHost
@@ -24,12 +35,20 @@ public sealed class WorkflowTestHost
     {
         Db = db;
         Clock = clock;
-        Requests = new RequestService(db, settings, new AssignmentService(db), clock);
-        Workflow = new RequestWorkflowService(db, Requests, settings, clock);
+        var notifier = new RequestNotifier(
+            db,
+            Outbox,
+            Options.Create(new NotificationOptions { PublicBaseUrl = "https://helpdesk.test" }),
+            NullLogger<RequestNotifier>.Instance);
+        Requests = new RequestService(db, settings, new AssignmentService(db), clock, notifier);
+        Workflow = new RequestWorkflowService(db, Requests, settings, clock, notifier);
         Comments = new CommentService(db, clock);
     }
 
     public AppDbContext Db { get; }
+
+    /// <summary>Every email the automation queued, in order.</summary>
+    public RecordingOutbox Outbox { get; } = new();
 
     public FakeTimeProvider Clock { get; }
 

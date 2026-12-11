@@ -5,6 +5,7 @@ using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Services;
+using HelpDesk.Api.Services.Notifications;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
@@ -53,7 +54,7 @@ public class RequestServiceTests
             });
 
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
-        return (new RequestService(db, settings.Object, new AssignmentService(db), clock), db, clock);
+        return (new RequestService(db, settings.Object, new AssignmentService(db), clock, new Mock<IRequestNotifier>().Object), db, clock);
     }
 
     private static CreateRequestDto Hardware(string title = "Laptop will not boot") =>
