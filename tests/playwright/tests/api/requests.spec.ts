@@ -53,19 +53,19 @@ test.describe('raising requests', () => {
     const created = await response.json();
     expect(created.priority).toBe('Medium');
     expect(created.status).toBe('New');
-    expect(created.assigneeName).toBeNull();
+    expect(created.assigneeName).not.toBe('Asha Admin');
     expect(created.requesterName).toBe('Ravi Requester');
   });
 
-  test('records a Created entry in the history', async ({ request }) => {
+  test('records the creation and the automatic assignment in the history', async ({ request }) => {
     const created = await (await create(request, validHardwareRequest('History check'))).json();
 
     const history = await request.get(`${apiUrl}/api/requests/${created.id}/history`, { headers });
 
     expect(history.status()).toBe(200);
     const entries = await history.json();
-    expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ eventType: 'Created', newValue: 'New' });
+    expect(entries[0]).toMatchObject({ eventType: 'Created', newValue: 'New', actorName: 'Ravi Requester' });
+    expect(entries.map((entry: { eventType: string }) => entry.eventType)).toEqual(['Created', 'Assigned']);
   });
 
   test('keeps markup typed into a request as plain text', async ({ request }) => {

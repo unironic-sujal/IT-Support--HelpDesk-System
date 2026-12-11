@@ -21,3 +21,11 @@ export const users = {
   assignee: { email: 'sam.assignee@helpdesk.local', password: required('SEED_ASSIGNEE_PASSWORD') },
   lockUser: { email: 'lock.user@helpdesk.local', password: required('SEED_REQUESTER_PASSWORD') },
 } satisfies Record<string, Credentials>;
+
+export const assigneeNames = ['Sam Assignee', 'Neha Assignee', 'Omar Assignee'] as const;
+
+/** The seed Assignee with this full name. Requests are assigned automatically, so a test looks the Assignee up by name. */
+export function assigneeCredentials(fullName: string): Credentials {
+  const first = fullName.split(' ')[0].toLowerCase();
+  return { email: `${first}.assignee@helpdesk.local`, password: users.assignee.password };
+}

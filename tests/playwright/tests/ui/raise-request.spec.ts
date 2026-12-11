@@ -31,8 +31,9 @@ test('a Requester signs in, raises a Hardware request, sees it listed and signs 
   await expect(page.getByTestId('request-detail-title-text')).toHaveText(title);
   await expect(page.getByTestId('request-priority-badge')).toHaveText('Medium');
   await expect(page.getByTestId('request-status-badge')).toHaveText('New');
-  await expect(page.getByTestId('request-history-item')).toHaveCount(1);
-  await expect(page.getByTestId('request-history-item')).toContainText(/Request IT-\d{6} created/);
+  await expect(page.getByTestId('request-history-item')).toHaveCount(2);
+  await expect(page.getByTestId('request-history-item').first()).toContainText('Assigned to');
+  await expect(page.getByTestId('request-history-item').last()).toContainText(/Request IT-\d{6} created/);
 
   await page.getByTestId('request-detail-back-link').click();
   const row = page.getByTestId('my-requests-row').filter({ hasText: title });
