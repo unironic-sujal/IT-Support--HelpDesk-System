@@ -7,6 +7,8 @@ public sealed record SubCategoryDto(
     string Name,
     string Description,
     Priority DefaultPriority,
+    Priority MinimumPriority,
+    int SlaTargetMinutes,
     bool RequiresApproval,
     FieldRule AssetTagRule,
     FieldRule DeviceTypeRule,
