@@ -326,4 +326,21 @@ public class RequestWorkflowServiceTests
         Assert.Contains(RequestAction.Resolve, asAssignee.Actions);
         Assert.Empty(asRequester.Actions);
     }
+
+    [Fact]
+    public async Task The_priority_options_leave_out_the_current_priority_and_anything_below_the_minimum()
+    {
+        var host = await CreateAsync();
+        var hardware = await host.RaiseHardwareAsync();
+        var outage = await host.RaiseOutageAsync();
+
+        var forHardware = await host.Requests.GetByIdAsync(Sam, Roles.Assignee, hardware, default);
+        var forOutage = await host.Requests.GetByIdAsync(Sam, Roles.Assignee, outage, default);
+        var forRequester = await host.Requests.GetByIdAsync(Ravi, Roles.Requester, hardware, default);
+
+        Assert.Equal(new[] { Priority.Critical, Priority.High, Priority.Low }, forHardware.PriorityOptions.Select(option => option.Priority));
+        Assert.Equal(new[] { 240, 480, 4320 }, forHardware.PriorityOptions.Select(option => option.SlaTargetMinutes));
+        Assert.Equal(new[] { Priority.Critical }, forOutage.PriorityOptions.Select(option => option.Priority));
+        Assert.Empty(forRequester.PriorityOptions);
+    }
 }
