@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSlaShort, formatSlaTarget } from './duration';
+import { formatMinutes, formatSlaShort, formatSlaTarget } from './duration';
 
 describe('SLA target formatting', () => {
   it('uses whole hours when it can', () => {
@@ -13,5 +13,15 @@ describe('SLA target formatting', () => {
     expect(formatSlaTarget(90)).toBe('90 minutes');
     expect(formatSlaTarget(1)).toBe('1 minute');
     expect(formatSlaShort(45)).toBe('45m');
+  });
+});
+
+describe('formatMinutes', () => {
+  it('writes hours and zero-padded minutes', () => {
+    expect(formatMinutes(75)).toBe('1h 15m');
+    expect(formatMinutes(845)).toBe('14h 05m');
+    expect(formatMinutes(45)).toBe('45m');
+    expect(formatMinutes(0)).toBe('0m');
+    expect(formatMinutes(-5)).toBe('0m');
   });
 });
