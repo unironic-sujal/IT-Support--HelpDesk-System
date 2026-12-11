@@ -22,7 +22,7 @@ const SEARCH_DEBOUNCE_MS = 300;
           <input
             type="search"
             class="field-control pl-10"
-            placeholder="Search by reference (IT-000012) or title..."
+            [placeholder]="searchPlaceholder()"
             aria-label="Search requests"
             [value]="filters().search"
             (input)="onSearch($event)"
@@ -37,14 +37,14 @@ const SEARCH_DEBOUNCE_MS = 300;
             (change)="change({ status: value($event) })"
             data-testid="filter-status-select"
           >
-            <option value="" [selected]="!filters().status">All statuses</option>
+            <option value="" [selected]="!filters().status">{{ allStatusesLabel() }}</option>
             @for (option of statuses; track option.value) {
               <option [value]="option.value" [selected]="filters().status === option.value">{{ option.label }}</option>
             }
           </select>
 
           <select
-            class="field-control w-auto shrink-0"
+            class="field-control w-auto min-w-40 shrink-0"
             aria-label="Filter by priority"
             (change)="change({ priority: value($event) })"
             data-testid="filter-priority-select"
@@ -123,6 +123,8 @@ const SEARCH_DEBOUNCE_MS = 300;
 export class RequestFilterBar {
   readonly filters = input.required<RequestListFilters>();
   readonly subCategories = input<SubCategory[]>([]);
+  readonly searchPlaceholder = input('Search by reference (IT-000012) or title...');
+  readonly allStatusesLabel = input('All statuses');
 
   readonly filtersChange = output<Partial<RequestListFilters>>();
   readonly clear = output<void>();

@@ -61,6 +61,7 @@ const FIRST_DIRECTION: Record<RequestSortField, boolean> = {
   Reference: true,
   Priority: false,
   Status: false,
+  Urgency: false,
 };
 
 @Component({

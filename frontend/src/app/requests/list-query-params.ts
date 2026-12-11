@@ -9,11 +9,11 @@ import {
 
 const STATUSES: RequestStatus[] = ['New', 'InProgress', 'BlockedWaitingForApproval', 'Resolved'];
 const PRIORITIES: Priority[] = ['Critical', 'High', 'Medium', 'Low'];
-const SORTS: RequestSortField[] = ['Created', 'Reference', 'Priority', 'Status'];
+const SORTS: RequestSortField[] = ['Created', 'Reference', 'Priority', 'Status', 'Urgency'];
 const PAGE_SIZES = [10, 25, 50];
 
 /** Reads list filters from the URL. Anything unknown falls back to the default, so a bad link never breaks the page. */
-export function filtersFromParams(params: ParamMap): RequestListFilters {
+export function filtersFromParams(params: ParamMap, defaults: RequestListFilters = DEFAULT_LIST_FILTERS): RequestListFilters {
   const status = params.get('status');
   const priority = params.get('priority');
   const sort = params.get('sort');
@@ -30,14 +30,16 @@ export function filtersFromParams(params: ParamMap): RequestListFilters {
     search: (params.get('search') ?? '').slice(0, 100),
     createdFrom: validDate(params.get('createdFrom')),
     createdTo: validDate(params.get('createdTo')),
-    sort: SORTS.includes(sort as RequestSortField) ? (sort as RequestSortField) : DEFAULT_LIST_FILTERS.sort,
-    descending: params.get('descending') === null ? DEFAULT_LIST_FILTERS.descending : params.get('descending') === 'true',
+    sort: SORTS.includes(sort as RequestSortField) ? (sort as RequestSortField) : defaults.sort,
+    descending: params.get('descending') === null ? defaults.descending : params.get('descending') === 'true',
   };
 }
 
 /** Only values that differ from the defaults go into the URL. */
-export function paramsFromFilters(filters: RequestListFilters): Record<string, string | number | boolean | null> {
-  const defaults = DEFAULT_LIST_FILTERS;
+export function paramsFromFilters(
+  filters: RequestListFilters,
+  defaults: RequestListFilters = DEFAULT_LIST_FILTERS,
+): Record<string, string | number | boolean | null> {
   const sortChanged = filters.sort !== defaults.sort || filters.descending !== defaults.descending;
 
   return {
