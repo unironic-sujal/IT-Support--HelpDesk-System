@@ -15,6 +15,8 @@ resume, resolve, reopen, priority change, and the conversation with internal not
 Emails go out for a new request, an assignment, every status change, a resolution (with the resolution comment),
 a reopen, and to the Admins when no Assignee is available. They are sent in the background, so a mail problem is
 logged and never breaks the action. Open them in smtp4dev.
+Admins have an Assignee Routing screen (who handles which sub-category, who is available) and can assign or reassign
+a request from its page.
 
 ## Architecture
 
@@ -161,7 +163,8 @@ The 80% service-layer coverage target is tracked, not enforced.
 
 ## Known issues
 
-- The Admin assignment screen is still to come in Sprint 2. Approval emails come with approvals in Sprint 3. Attachments arrive in Sprint 3.
+- Admins reach a request through its link (for example from the "no Assignee available" email) until the All Requests
+  screen arrives in Sprint 3. Approval emails come with approvals in Sprint 3. Attachments arrive in Sprint 3.
 - VPN Access requests are refused until Sprint 3 (US-14.1).
 - `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
 - No Content-Security-Policy yet (Sprint 4 hardening).
