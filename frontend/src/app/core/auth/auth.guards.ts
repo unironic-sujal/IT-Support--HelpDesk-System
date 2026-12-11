@@ -1,19 +1,31 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, Router, UrlTree } from '@angular/router';
 import { Role } from './auth.models';
 import { AuthService } from './auth.service';
+import { safeReturnUrl } from './return-url';
+
+/** The login page, remembering where the visitor was going so they land there after signing in. */
+function toLogin(router: Router, wanted: string | undefined): UrlTree {
+  const returnUrl = safeReturnUrl(wanted);
+  return router.createUrlTree(['/login'], returnUrl ? { queryParams: { returnUrl } } : {});
+}
 
 /** Only signed-in users may enter. */
-export const authGuard: CanActivateFn = () => {
+export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
-  return auth.isAuthenticated() ? true : inject(Router).createUrlTree(['/login']);
+  return auth.isAuthenticated() ? true : toLogin(inject(Router), state?.url);
 };
 
-/** The login page is for signed-out users; a signed-in user goes to their landing page. */
-export const guestGuard: CanActivateFn = () => {
+/** The login page is for signed-out users; a signed-in user goes to the page they wanted, or their landing page. */
+export const guestGuard: CanActivateFn = (route) => {
   const auth = inject(AuthService);
   const user = auth.user();
-  return user ? inject(Router).createUrlTree([auth.landingPath(user.role)]) : true;
+  if (!user) {
+    return true;
+  }
+
+  const wanted = safeReturnUrl(route?.queryParamMap?.get('returnUrl'));
+  return inject(Router).parseUrl(wanted ?? auth.landingPath(user.role));
 };
 
 /** The root URL sends everybody to the right place. */
@@ -26,13 +38,13 @@ export const landingGuard: CanActivateFn = () => {
 /** Only the listed roles may enter; anybody else goes to their own landing page. */
 export const roleGuard =
   (...roles: Role[]): CanActivateFn =>
-  () => {
+  (_route, state) => {
     const auth = inject(AuthService);
     const router = inject(Router);
     const user = auth.user();
 
     if (!user) {
-      return router.createUrlTree(['/login']);
+      return toLogin(router, state?.url);
     }
 
     return roles.includes(user.role) ? true : router.createUrlTree([auth.landingPath(user.role)]);
