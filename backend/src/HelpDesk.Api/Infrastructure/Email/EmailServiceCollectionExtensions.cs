@@ -9,7 +9,15 @@ public static class EmailServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddOptions<NotificationOptions>()
+            .Bind(configuration.GetSection(NotificationOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.AddSingleton<IEmailService, MailKitEmailService>();
+        services.AddSingleton<ChannelEmailOutbox>();
+        services.AddSingleton<IEmailOutbox>(provider => provider.GetRequiredService<ChannelEmailOutbox>());
+        services.AddHostedService<EmailDispatcher>();
         return services;
     }
 }

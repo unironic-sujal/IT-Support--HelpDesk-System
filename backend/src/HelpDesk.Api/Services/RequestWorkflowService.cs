@@ -6,6 +6,7 @@ using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
+using HelpDesk.Api.Services.Notifications;
 using HelpDesk.Api.Services.Workflow;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,7 +30,8 @@ public sealed class RequestWorkflowService(
     AppDbContext db,
     IRequestService requests,
     ISettingsService settings,
-    TimeProvider clock) : IRequestWorkflowService
+    TimeProvider clock,
+    IRequestNotifier notifier) : IRequestWorkflowService
 {
     public async Task<RequestDetailDto> ChangeStatusAsync(int actorId, string role, int id, ChangeStatusDto dto, CancellationToken cancellationToken)
     {
@@ -88,6 +90,7 @@ public sealed class RequestWorkflowService(
         AddComment(request.Id, actorId, dto.Comment, now);
 
         await SaveAsync(cancellationToken);
+        await notifier.StatusChangedAsync(request.Id, from, dto.Comment);
         return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
     }
 
@@ -130,6 +133,7 @@ public sealed class RequestWorkflowService(
         });
 
         await SaveAsync(cancellationToken);
+        await notifier.ReopenedAsync(request.Id, dto.Reason);
         return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
     }
 

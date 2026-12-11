@@ -40,6 +40,7 @@ services:
       Features__TestEndpoints: "true"
       Smtp__Host: smtp4dev
       Smtp__Port: "25"
+      Notifications__PublicBaseUrl: "http://localhost:8080"
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD in .env}
       Seed__RequesterPassword: ${SEED_REQUESTER_PASSWORD:?Set SEED_REQUESTER_PASSWORD in .env}
       Seed__AssigneePassword: ${SEED_ASSIGNEE_PASSWORD:?Set SEED_ASSIGNEE_PASSWORD in .env}
