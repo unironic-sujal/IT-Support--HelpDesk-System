@@ -34,6 +34,7 @@ builder.Services.AddScoped<ISystemInfoService, SystemInfoService>();
 builder.Services.AddScoped<ICatalogService, CatalogService>();
 builder.Services.AddScoped<IAssignmentService, AssignmentService>();
 builder.Services.AddScoped<IRequestNotifier, RequestNotifier>();
+builder.Services.AddScoped<IRoutingService, RoutingService>();
 builder.Services.AddScoped<IRequestService, RequestService>();
 builder.Services.AddScoped<IRequestWorkflowService, RequestWorkflowService>();
 builder.Services.AddScoped<ICommentService, CommentService>();

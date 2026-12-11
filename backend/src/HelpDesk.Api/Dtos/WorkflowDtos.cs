@@ -13,6 +13,9 @@ public sealed record ReopenRequestDto(string Reason, string? RowVersion);
 
 public sealed record ChangePriorityDto(Priority Priority, string Reason, string? RowVersion);
 
+/// <summary>An Admin gives the request to this Assignee (US-8.4).</summary>
+public sealed record AssignRequestDto(int AssigneeId, string? RowVersion);
+
 public sealed record AddCommentDto(string Body, bool IsInternal);
 
 public sealed record CommentDto(

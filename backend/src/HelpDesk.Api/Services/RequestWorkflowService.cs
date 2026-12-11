@@ -19,6 +19,8 @@ public interface IRequestWorkflowService
     Task<RequestDetailDto> ReopenAsync(int actorId, string role, int id, ReopenRequestDto dto, CancellationToken cancellationToken);
 
     Task<RequestDetailDto> ChangePriorityAsync(int actorId, string role, int id, ChangePriorityDto dto, CancellationToken cancellationToken);
+
+    Task<RequestDetailDto> AssignAsync(int actorId, string role, int id, AssignRequestDto dto, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -182,6 +184,60 @@ public sealed class RequestWorkflowService(
         });
 
         await SaveAsync(cancellationToken);
+        return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
+    }
+
+    public async Task<RequestDetailDto> AssignAsync(int actorId, string role, int id, AssignRequestDto dto, CancellationToken cancellationToken)
+    {
+        var request = await LoadAsync(actorId, role, id, dto.RowVersion, cancellationToken);
+
+        if (role != Roles.Admin)
+        {
+            throw new ForbiddenException("Only an Admin can assign a request.");
+        }
+
+        if (request.Status == RequestStatus.Resolved)
+        {
+            throw new ConflictException("A resolved request cannot be assigned. Reopen it first.");
+        }
+
+        var assignee = await db.Users
+            .FirstOrDefaultAsync(
+                user => user.Id == dto.AssigneeId
+                    && user.IsActive
+                    && db.UserRoles.Any(userRole => userRole.UserId == user.Id
+                        && db.Roles.Any(item => item.Id == userRole.RoleId && item.Name == Roles.Assignee)),
+                cancellationToken)
+            ?? throw Invalid(nameof(AssignRequestDto.AssigneeId), "Choose an active Assignee.");
+
+        if (request.AssigneeId == assignee.Id)
+        {
+            throw Invalid(nameof(AssignRequestDto.AssigneeId), $"The request is already assigned to {assignee.FullName}.");
+        }
+
+        var previous = request.AssigneeId is null
+            ? null
+            : await db.Users.Where(user => user.Id == request.AssigneeId).Select(user => user.FullName).FirstOrDefaultAsync(cancellationToken);
+
+        // TEMPORARY (Sprint 3, US-8.4 AC3): an approved request waiting in New moves to In Progress when it is assigned.
+        var now = clock.GetUtcNow();
+        request.AssigneeId = assignee.Id;
+        request.AssignedAt = now;
+        request.UpdatedAt = now;
+        assignee.LastAssignedAt = now;
+
+        db.RequestHistories.Add(new RequestHistory
+        {
+            RequestId = request.Id,
+            EventType = HistoryEventType.Assigned,
+            OldValue = previous,
+            NewValue = assignee.FullName,
+            ActorUserId = actorId,
+            CreatedAt = now,
+        });
+
+        await SaveAsync(cancellationToken);
+        await notifier.AssignedAsync(request.Id);
         return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
     }
 

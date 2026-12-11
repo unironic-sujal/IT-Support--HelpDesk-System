@@ -25,6 +25,9 @@ public interface IRequestNotifier
     Task StatusChangedAsync(int requestId, RequestStatus from, string? comment);
 
     Task ReopenedAsync(int requestId, string reason);
+
+    /// <summary>An Admin assigned or reassigned the request: the new Assignee and the Requester are told.</summary>
+    Task AssignedAsync(int requestId);
 }
 
 public sealed class RequestNotifier(
@@ -82,6 +85,17 @@ public sealed class RequestNotifier(
             }
 
             Send("StatusChanged", request, request.Assignee, StatusChangedContent(request, oldLabel, newLabel, facts, quote));
+            return Task.CompletedTask;
+        });
+
+    public Task AssignedAsync(int requestId) =>
+        RunAsync("Assigned", requestId, request =>
+        {
+            if (request.Assignee is not null)
+            {
+                SendAssigned(request);
+            }
+
             return Task.CompletedTask;
         });
 

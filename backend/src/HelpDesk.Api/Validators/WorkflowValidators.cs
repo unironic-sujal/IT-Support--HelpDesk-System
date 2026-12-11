@@ -82,6 +82,15 @@ public sealed class ChangePriorityDtoValidator : AbstractValidator<ChangePriorit
     }
 }
 
+public sealed class AssignRequestDtoValidator : AbstractValidator<AssignRequestDto>
+{
+    public AssignRequestDtoValidator()
+    {
+        RuleFor(dto => dto.AssigneeId).GreaterThan(0).WithMessage("Choose an Assignee.");
+        RuleFor(dto => dto.RowVersion).BeARowVersion();
+    }
+}
+
 public sealed class AddCommentDtoValidator : AbstractValidator<AddCommentDto>
 {
     public AddCommentDtoValidator()
