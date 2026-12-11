@@ -20,6 +20,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<RequestHistory> RequestHistories => Set<RequestHistory>();
 
+    public DbSet<RequestComment> RequestComments => Set<RequestComment>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
