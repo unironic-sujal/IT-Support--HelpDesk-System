@@ -2,7 +2,7 @@ export type Priority = 'Critical' | 'High' | 'Medium' | 'Low';
 export type RequestStatus = 'New' | 'InProgress' | 'BlockedWaitingForApproval' | 'Resolved';
 export type HoldReason = 'Approval' | 'Information' | 'ThirdParty';
 export type SlaState = 'OnTrack' | 'AtRisk' | 'Overdue' | 'Paused' | 'Met' | 'Breached';
-export type RequestAction = 'Start' | 'Hold' | 'Resume' | 'Resolve' | 'Reopen' | 'ChangePriority' | 'AddInternalNote';
+export type RequestAction = 'Start' | 'Hold' | 'Resume' | 'Resolve' | 'Reopen' | 'ChangePriority' | 'AddInternalNote' | 'Assign';
 export type FieldRule = 'Hidden' | 'Optional' | 'Required';
 export type DeviceType = 'Laptop' | 'Desktop' | 'Monitor' | 'Printer' | 'Mobile' | 'Other';
 
@@ -53,6 +53,15 @@ export interface Sla {
   remainingMinutes: number;
 }
 
+/** An Assignee an Admin can give the request to. */
+export interface AssigneeOption {
+  id: number;
+  fullName: string;
+  openRequests: number;
+  isAvailable: boolean;
+  isCurrent: boolean;
+}
+
 export interface PriorityOption {
   priority: Priority;
   slaTargetMinutes: number;
@@ -84,6 +93,8 @@ export interface RequestDetail {
   actions: RequestAction[];
   /** The priorities this request can be changed to, with the SLA target of each. Empty unless the viewer may change it. */
   priorityOptions: PriorityOption[];
+  /** The active Assignees, for an Admin who may assign. Empty for everybody else. */
+  assigneeOptions: AssigneeOption[];
   /** Sent back with a change so a request edited by someone else in between is refused. */
   rowVersion: string;
 }

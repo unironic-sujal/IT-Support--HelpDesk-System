@@ -54,6 +54,10 @@ export class RequestsService {
     return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/priority`, payload);
   }
 
+  assign(id: number, assigneeId: number, rowVersion: string): Observable<RequestDetail> {
+    return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/assign`, { assigneeId, rowVersion });
+  }
+
   getComments(id: number): Observable<RequestComment[]> {
     return this.http.get<RequestComment[]>(`${this.baseUrl}/${id}/comments`);
   }

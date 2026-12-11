@@ -1,0 +1,141 @@
+<div class="flex flex-col gap-gutter-lg animate-enter">
+  <app-page-header
+    heading="Assignee Routing & Availability"
+    subheading="Auto-assignment picks the available Assignee with the fewest open requests, breaking ties by least recently assigned."
+    titleTestId="routing-title-text"
+  >
+    <div class="flex items-center gap-gutter-sm">
+      @if (dirty()) {
+        <button type="button" class="btn-ghost" (click)="discard()" [disabled]="saving()" data-testid="routing-discard-btn">Discard changes</button>
+      }
+      <button type="button" class="btn-primary" (click)="save()" [disabled]="!dirty() || saving()" data-testid="routing-save-btn">
+        <app-icon name="save" [size]="18" />
+        {{ saving() ? 'Saving…' : 'Save routing changes' }}
+      </button>
+    </div>
+  </app-page-header>
+
+  @if (saveError(); as message) {
+    <div role="alert" class="flex items-start gap-gutter-sm rounded-md border border-error/30 bg-error-container p-gutter-md text-on-error-container">
+      <app-icon name="error" [size]="20" />
+      <p class="font-body text-body-md" data-testid="routing-error-text">{{ message }}</p>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="grid grid-cols-1 gap-gutter-md md:grid-cols-3" aria-busy="true" data-testid="routing-loading">
+      @for (item of [1, 2, 3]; track item) {
+        <div class="card h-32 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] bg-surface-container-high"></div>
+      }
+    </div>
+  }
+
+  @if (loadError(); as message) {
+    <div class="card" data-testid="routing-load-error-text">
+      <app-error-state heading="The routing could not be loaded" [message]="message" (retry)="reload()" />
+    </div>
+  }
+
+  @if (routing(); as data) {
+    @if (data.assignees.length === 0) {
+      <div class="card">
+        <app-empty-state icon="groups" heading="There are no Assignees yet" message="Create Assignee accounts first, then come back to choose what they handle." />
+      </div>
+    } @else {
+      <section aria-label="Assignee availability" class="grid grid-cols-1 items-stretch gap-gutter-md md:grid-cols-2 xl:grid-cols-3">
+        @for (assignee of data.assignees; track assignee.id) {
+          <article class="card flex h-full flex-col justify-between gap-gutter-md p-gutter-lg" data-testid="routing-assignee-card">
+            <div class="flex items-start justify-between gap-gutter-sm">
+              <div class="flex min-w-0 flex-col gap-0.5">
+                <h2 class="truncate font-title text-title-lg text-on-surface" data-testid="routing-assignee-name-text">{{ assignee.fullName }}</h2>
+                <span class="truncate font-mono text-mono-sm text-on-surface-variant">{{ assignee.email }}</span>
+              </div>
+
+              @if (!assignee.isActive) {
+                <span class="shrink-0 rounded-full border border-error/20 bg-error-container px-2.5 py-0.5 font-label text-label-md text-on-error-container" data-testid="routing-inactive-badge">
+                  Account inactive
+                </span>
+              } @else {
+                <button
+                  type="button"
+                  role="switch"
+                  [attr.aria-checked]="isAvailable(assignee)"
+                  [attr.aria-label]="'Availability of ' + assignee.fullName"
+                  class="inline-flex shrink-0 items-center gap-gutter-xs rounded-full px-2.5 py-0.5 font-label text-label-md transition-colors duration-state-change"
+                  [class]="isAvailable(assignee) ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container'"
+                  (click)="toggleAvailability(assignee)"
+                  data-testid="routing-availability-toggle"
+                >
+                  <app-icon [name]="isAvailable(assignee) ? 'check_circle' : 'pause_circle'" [size]="14" />
+                  {{ isAvailable(assignee) ? 'Available' : 'Unavailable' }}
+                </button>
+              }
+            </div>
+
+            <div class="flex items-center justify-between border-t border-outline-variant pt-gutter-sm">
+              <span class="font-body text-body-sm tabular-nums text-on-surface-variant" data-testid="routing-open-count-text">
+                {{ assignee.openRequests }} open {{ assignee.openRequests === 1 ? 'request' : 'requests' }}
+              </span>
+              <span class="font-mono text-mono-sm tabular-nums text-on-surface-variant">
+                Last: {{ assignee.lastAssignedAt ? (assignee.lastAssignedAt | date: 'dd MMM HH:mm') : 'never' }}
+              </span>
+            </div>
+          </article>
+        }
+      </section>
+
+      <div class="card overflow-hidden" data-testid="routing-matrix">
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-left">
+            <thead class="table-head">
+              <tr>
+                <th scope="col" class="table-th">Sub-category (IT Support)</th>
+                @for (assignee of data.assignees; track assignee.id) {
+                  <th scope="col" class="table-th text-center">{{ assignee.fullName }}</th>
+                }
+                <th scope="col" class="table-th text-center">Covered by</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-outline-variant">
+              @for (subCategory of data.subCategories; track subCategory.id) {
+                <tr class="table-row" data-testid="routing-matrix-row">
+                  <td class="table-td">
+                    <span class="font-body text-body-md text-on-surface">{{ subCategory.name }}</span>
+                    @if (subCategory.requiresApproval) {
+                      <span class="ml-gutter-xs font-body text-body-sm text-on-surface-variant">(needs approval first)</span>
+                    }
+                  </td>
+                  @for (assignee of data.assignees; track assignee.id) {
+                    <td class="table-td text-center">
+                      <input
+                        type="checkbox"
+                        class="rounded-[4px] border-outline-variant text-primary focus:ring-primary"
+                        [checked]="handles(assignee, subCategory.id)"
+                        [disabled]="!assignee.isActive"
+                        [attr.aria-label]="assignee.fullName + ' handles ' + subCategory.name"
+                        (change)="toggleLink(assignee, subCategory.id)"
+                        data-testid="routing-link-checkbox"
+                      />
+                    </td>
+                  }
+                  <td class="table-td text-center">
+                    @if (coverage(subCategory.id); as count) {
+                      <span class="font-label text-label-md tabular-nums text-on-surface-variant" data-testid="routing-coverage-text">{{ count }}</span>
+                    } @else {
+                      <span class="rounded-full border border-warning/20 bg-warning-container px-2.5 py-0.5 font-label text-label-md text-on-warning-container" data-testid="routing-coverage-text">
+                        Nobody
+                      </span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="font-body text-body-sm text-on-surface-variant">
+        "Covered by" counts the Assignees who are active, available and linked. A sub-category nobody covers leaves new requests unassigned and the Admins are emailed.
+      </p>
+    }
+  }
+</div>
