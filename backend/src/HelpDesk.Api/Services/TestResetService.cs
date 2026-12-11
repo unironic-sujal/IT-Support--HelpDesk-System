@@ -1,0 +1,110 @@
+using HelpDesk.Api.Data;
+using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Domain.Entities;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Api.Services;
+
+public interface ITestResetService
+{
+    Task ResetAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>Puts the database back to the seeded state. Reachable only when Features:TestEndpoints is on.</summary>
+public sealed class TestResetService(
+    AppDbContext db,
+    UserManager<ApplicationUser> users,
+    DbSeeder seeder,
+    IConfiguration configuration,
+    TimeProvider clock,
+    ILogger<TestResetService> logger) : ITestResetService
+{
+    public async Task ResetAsync(CancellationToken cancellationToken)
+    {
+        // Children first. Add each new table here when a later sprint creates it.
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM RequestHistory; DELETE FROM Requests; ALTER SEQUENCE dbo.RequestNumberSeq RESTART WITH 1;",
+            cancellationToken);
+
+        await db.Database.ExecuteSqlRawAsync(
+            "UPDATE AspNetUsers SET AccessFailedCount = 0, LockoutEnd = NULL, LastAssignedAt = NULL, IsActive = 1, IsAvailable = 1;",
+            cancellationToken);
+
+        await seeder.SeedAsync(cancellationToken);
+        await EnsureTestOnlyUsersAsync(cancellationToken);
+
+        logger.LogWarning("Test data reset executed");
+    }
+
+    private async Task EnsureTestOnlyUsersAsync(CancellationToken cancellationToken)
+    {
+        await EnsureUserAsync("tara.nomanager@helpdesk.local", "Tara NoManager", Roles.Requester, isAvailable: true);
+        await EnsureUserAsync("lock.user@helpdesk.local", "Lock User", Roles.Requester, isAvailable: true);
+        var lena = await EnsureUserAsync("lena.unavailable@helpdesk.local", "Lena Unavailable", Roles.Assignee, isAvailable: false);
+
+        var linked = await db.AssigneeSubCategories
+            .Where(link => link.AssigneeId == lena.Id)
+            .Select(link => link.SubCategoryId)
+            .ToListAsync(cancellationToken);
+        var subCategoryIds = await db.SubCategories.Select(subCategory => subCategory.Id).ToListAsync(cancellationToken);
+
+        foreach (var subCategoryId in subCategoryIds.Except(linked))
+        {
+            db.AssigneeSubCategories.Add(new AssigneeSubCategory
+            {
+                AssigneeId = lena.Id,
+                SubCategoryId = subCategoryId,
+                CreatedAt = clock.GetUtcNow(),
+            });
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<ApplicationUser> EnsureUserAsync(string email, string fullName, string role, bool isAvailable)
+    {
+        var user = await users.FindByEmailAsync(email);
+
+        if (user is null)
+        {
+            user = new ApplicationUser
+            {
+                UserName = email,
+                Email = email,
+                EmailConfirmed = true,
+                FullName = fullName,
+                IsActive = true,
+                IsAvailable = isAvailable,
+                CreatedAt = clock.GetUtcNow(),
+            };
+
+            EnsureSucceeded(await users.CreateAsync(user, PasswordFor(role)), $"create test user {email}");
+            EnsureSucceeded(await users.AddToRoleAsync(user, role), $"add {email} to role {role}");
+        }
+        else if (user.IsAvailable != isAvailable)
+        {
+            user.IsAvailable = isAvailable;
+            EnsureSucceeded(await users.UpdateAsync(user), $"update test user {email}");
+        }
+
+        return user;
+    }
+
+    private string PasswordFor(string role)
+    {
+        var key = $"Seed:{role}Password";
+        var password = configuration[key];
+        return string.IsNullOrWhiteSpace(password)
+            ? throw new InvalidOperationException($"{key} is not set. Add it to user-secrets or the environment (Seed__{role}Password).")
+            : password;
+    }
+
+    private static void EnsureSucceeded(IdentityResult result, string action)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException($"Could not {action}: {string.Join("; ", result.Errors.Select(error => error.Description))}");
+        }
+    }
+}
