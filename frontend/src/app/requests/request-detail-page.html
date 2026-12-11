@@ -1,82 +1,170 @@
-<a mat-button [routerLink]="backPath()" data-testid="request-detail-back-link">Back</a>
+<div class="flex flex-col gap-gutter-lg animate-enter">
+  <div class="flex flex-col gap-gutter-sm">
+    <a
+      [routerLink]="backPath()"
+      class="inline-flex w-fit items-center gap-gutter-xs text-primary hover:underline"
+      data-testid="request-detail-back-link"
+    >
+      <app-icon name="arrow_back" />
+      <span class="font-label text-label-lg">{{ backLabel() }}</span>
+    </a>
 
-@if (loading()) {
-  <mat-spinner diameter="32" data-testid="request-detail-loading-spinner" />
-}
+    @if (detail(); as request) {
+      <div class="flex flex-wrap items-start justify-between gap-gutter-md" data-testid="request-detail-card">
+        <div class="flex max-w-3xl flex-col gap-gutter-xs">
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <span
+              class="rounded-sm bg-surface-variant px-gutter-sm py-0.5 font-mono text-mono-md text-primary tabular-nums"
+              data-testid="request-detail-reference-text"
+              >{{ request.reference }}</span
+            >
+            <app-status-badge [status]="request.status" [holdReason]="request.holdReason" />
+            <app-priority-badge [priority]="request.priority" />
+          </div>
+          <h1 class="text-balance font-headline text-headline-lg text-on-surface" data-testid="request-detail-title-text">
+            {{ request.title }}
+          </h1>
+        </div>
+      </div>
+    }
+  </div>
 
-@if (notFound()) {
-  <mat-card>
-    <mat-card-content>
-      <p data-testid="request-detail-not-found-text">This request was not found.</p>
-    </mat-card-content>
-  </mat-card>
-}
+  @if (loading()) {
+    <div class="card flex flex-col gap-gutter-md p-gutter-xl" aria-busy="true" data-testid="request-detail-loading">
+      <span class="h-6 w-1/3 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] rounded-sm bg-surface-container-high"></span>
+      <span class="h-4 w-full animate-[skeleton-pulse_1.4s_ease-in-out_infinite] rounded-sm bg-surface-container-high"></span>
+      <span class="h-4 w-4/5 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] rounded-sm bg-surface-container-high"></span>
+    </div>
+  }
 
-@if (errorMessage(); as message) {
-  <p class="error" role="alert" data-testid="request-detail-error-text">{{ message }}</p>
-}
+  @if (notFound()) {
+    <div class="card">
+      <app-empty-state
+        icon="search_off"
+        heading="This request was not found"
+        headingTestId="request-detail-not-found-text"
+        message="It may have been removed, or you may not have access to it."
+      >
+        <a [routerLink]="backPath()" class="btn-secondary">{{ backLabel() }}</a>
+      </app-empty-state>
+    </div>
+  }
 
-@if (detail(); as request) {
-  <mat-card data-testid="request-detail-card">
-    <mat-card-header>
-      <mat-card-title>
-        <span data-testid="request-detail-reference-text">{{ request.reference }}</span>
-      </mat-card-title>
-      <mat-card-subtitle data-testid="request-detail-title-text">{{ request.title }}</mat-card-subtitle>
-    </mat-card-header>
+  @if (errorMessage(); as message) {
+    <div class="card" data-testid="request-detail-error-text">
+      <app-error-state heading="The request could not be loaded" [message]="message" (retry)="reload()" />
+    </div>
+  }
 
-    <mat-card-content>
-      <p>
-        <app-priority-badge [priority]="request.priority" />
-        <app-status-badge [status]="request.status" />
-      </p>
-
-      <dl class="details">
-        <dt>Category</dt>
-        <dd>{{ request.category }} / {{ request.subCategory }}</dd>
-        <dt>Requester</dt>
-        <dd>{{ request.requesterName }}</dd>
-        <dt>Assignee</dt>
-        <dd>{{ request.assigneeName ?? 'Unassigned' }}</dd>
-        @if (request.assetTag) {
-          <dt>Asset tag</dt>
-          <dd data-testid="request-detail-asset-tag-text">{{ request.assetTag }}</dd>
+  @if (detail(); as request) {
+    <div class="grid grid-cols-1 items-start gap-gutter-xl lg:grid-cols-12">
+      <div class="flex flex-col gap-gutter-lg lg:col-span-8">
+        @if (holdNotice(); as notice) {
+          <div
+            class="flex items-start gap-gutter-sm rounded-md border border-warning/30 bg-warning-container p-gutter-md text-on-warning-container"
+            role="status"
+            data-testid="request-detail-hold-notice"
+          >
+            <app-icon name="pause_circle" [size]="20" />
+            <p class="font-body text-body-md">{{ notice }}</p>
+          </div>
         }
-        @if (request.deviceType) {
-          <dt>Device type</dt>
-          <dd>{{ request.deviceType }}</dd>
-        }
-        @if (request.targetSystem) {
-          <dt>System or application</dt>
-          <dd>{{ request.targetSystem }}</dd>
-        }
-        <dt>Created</dt>
-        <dd>{{ request.createdAt | date: 'medium' }}</dd>
-        <dt>Last updated</dt>
-        <dd>{{ request.updatedAt | date: 'medium' }}</dd>
-        @if (request.resolvedAt) {
-          <dt>Resolved</dt>
-          <dd>{{ request.resolvedAt | date: 'medium' }}</dd>
-        }
-      </dl>
 
-      <h2>Description</h2>
-      <p class="description" data-testid="request-detail-description-text">{{ request.description }}</p>
-    </mat-card-content>
-  </mat-card>
+        <article class="card flex flex-col gap-gutter-md p-gutter-xl">
+          <header class="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
+            <h2 class="font-title text-title-lg text-on-surface">Request details</h2>
+            <span class="font-body text-body-sm text-on-surface-variant tabular-nums">
+              Created {{ request.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+            </span>
+          </header>
 
-  <mat-card class="history" data-testid="request-history-card">
-    <mat-card-header>
-      <mat-card-title>History</mat-card-title>
-    </mat-card-header>
-    <mat-card-content>
-      <ol class="timeline">
-        @for (entry of history(); track entry.id) {
-          <li data-testid="request-history-item">
-            <strong>{{ entry.createdAt | date: 'medium' }}</strong> · {{ entry.actorName }} · {{ describeEvent(entry) }}
-          </li>
-        }
-      </ol>
-    </mat-card-content>
-  </mat-card>
-}
+          <p
+            class="max-w-prose text-pretty whitespace-pre-line font-body text-body-lg text-on-surface"
+            data-testid="request-detail-description-text"
+          >{{ request.description }}</p>
+
+          <dl class="grid grid-cols-1 gap-gutter-md border-t border-outline-variant pt-gutter-md sm:grid-cols-3">
+            <div class="flex flex-col gap-0.5">
+              <dt class="font-label text-label-md text-on-surface-variant">Sub-category</dt>
+              <dd class="font-body text-body-md text-on-surface">{{ request.subCategory }}</dd>
+            </div>
+            @if (request.assetTag) {
+              <div class="flex flex-col gap-0.5">
+                <dt class="font-label text-label-md text-on-surface-variant">Asset tag</dt>
+                <dd class="font-mono text-mono-md text-on-surface tabular-nums" data-testid="request-detail-asset-tag-text">
+                  {{ request.assetTag }}
+                </dd>
+              </div>
+            }
+            @if (request.deviceType) {
+              <div class="flex flex-col gap-0.5">
+                <dt class="font-label text-label-md text-on-surface-variant">Device type</dt>
+                <dd class="font-body text-body-md text-on-surface" data-testid="request-detail-device-type-text">{{ request.deviceType }}</dd>
+              </div>
+            }
+            @if (request.targetSystem) {
+              <div class="flex flex-col gap-0.5">
+                <dt class="font-label text-label-md text-on-surface-variant">System or application</dt>
+                <dd class="font-body text-body-md text-on-surface" data-testid="request-detail-target-system-text">{{ request.targetSystem }}</dd>
+              </div>
+            }
+          </dl>
+        </article>
+      </div>
+
+      <aside class="flex flex-col gap-gutter-lg lg:col-span-4">
+        <article class="card flex flex-col gap-gutter-md p-gutter-lg">
+          <h2 class="border-b border-outline-variant pb-gutter-sm font-title text-title-lg text-on-surface">Assignment &amp; SLA</h2>
+          <dl class="flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <dt class="font-body text-body-md text-on-surface-variant">Requester</dt>
+              <dd class="font-label text-label-lg text-on-surface" data-testid="request-detail-requester-text">{{ request.requesterName }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <dt class="font-body text-body-md text-on-surface-variant">Assignee</dt>
+              <dd class="font-label text-label-lg text-on-surface" data-testid="request-detail-assignee-text">
+                {{ request.assigneeName ?? 'Unassigned' }}
+              </dd>
+            </div>
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <dt class="font-body text-body-md text-on-surface-variant">SLA target</dt>
+              <dd class="font-mono text-mono-md text-on-surface tabular-nums" data-testid="request-detail-sla-target-text">
+                {{ slaTarget(request) }}
+              </dd>
+            </div>
+            @if (request.resolvedAt) {
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <dt class="font-body text-body-md text-on-surface-variant">Resolved</dt>
+                <dd class="font-body text-body-md text-on-surface tabular-nums">{{ request.resolvedAt | date: 'dd MMM yyyy, HH:mm' }}</dd>
+              </div>
+            }
+          </dl>
+        </article>
+
+        <article class="card flex flex-col gap-gutter-md p-gutter-lg" data-testid="request-history-card">
+          <h2 class="border-b border-outline-variant pb-gutter-sm font-title text-title-lg text-on-surface">Request history</h2>
+          <ol class="flex flex-col gap-gutter-md">
+            @for (entry of timeline(); track entry.id) {
+              <li class="flex items-start gap-gutter-sm" data-testid="request-history-item">
+                <span
+                  class="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                  [class.bg-primary]="isMilestone(entry)"
+                  [class.bg-outline]="!isMilestone(entry)"
+                ></span>
+                <div class="flex flex-col gap-0.5">
+                  <span class="font-label text-label-md text-on-surface">{{ describeEvent(entry, request) }}</span>
+                  @if (entry.reason) {
+                    <span class="font-body text-body-sm text-on-surface-variant">{{ entry.reason }}</span>
+                  }
+                  <span class="font-body text-body-sm text-on-surface-variant tabular-nums">
+                    {{ entry.actorName }} · {{ entry.createdAt | date: 'dd MMM, HH:mm' }}
+                  </span>
+                </div>
+              </li>
+            }
+          </ol>
+        </article>
+      </aside>
+    </div>
+  }
+</div>

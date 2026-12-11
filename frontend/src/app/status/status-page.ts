@@ -1,16 +1,14 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
 import { toApiProblem } from '../core/api/api-problem';
 import { HealthResponse, HealthService, SystemInfo } from '../core/api/health.service';
+import { Badge } from '../shared/ui/badge';
+import { Icon } from '../shared/ui/icon';
 
 @Component({
   selector: 'app-status-page',
-  imports: [MatButtonModule, MatCardModule, MatProgressSpinnerModule],
+  imports: [Badge, Icon],
   templateUrl: './status-page.html',
-  styleUrl: './status-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StatusPage {

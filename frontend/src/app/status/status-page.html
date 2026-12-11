@@ -1,42 +1,68 @@
-<mat-card data-testid="status-api-card">
-  <mat-card-header>
-    <mat-card-title>API status</mat-card-title>
-    <mat-card-subtitle>Browser to API to database</mat-card-subtitle>
-  </mat-card-header>
-
-  <mat-card-content>
-    @if (loading()) {
-      <mat-spinner diameter="32" data-testid="status-loading-spinner" />
-    }
+<div class="mx-auto flex min-h-screen max-w-2xl flex-col justify-center gap-gutter-lg px-page-margin py-gutter-xl">
+  <section class="card flex flex-col gap-gutter-md p-gutter-xl animate-enter" data-testid="status-api-card">
+    <header class="flex items-start justify-between gap-gutter-md border-b border-outline-variant pb-gutter-sm">
+      <div class="flex flex-col gap-gutter-xs">
+        <h1 class="font-headline text-headline-md text-on-surface">API status</h1>
+        <p class="font-body text-body-md text-on-surface-variant">Browser to API to database</p>
+      </div>
+      @if (loading()) {
+        <span
+          class="mt-1 h-5 w-5 animate-spin rounded-full border-2 border-outline-variant border-t-primary"
+          role="status"
+          aria-label="Checking"
+          data-testid="status-loading-spinner"
+        ></span>
+      }
+    </header>
 
     @if (errorMessage(); as message) {
-      <p class="error" data-testid="status-error-text">{{ message }}</p>
+      <div
+        class="flex items-start gap-gutter-sm rounded-md border border-error/30 bg-error-container p-gutter-md text-on-error-container"
+        role="alert"
+        data-testid="status-error-text"
+      >
+        <app-icon name="cloud_off" [size]="20" />
+        <p class="font-body text-body-md">{{ message }}</p>
+      </div>
     }
 
     @if (health(); as report) {
-      <p>
-        Status: <strong data-testid="status-api-badge">{{ report.status }}</strong>
-      </p>
-      <p>
-        Build: <span data-testid="status-build-text">{{ report.buildNumber }}</span>
-      </p>
-      <ul>
+      <dl class="grid grid-cols-2 gap-gutter-md">
+        <div class="flex flex-col gap-0.5">
+          <dt class="font-label text-label-md text-on-surface-variant">Status</dt>
+          <dd>
+            <app-badge [tone]="report.status === 'Healthy' ? 'success' : 'error'">
+              <span data-testid="status-api-badge">{{ report.status }}</span>
+            </app-badge>
+          </dd>
+        </div>
+        <div class="flex flex-col gap-0.5">
+          <dt class="font-label text-label-md text-on-surface-variant">Build</dt>
+          <dd class="font-mono text-mono-md text-on-surface" data-testid="status-build-text">{{ report.buildNumber }}</dd>
+        </div>
+      </dl>
+
+      <ul class="flex flex-col divide-y divide-outline-variant rounded-md border border-outline-variant">
         @for (check of report.checks; track check.name) {
-          <li data-testid="status-check-item">{{ check.name }}: {{ check.status }} ({{ check.durationMs }} ms)</li>
+          <li class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm" data-testid="status-check-item">
+            <span class="font-body text-body-md text-on-surface">{{ check.name }}</span>
+            <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums">{{ check.status }} ({{ check.durationMs }} ms)</span>
+          </li>
         }
       </ul>
     }
 
     @if (info(); as details) {
-      <p data-testid="status-info-text">
+      <p class="font-body text-body-sm text-on-surface-variant" data-testid="status-info-text">
         {{ details.name }} · {{ details.environment }} · {{ details.subCategoryCount }} sub-categories seeded
       </p>
     }
-  </mat-card-content>
 
-  <mat-card-actions>
-    <button mat-flat-button type="button" [disabled]="loading()" (click)="refresh()" data-testid="status-refresh-btn">
-      Check again
-    </button>
-  </mat-card-actions>
-</mat-card>
+    <div class="flex justify-end">
+      <button type="button" class="btn-secondary" [disabled]="loading()" (click)="refresh()" data-testid="status-refresh-btn">
+        <app-icon name="refresh" [size]="16" />
+        Check again
+      </button>
+    </div>
+  </section>
+</div>
