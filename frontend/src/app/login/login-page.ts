@@ -4,6 +4,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, finalize, map, of } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { safeReturnUrl } from '../core/auth/return-url';
 import { toApiProblem } from '../core/api/api-problem';
 import { applyServerErrors } from '../core/api/apply-server-errors';
 import { HealthService } from '../core/api/health.service';
@@ -81,7 +82,8 @@ export class LoginPage {
       .login(this.form.getRawValue())
       .pipe(finalize(() => this.submitting.set(false)))
       .subscribe({
-        next: (user) => void this.router.navigateByUrl(this.auth.landingPath(user.role)),
+        next: (user) =>
+          void this.router.navigateByUrl(safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')) ?? this.auth.landingPath(user.role)),
         error: (error: unknown) => {
           const problem = toApiProblem(error);
           const unmatched = applyServerErrors(this.form, problem);

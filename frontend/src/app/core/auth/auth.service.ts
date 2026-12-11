@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { Observable, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthUser, LoginPayload, LoginResponse, Role } from './auth.models';
+import { safeReturnUrl } from './return-url';
 
 export const SESSION_STORAGE_KEY = 'helpdesk.session';
 
@@ -45,7 +46,9 @@ export class AuthService {
   logout(reason?: 'expired'): void {
     sessionStorage.removeItem(SESSION_STORAGE_KEY);
     this.session.set(null);
-    void this.router.navigate(['/login'], reason ? { queryParams: { reason } } : {});
+    // An expired session comes back to the page it was on after the next sign in.
+    const returnUrl = reason ? safeReturnUrl(this.router.url) : null;
+    void this.router.navigate(['/login'], { queryParams: { ...(reason ? { reason } : {}), ...(returnUrl ? { returnUrl } : {}) } });
   }
 
   landingPath(role: Role): string {
