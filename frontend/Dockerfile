@@ -1,7 +1,9 @@
 FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm \
+    NODE_OPTIONS=--dns-result-order=ipv4first \
+    npm ci --no-audit --no-fund --loglevel=http --maxsockets=5 --fetch-timeout=30000 --fetch-retries=2
 COPY . .
 RUN npm run build
 
