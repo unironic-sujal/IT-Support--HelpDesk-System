@@ -41,6 +41,7 @@ builder.Services.AddHelpDeskSecurity(builder.Configuration);
 
 builder.Services
     .AddControllers(options => options.Filters.Add<ValidationActionFilter>())
+    .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = ModelStateErrors.ToValidationException)
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
