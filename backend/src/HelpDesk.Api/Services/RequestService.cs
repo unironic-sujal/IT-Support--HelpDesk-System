@@ -12,7 +12,9 @@ public interface IRequestService
 {
     Task<RequestDetailDto> CreateAsync(int requesterId, CreateRequestDto dto, CancellationToken cancellationToken);
 
-    Task<PagedResult<RequestListItemDto>> GetMineAsync(int requesterId, MyRequestsQuery query, CancellationToken cancellationToken);
+    Task<PagedResult<RequestListItemDto>> GetMineAsync(int requesterId, RequestListQuery query, CancellationToken cancellationToken);
+
+    Task<MyRequestsSummaryDto> GetMineSummaryAsync(int requesterId, CancellationToken cancellationToken);
 
     Task<RequestDetailDto> GetByIdAsync(int userId, string role, int id, CancellationToken cancellationToken);
 
@@ -60,14 +62,16 @@ public sealed class RequestService(AppDbContext db, ISettingsService settings, T
         return await LoadDetailAsync(request.Id, cancellationToken);
     }
 
-    public async Task<PagedResult<RequestListItemDto>> GetMineAsync(int requesterId, MyRequestsQuery query, CancellationToken cancellationToken)
+    public async Task<PagedResult<RequestListItemDto>> GetMineAsync(int requesterId, RequestListQuery query, CancellationToken cancellationToken)
     {
-        var mine = db.Requests.AsNoTracking().Where(request => request.RequesterId == requesterId);
+        var mine = db.Requests
+            .AsNoTracking()
+            .Where(request => request.RequesterId == requesterId)
+            .ApplyFilters(query);
         var totalCount = await mine.CountAsync(cancellationToken);
 
         var items = await mine
-            .OrderByDescending(request => request.CreatedAt)
-            .ThenByDescending(request => request.Id)
+            .ApplySort(query)
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
             .Select(request => new RequestListItemDto(
@@ -77,11 +81,34 @@ public sealed class RequestService(AppDbContext db, ISettingsService settings, T
                 request.SubCategory!.Name,
                 request.Priority,
                 request.Status,
+                request.HoldReason,
+                request.AssetTag,
                 request.Assignee != null ? request.Assignee.FullName : null,
                 request.CreatedAt))
             .ToListAsync(cancellationToken);
 
         return new PagedResult<RequestListItemDto>(items, query.Page, query.PageSize, totalCount);
+    }
+
+    public async Task<MyRequestsSummaryDto> GetMineSummaryAsync(int requesterId, CancellationToken cancellationToken)
+    {
+        var since = clock.GetUtcNow().AddDays(-30);
+
+        var counts = await db.Requests
+            .AsNoTracking()
+            .Where(request => request.RequesterId == requesterId)
+            .GroupBy(_ => 1)
+            .Select(group => new
+            {
+                Active = group.Count(request => request.Status != RequestStatus.Resolved),
+                Waiting = group.Count(request => request.Status == RequestStatus.BlockedWaitingForApproval),
+                Resolved = group.Count(request => request.Status == RequestStatus.Resolved && request.ResolvedAt >= since),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return counts is null
+            ? new MyRequestsSummaryDto(0, 0, 0)
+            : new MyRequestsSummaryDto(counts.Active, counts.Waiting, counts.Resolved);
     }
 
     public async Task<RequestDetailDto> GetByIdAsync(int userId, string role, int id, CancellationToken cancellationToken)
@@ -153,6 +180,7 @@ public sealed class RequestService(AppDbContext db, ISettingsService settings, T
                 request.AssetTag,
                 request.DeviceType,
                 request.TargetSystem,
+                request.SlaTargetMinutes,
                 request.CreatedAt,
                 request.UpdatedAt,
                 request.ResolvedAt))

@@ -23,8 +23,14 @@ public sealed class RequestsController(IRequestService requests, ICurrentUser cu
     [HttpGet("mine")]
     [Authorize(Roles = Roles.Requester)]
     [ProducesResponseType<PagedResult<RequestListItemDto>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResult<RequestListItemDto>>> GetMine([FromQuery] MyRequestsQuery query, CancellationToken cancellationToken) =>
+    public async Task<ActionResult<PagedResult<RequestListItemDto>>> GetMine([FromQuery] RequestListQuery query, CancellationToken cancellationToken) =>
         Ok(await requests.GetMineAsync(currentUser.Id, query, cancellationToken));
+
+    [HttpGet("mine/summary")]
+    [Authorize(Roles = Roles.Requester)]
+    [ProducesResponseType<MyRequestsSummaryDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<MyRequestsSummaryDto>> GetMineSummary(CancellationToken cancellationToken) =>
+        Ok(await requests.GetMineSummaryAsync(currentUser.Id, cancellationToken));
 
     [HttpGet("{id:int}")]
     [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
