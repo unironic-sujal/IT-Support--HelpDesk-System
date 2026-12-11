@@ -5,9 +5,9 @@ Built solo as a training project (Batch 2027).
 
 ## Status
 
-Sprint 0 (walking skeleton) is complete: Docker Compose stack, EF Core migration M0 with seed data,
-standard error format, structured logging, health endpoint, Swagger UI, email and AI foundations, CI.
-Sprint 1 adds sign-in and request creation.
+Sprint 1 (sign in, raise a request, see it) is complete: login with lockout and rate limiting, JWT, role-based
+routes, request creation with priority and history, and Playwright API and UI tests that run in CI.
+Sprint 2 adds the status workflow, assignment, SLA and comments.
 
 ## Architecture
 
@@ -36,7 +36,8 @@ docker compose ps
 
 | What | URL |
 | --- | --- |
-| Angular app | http://localhost:8080 |
+| Angular app (sign in) | http://localhost:8080 |
+| API status page | http://localhost:8080/status |
 | API and Swagger UI | http://localhost:5080/swagger |
 | Health | http://localhost:5080/health |
 | smtp4dev inbox | http://localhost:5100 |
@@ -73,6 +74,10 @@ Local secrets live in user-secrets, never in files:
 | `Features__DevEndpoints` | Developer-only endpoints under `/api/dev` (never enable outside dev and test) |
 | `Smtp__Host`, `Smtp__Port`, `Smtp__User`, `Smtp__Password` | Mail server |
 | `Ai__Provider`, `Ai__ApiKey`, `Ai__TimeoutSeconds` | AI service settings |
+| `JWT_SIGNING_KEY` / `Jwt__SigningKey` | Secret that signs the login tokens (at least 32 characters, never committed) |
+| `Features__TestEndpoints` | Turns on `POST /api/test/reset` for the Playwright tests (never outside dev and test) |
+| `Security__HttpsRedirection` | `true` redirects HTTP to HTTPS and sends HSTS (set it where TLS is terminated) |
+| `Cors__AllowedOrigins__0` | An origin that may call the API from a browser (defaults are in `appsettings.json`) |
 
 ## Seed users
 
@@ -90,6 +95,16 @@ Passwords come from `.env` (or user-secrets). They are never committed.
 
 Asha and Meera report to each other because every seed user must have a manager.
 
+### Test-only users
+
+Created by `POST /api/test/reset` (only when `Features__TestEndpoints` is on), with the Requester or Assignee password:
+
+| Email | Role | Purpose |
+| --- | --- | --- |
+| tara.nomanager@helpdesk.local | Requester, no manager | Approval fallback to an Admin |
+| lock.user@helpdesk.local | Requester | Lockout tests |
+| lena.unavailable@helpdesk.local | Assignee, not available | Assignment skips unavailable Assignees |
+
 ## Tests and coverage
 
 ```powershell
@@ -97,6 +112,13 @@ cd backend
 dotnet test HelpDesk.sln --collect:"XPlat Code Coverage" --results-directory ./TestResults
 cd ../frontend
 npx ng test --no-watch
+Playwright API and UI tests need the Docker stack running (`docker compose up --build -d`):
+
+    cd tests/playwright
+    npm ci
+    npx playwright install chromium
+    npm test
+    npm run report
 ```
 
 CI runs build, lint and tests on every pull request and uploads the backend coverage report as an artifact.
@@ -114,9 +136,11 @@ The 80% service-layer coverage target is tracked, not enforced.
 
 ## Known issues
 
-- No sign-in yet (Sprint 1).
-- `/api/dev` endpoints are enabled in the Docker stack for development only.
-- Email failures are not yet wrapped as non-fatal (Sprint 2, US-13.4).
+- No status changes, assignment, comments or attachments yet (Sprint 2 onwards).
+- VPN Access requests are refused until Sprint 3 (US-14.1).
+- `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
+- No Content-Security-Policy yet (Sprint 4 hardening).
+- There is no Admin unlock screen yet; unlock a locked user in the database (Sprint 4, US-2.3).
 
 ## Documentation
 
