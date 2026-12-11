@@ -23,7 +23,24 @@ flowchart LR
 ## Tooling
 
 Windows 11, PowerShell, .NET SDK 10.0.404 (net10.0), EF Core 10.0.14, Node 26.13.1, npm 11.20.0,
-Angular CLI 22.3.0 with Angular Material, Docker 29.9.3 and Compose v5.7.1.
+Angular CLI 22.3.0 with Tailwind CSS 4 and Angular CDK, Docker 29.9.3 and Compose v5.7.1.
+
+## Front-end UI
+
+The screens follow the designs in `docs/designs` (Stitch exports and the design system notes).
+
+- Styling is Tailwind CSS 4. The design tokens (colours, type scale, spacing, radius, motion) are CSS variables in
+  `frontend/src/styles.css`, with a light and a dark set, and are exposed to Tailwind through `@theme inline`.
+  Shared look-and-feel classes (`card`, `btn-primary`, `field-control`, `table-row`) live in the same file.
+- Fonts (Outfit, Source Sans 3, JetBrains Mono) are bundled from `@fontsource-variable`, so the app makes no calls to
+  third-party hosts.
+- Icons are a Material Symbols subset font in `frontend/public/fonts`. The icons in use are listed in
+  `frontend/src/app/shared/ui/icon-names.ts`. After adding a name there, run `npm run icons` (needs internet once) and
+  commit the regenerated font.
+- Reusable pieces (badge, field, pagination, empty/error/skeleton states, stat card, page header, avatar, toasts) are in
+  `frontend/src/app/shared/ui`.
+- The sign-in page shows one-click demo accounts while `showDemoAccounts` is `true` in
+  `frontend/src/environments/environment.ts`. Switch it off for a real deployment.
 
 ## Quick start (everything in Docker)
 
