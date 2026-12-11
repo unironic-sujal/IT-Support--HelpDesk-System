@@ -1,100 +1,174 @@
-<mat-card data-testid="new-request-card">
-  <mat-card-header>
-    <mat-card-title>Raise a request</mat-card-title>
-  </mat-card-header>
+<div class="flex flex-col gap-gutter-lg animate-enter">
+  <app-page-header
+    heading="Raise a Request"
+    subheading="Select an IT Support sub-category. Required fields and default priority are applied automatically."
+    titleTestId="new-request-title-text"
+  />
 
-  <mat-card-content>
-    @if (loadError(); as message) {
-      <p class="error" role="alert" data-testid="new-request-load-error-text">{{ message }}</p>
-    }
+  @if (loadError(); as message) {
+    <p class="rounded-sm border border-error/30 bg-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-on-error-container" role="alert" data-testid="new-request-load-error-text">
+      {{ message }}
+    </p>
+  }
 
-    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-      @if (formError(); as message) {
-        <p class="error" role="alert" data-testid="new-request-error-text">{{ message }}</p>
-      }
+  <div class="grid grid-cols-1 items-start gap-gutter-xl lg:grid-cols-12">
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-gutter-lg lg:col-span-8" data-testid="new-request-form">
+      <article class="card flex flex-col gap-gutter-lg p-gutter-xl" data-testid="new-request-card">
+        <header class="flex flex-col gap-gutter-xs border-b border-outline-variant pb-gutter-md">
+          <h2 class="font-title text-title-lg text-on-surface">1. Category &amp; Request Details</h2>
+          <p class="font-body text-body-sm text-on-surface-variant">Category: IT Support</p>
+        </header>
 
-      <mat-form-field appearance="outline">
-        <mat-label>Sub-category</mat-label>
-        <mat-select
-          formControlName="subCategoryId"
-          (selectionChange)="onSubCategoryChange($event.value)"
-          data-testid="new-request-subcategory-select"
-        >
-          @for (item of subCategories(); track item.id) {
-            <mat-option [value]="item.id">{{ item.name }}</mat-option>
-          }
-        </mat-select>
-        <mat-error>{{ errorText(form.controls.subCategoryId, 'Sub-category') }}</mat-error>
-      </mat-form-field>
+        @if (formError(); as message) {
+          <div role="alert" class="flex items-start gap-gutter-sm rounded-sm border border-error/30 bg-error-container px-gutter-md py-gutter-sm">
+            <app-icon name="error" [size]="18" class="mt-0.5 text-on-error-container" />
+            <span class="font-body text-body-sm text-on-error-container" data-testid="new-request-error-text">{{ message }}</span>
+          </div>
+        }
 
-      @if (selected(); as subCategory) {
-        <p class="hint" data-testid="new-request-subcategory-description-text">{{ subCategory.description }}</p>
-        <p>
-          Priority:
-          <span data-testid="new-request-priority-badge">
-            <app-priority-badge [priority]="subCategory.defaultPriority" />
-          </span>
-        </p>
-      }
-
-      @if (plan().blocked) {
-        <p class="error" role="alert" data-testid="new-request-vpn-blocked-text">
-          VPN Access requests are not available yet. They arrive in a later sprint.
-        </p>
-      }
-
-      <mat-form-field appearance="outline">
-        <mat-label>Title</mat-label>
-        <input matInput formControlName="title" data-testid="new-request-title-input" />
-        <mat-error>{{ errorText(form.controls.title, 'Title') }}</mat-error>
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>Description</mat-label>
-        <textarea matInput rows="5" formControlName="description" data-testid="new-request-description-input"></textarea>
-        <mat-error>{{ errorText(form.controls.description, 'Description') }}</mat-error>
-      </mat-form-field>
-
-      @if (plan().assetTag !== 'Hidden') {
-        <mat-form-field appearance="outline">
-          <mat-label>Asset tag{{ plan().assetTag === 'Required' ? ' (required)' : '' }}</mat-label>
-          <input matInput formControlName="assetTag" data-testid="new-request-asset-tag-input" />
-          <mat-hint>Letters, digits and hyphens, 3 to 20 characters</mat-hint>
-          <mat-error>{{ errorText(form.controls.assetTag, 'Asset tag') }}</mat-error>
-        </mat-form-field>
-      }
-
-      @if (plan().deviceType !== 'Hidden') {
-        <mat-form-field appearance="outline">
-          <mat-label>Device type{{ plan().deviceType === 'Required' ? ' (required)' : '' }}</mat-label>
-          <mat-select formControlName="deviceType" data-testid="new-request-device-type-select">
-            @for (type of deviceTypes; track type) {
-              <mat-option [value]="type">{{ type }}</mat-option>
+        <app-field label="Sub-category" [error]="visibleError(form.controls.subCategoryId, 'Sub-category')" [hint]="selected()?.description ?? null" hintTestId="new-request-subcategory-description-text">
+          <select class="field-control" formControlName="subCategoryId" data-testid="new-request-subcategory-select">
+            <option [ngValue]="null" disabled>Select a sub-category</option>
+            @for (item of subCategories(); track item.id) {
+              <option [ngValue]="item.id">{{ item.name }}</option>
             }
-          </mat-select>
-          <mat-error>{{ errorText(form.controls.deviceType, 'Device type') }}</mat-error>
-        </mat-form-field>
-      }
+          </select>
+        </app-field>
 
-      @if (plan().targetSystem !== 'Hidden') {
-        <mat-form-field appearance="outline">
-          <mat-label>System or application (required)</mat-label>
-          <input matInput formControlName="targetSystem" data-testid="new-request-target-system-input" />
-          <mat-error>{{ errorText(form.controls.targetSystem, 'System or application') }}</mat-error>
-        </mat-form-field>
-      }
+        @if (plan().blocked) {
+          <div role="alert" class="flex items-start gap-gutter-sm rounded-sm border border-warning/30 bg-warning-container px-gutter-md py-gutter-sm">
+            <app-icon name="info" [size]="18" class="mt-0.5 text-on-warning-container" />
+            <span class="font-body text-body-sm text-on-warning-container" data-testid="new-request-vpn-blocked-text">
+              VPN Access requests are not available yet. They arrive in a later sprint.
+            </span>
+          </div>
+        }
 
-      <div class="actions">
-        <button
-          mat-flat-button
-          type="submit"
-          [disabled]="submitting() || plan().blocked"
-          data-testid="new-request-submit-btn"
+        <app-field
+          label="Request title"
+          [error]="visibleError(form.controls.title, 'Title')"
+          [counter]="counter(form.controls.title.value, 150)"
+          [hint]="'5 to 150 characters'"
         >
-          Submit request
+          <input
+            class="field-control"
+            type="text"
+            formControlName="title"
+            maxlength="150"
+            placeholder="Summarize the issue or access needed"
+            data-testid="new-request-title-input"
+          />
+        </app-field>
+
+        <app-field
+          label="Description"
+          [error]="visibleError(form.controls.description, 'Description')"
+          [counter]="counter(form.controls.description.value, 2000)"
+          [hint]="'10 to 2,000 characters, plain text'"
+        >
+          <textarea
+            class="field-control"
+            rows="5"
+            formControlName="description"
+            maxlength="2000"
+            placeholder="Describe symptoms, steps already tried, or business context"
+            data-testid="new-request-description-input"
+          ></textarea>
+        </app-field>
+
+        @if (plan().assetTag !== 'Hidden' || plan().deviceType !== 'Hidden') {
+          <div class="grid grid-cols-1 gap-gutter-md border-t border-outline-variant pt-gutter-md sm:grid-cols-2" data-testid="new-request-device-fields">
+            @if (plan().assetTag !== 'Hidden') {
+              <app-field
+                label="Asset tag"
+                [requirement]="plan().assetTag === 'Required' ? 'Required' : 'Optional'"
+                [error]="visibleError(form.controls.assetTag, 'Asset tag')"
+                hint="3–20 letters, digits, or hyphens"
+              >
+                <input
+                  class="field-control font-mono text-mono-md"
+                  type="text"
+                  formControlName="assetTag"
+                  maxlength="20"
+                  placeholder="e.g. LT-20489"
+                  data-testid="new-request-asset-tag-input"
+                />
+              </app-field>
+            }
+
+            @if (plan().deviceType !== 'Hidden') {
+              <app-field
+                label="Device type"
+                [requirement]="plan().deviceType === 'Required' ? 'Required' : 'Optional'"
+                [error]="visibleError(form.controls.deviceType, 'Device type')"
+              >
+                <select class="field-control" formControlName="deviceType" data-testid="new-request-device-type-select">
+                  <option [ngValue]="null">Select a device type</option>
+                  @for (type of deviceTypes; track type) {
+                    <option [ngValue]="type">{{ type }}</option>
+                  }
+                </select>
+              </app-field>
+            }
+          </div>
+        }
+
+        @if (plan().targetSystem !== 'Hidden') {
+          <div class="border-t border-outline-variant pt-gutter-md">
+            <app-field label="Target system" requirement="Required" [error]="visibleError(form.controls.targetSystem, 'System or application')">
+              <input
+                class="field-control"
+                type="text"
+                formControlName="targetSystem"
+                maxlength="100"
+                placeholder="e.g. Jira Cloud, AWS Production Read-Only"
+                data-testid="new-request-target-system-input"
+              />
+            </app-field>
+          </div>
+        }
+      </article>
+
+      <div class="flex items-center justify-end gap-gutter-md">
+        <a routerLink="/my-requests" class="btn-secondary" data-testid="new-request-cancel-link">Cancel</a>
+        <button type="submit" class="btn-primary" [disabled]="submitting() || plan().blocked" data-testid="new-request-submit-btn">
+          <span>{{ submitting() ? 'Submitting…' : 'Submit request' }}</span>
+          <app-icon name="send" [size]="18" class="icon-nudge" />
         </button>
-        <a mat-button routerLink="/my-requests" data-testid="new-request-cancel-link">Cancel</a>
       </div>
     </form>
-  </mat-card-content>
-</mat-card>
+
+    <aside class="flex flex-col gap-gutter-md lg:col-span-4">
+      <article class="card flex flex-col gap-gutter-md p-gutter-lg" data-testid="new-request-rules-card">
+        <header class="flex flex-col gap-gutter-xs border-b border-outline-variant pb-gutter-sm">
+          <span class="font-label text-label-md text-on-surface-variant">Applied rules</span>
+          <h3 class="font-title text-title-lg text-on-surface" data-testid="new-request-rules-title-text">{{ selected()?.name ?? 'No sub-category yet' }}</h3>
+        </header>
+
+        @if (selected(); as subCategory) {
+          <div class="flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between">
+              <span class="font-body text-body-md text-on-surface-variant">Default priority</span>
+              <span data-testid="new-request-priority-badge"><app-priority-badge [priority]="subCategory.defaultPriority" /></span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="font-body text-body-md text-on-surface-variant">SLA target</span>
+              <span class="font-mono text-mono-md tabular-nums text-on-surface" data-testid="new-request-sla-text">{{ formatSlaTarget(subCategory.slaTargetMinutes) }}</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="font-body text-body-md text-on-surface-variant">Manager approval</span>
+              <span class="font-label text-label-md text-on-surface" data-testid="new-request-approval-text">{{ approvalLabel(subCategory) }}</span>
+            </div>
+          </div>
+
+          <div class="flex items-start gap-gutter-sm border-t border-outline-variant pt-gutter-sm">
+            <app-icon name="info" [size]="18" class="mt-0.5 text-primary" />
+            <p class="font-body text-body-sm text-on-surface-variant" data-testid="new-request-rule-note-text">{{ ruleNote(subCategory) }}</p>
+          </div>
+        } @else {
+          <p class="font-body text-body-sm text-on-surface-variant">Pick a sub-category to see its priority, SLA target and approval rules.</p>
+        }
+      </article>
+    </aside>
+  </div>
+</div>
