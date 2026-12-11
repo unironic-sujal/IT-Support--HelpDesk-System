@@ -127,12 +127,151 @@ public class RequestServiceTests
         clock.Advance(TimeSpan.FromMinutes(1));
         await sut.CreateAsync(Ravi, Hardware("Third request"), CancellationToken.None);
 
-        var first = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Page = 1, PageSize = 2 }, CancellationToken.None);
-        var second = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Page = 2, PageSize = 2 }, CancellationToken.None);
+        var first = await sut.GetMineAsync(Ravi, new RequestListQuery { Page = 1, PageSize = 2 }, CancellationToken.None);
+        var second = await sut.GetMineAsync(Ravi, new RequestListQuery { Page = 2, PageSize = 2 }, CancellationToken.None);
 
         Assert.Equal(3, first.TotalCount);
         Assert.Equal(new[] { "Third request", "Second request" }, first.Items.Select(item => item.Title));
         Assert.Equal(new[] { "First request" }, second.Items.Select(item => item.Title));
+    }
+
+    [Fact]
+    public async Task GetMine_filters_by_status_priority_sub_category_and_search()
+    {
+        var (sut, db, _) = await CreateAsync();
+        await sut.CreateAsync(Ravi, Hardware("Dock is dead"), CancellationToken.None);
+        await sut.CreateAsync(Ravi, new CreateRequestDto("Mail server is down", "Nobody in the office can send mail.", 4, null, null, null), CancellationToken.None);
+        await sut.CreateAsync(Ravi, Hardware("Monitor flickers"), CancellationToken.None);
+        var resolved = await db.Requests.SingleAsync(request => request.Title == "Monitor flickers");
+        resolved.Status = RequestStatus.Resolved;
+        resolved.ResolvedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+
+        var byStatus = await sut.GetMineAsync(Ravi, new RequestListQuery { Status = RequestStatus.Resolved }, CancellationToken.None);
+        var byPriority = await sut.GetMineAsync(Ravi, new RequestListQuery { Priority = Priority.High }, CancellationToken.None);
+        var bySubCategory = await sut.GetMineAsync(Ravi, new RequestListQuery { SubCategoryId = 1 }, CancellationToken.None);
+        var bySearch = await sut.GetMineAsync(Ravi, new RequestListQuery { Search = "mail" }, CancellationToken.None);
+        var combined = await sut.GetMineAsync(Ravi, new RequestListQuery { SubCategoryId = 1, Status = RequestStatus.New }, CancellationToken.None);
+
+        Assert.Equal(new[] { "Monitor flickers" }, byStatus.Items.Select(item => item.Title));
+        Assert.Equal(new[] { "Mail server is down" }, byPriority.Items.Select(item => item.Title));
+        Assert.Equal(2, bySubCategory.TotalCount);
+        Assert.Equal(new[] { "Mail server is down" }, bySearch.Items.Select(item => item.Title));
+        Assert.Equal(new[] { "Dock is dead" }, combined.Items.Select(item => item.Title));
+    }
+
+    [Fact]
+    public async Task GetMine_filters_by_created_date_range_in_UTC_and_includes_the_last_day()
+    {
+        var (sut, _, clock) = await CreateAsync();
+        await sut.CreateAsync(Ravi, Hardware("Created on the first"), CancellationToken.None);
+        clock.Advance(TimeSpan.FromDays(1) + TimeSpan.FromHours(14));
+        await sut.CreateAsync(Ravi, Hardware("Created on the second"), CancellationToken.None);
+        clock.Advance(TimeSpan.FromDays(3));
+        await sut.CreateAsync(Ravi, Hardware("Created on the fifth"), CancellationToken.None);
+
+        var range = await sut.GetMineAsync(
+            Ravi,
+            new RequestListQuery { CreatedFrom = new DateOnly(2026, 12, 2), CreatedTo = new DateOnly(2026, 12, 2) },
+            CancellationToken.None);
+        var open = await sut.GetMineAsync(Ravi, new RequestListQuery { CreatedFrom = new DateOnly(2026, 12, 2) }, CancellationToken.None);
+
+        Assert.Equal(new[] { "Created on the second" }, range.Items.Select(item => item.Title));
+        Assert.Equal(2, open.TotalCount);
+    }
+
+    [Fact]
+    public async Task GetMine_filters_never_show_another_requesters_requests()
+    {
+        var (sut, _, _) = await CreateAsync();
+        await sut.CreateAsync(Priya, Hardware("Priya laptop"), CancellationToken.None);
+
+        var result = await sut.GetMineAsync(Ravi, new RequestListQuery { Search = "Priya", SubCategoryId = 1 }, CancellationToken.None);
+
+        Assert.Empty(result.Items);
+        Assert.Equal(0, result.TotalCount);
+    }
+
+    [Fact]
+    public async Task GetMine_sorts_by_priority_most_urgent_first_when_ascending()
+    {
+        var (sut, _, clock) = await CreateAsync();
+        await sut.CreateAsync(Ravi, Hardware("Medium one"), CancellationToken.None);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await sut.CreateAsync(Ravi, new CreateRequestDto("Mail server is down", "Nobody in the office can send mail.", 4, null, null, null), CancellationToken.None);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await sut.CreateAsync(Ravi, new CreateRequestDto("Printer jam", "Paper is stuck in the tray.", 9, "PR-0092", DeviceType.Printer, null), CancellationToken.None);
+
+        var urgentFirst = await sut.GetMineAsync(Ravi, new RequestListQuery { Sort = RequestSortField.Priority, Descending = false }, CancellationToken.None);
+        var oldestFirst = await sut.GetMineAsync(Ravi, new RequestListQuery { Sort = RequestSortField.Created, Descending = false }, CancellationToken.None);
+
+        Assert.Equal(new[] { "Mail server is down", "Medium one", "Printer jam" }, urgentFirst.Items.Select(item => item.Title));
+        Assert.Equal(new[] { "Medium one", "Mail server is down", "Printer jam" }, oldestFirst.Items.Select(item => item.Title));
+    }
+
+    [Fact]
+    public async Task GetMine_includes_the_asset_tag_and_hold_reason_for_the_list()
+    {
+        var (sut, db, _) = await CreateAsync();
+        await sut.CreateAsync(Ravi, Hardware("Dock is dead"), CancellationToken.None);
+        var request = await db.Requests.SingleAsync();
+        request.Status = RequestStatus.BlockedWaitingForApproval;
+        request.HoldReason = HoldReason.Information;
+        await db.SaveChangesAsync();
+
+        var item = (await sut.GetMineAsync(Ravi, new RequestListQuery(), CancellationToken.None)).Items.Single();
+
+        Assert.Equal("LT-0042", item.AssetTag);
+        Assert.Equal(HoldReason.Information, item.HoldReason);
+    }
+
+    [Fact]
+    public async Task GetMineSummary_counts_active_waiting_and_recently_resolved_requests_of_the_requester_only()
+    {
+        var (sut, db, clock) = await CreateAsync();
+        foreach (var title in new[] { "Active one", "Waiting one", "Resolved recently", "Resolved long ago" })
+        {
+            await sut.CreateAsync(Ravi, Hardware(title), CancellationToken.None);
+        }
+
+        await sut.CreateAsync(Priya, Hardware("Not mine"), CancellationToken.None);
+        var now = clock.GetUtcNow();
+        var waiting = await db.Requests.SingleAsync(request => request.Title == "Waiting one");
+        waiting.Status = RequestStatus.BlockedWaitingForApproval;
+        waiting.HoldReason = HoldReason.Approval;
+        var recent = await db.Requests.SingleAsync(request => request.Title == "Resolved recently");
+        recent.Status = RequestStatus.Resolved;
+        recent.ResolvedAt = now.AddDays(-5);
+        var old = await db.Requests.SingleAsync(request => request.Title == "Resolved long ago");
+        old.Status = RequestStatus.Resolved;
+        old.ResolvedAt = now.AddDays(-45);
+        await db.SaveChangesAsync();
+
+        var summary = await sut.GetMineSummaryAsync(Ravi, CancellationToken.None);
+
+        Assert.Equal(2, summary.Active);
+        Assert.Equal(1, summary.WaitingForResponse);
+        Assert.Equal(1, summary.ResolvedLast30Days);
+    }
+
+    [Fact]
+    public async Task GetMineSummary_is_all_zero_for_a_requester_without_requests()
+    {
+        var (sut, _, _) = await CreateAsync();
+
+        var summary = await sut.GetMineSummaryAsync(Ravi, CancellationToken.None);
+
+        Assert.Equal(new MyRequestsSummaryDto(0, 0, 0), summary);
+    }
+
+    [Fact]
+    public async Task Details_include_the_sla_target_minutes()
+    {
+        var (sut, _, _) = await CreateAsync();
+
+        var created = await sut.CreateAsync(Ravi, Hardware(), CancellationToken.None);
+
+        Assert.Equal(1440, created.SlaTargetMinutes);
     }
 
     [Theory]

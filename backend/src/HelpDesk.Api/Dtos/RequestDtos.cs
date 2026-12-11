@@ -17,6 +17,8 @@ public sealed record RequestListItemDto(
     string SubCategory,
     Priority Priority,
     RequestStatus Status,
+    HoldReason? HoldReason,
+    string? AssetTag,
     string? AssigneeName,
     DateTimeOffset CreatedAt);
 
@@ -35,6 +37,7 @@ public sealed record RequestDetailDto(
     string? AssetTag,
     DeviceType? DeviceType,
     string? TargetSystem,
+    int SlaTargetMinutes,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     DateTimeOffset? ResolvedAt);
@@ -50,9 +53,40 @@ public sealed record HistoryEntryDto(
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
 
-public sealed class MyRequestsQuery
+/// <summary>The numbers shown above the My Requests list.</summary>
+public sealed record MyRequestsSummaryDto(int Active, int WaitingForResponse, int ResolvedLast30Days);
+
+public enum RequestSortField
+{
+    Created,
+    Reference,
+    Priority,
+    Status,
+}
+
+/// <summary>Filters, search, sort and paging shared by every request list (US-6.4).</summary>
+public sealed class RequestListQuery
 {
     public int Page { get; set; } = 1;
 
     public int PageSize { get; set; } = 10;
+
+    public RequestStatus? Status { get; set; }
+
+    public Priority? Priority { get; set; }
+
+    public int? SubCategoryId { get; set; }
+
+    /// <summary>Matches the reference or part of the title.</summary>
+    public string? Search { get; set; }
+
+    /// <summary>First day to include (UTC).</summary>
+    public DateOnly? CreatedFrom { get; set; }
+
+    /// <summary>Last day to include (UTC).</summary>
+    public DateOnly? CreatedTo { get; set; }
+
+    public RequestSortField Sort { get; set; } = RequestSortField.Created;
+
+    public bool Descending { get; set; } = true;
 }
