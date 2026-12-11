@@ -9,6 +9,8 @@ namespace HelpDesk.Api.Services;
 public interface IAuthService
 {
     Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken);
+
+    Task<AuthUserDto> GetProfileAsync(int userId, string role, CancellationToken cancellationToken);
 }
 
 public sealed class AuthService(
@@ -54,7 +56,15 @@ public sealed class AuthService(
         var token = tokens.Issue(user, role);
 
         logger.LogInformation("User {UserId} signed in as {Role}", user.Id, role);
-        return new LoginResponse(token.AccessToken, token.ExpiresAtUtc, new AuthUserDto(user.Id, user.Email!, user.FullName, role));
+        return new LoginResponse(token.AccessToken, token.ExpiresAtUtc, new AuthUserDto(user.Id, user.Email!, user.FullName, role, user.Department));
+    }
+
+    public async Task<AuthUserDto> GetProfileAsync(int userId, string role, CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            ?? throw new UnauthorizedException("Your session is no longer valid.");
+
+        return new AuthUserDto(user.Id, user.Email!, user.FullName, role, user.Department);
     }
 
     private ForbiddenException LockedOut(ApplicationUser user)

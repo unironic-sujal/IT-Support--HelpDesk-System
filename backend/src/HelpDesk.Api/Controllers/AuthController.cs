@@ -20,6 +20,6 @@ public sealed class AuthController(IAuthService auth, ICurrentUser currentUser) 
 
     [HttpGet("me")]
     [ProducesResponseType<AuthUserDto>(StatusCodes.Status200OK)]
-    public ActionResult<AuthUserDto> Me() =>
-        Ok(new AuthUserDto(currentUser.Id, currentUser.Email, currentUser.FullName, currentUser.Role));
+    public async Task<ActionResult<AuthUserDto>> Me(CancellationToken cancellationToken) =>
+        Ok(await auth.GetProfileAsync(currentUser.Id, currentUser.Role, cancellationToken));
 }
