@@ -1,0 +1,325 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — HelpDesk IT Support</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'info': '#0369A1',
+        'on-info': '#FFFFFF',
+        'info-container': '#E0F2FE',
+        'on-info-container': '#0C4A6E',
+        'light-primary': '#5300B7',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#6D28D9',
+        'light-on-primary-container': '#DAC5FF',
+        'light-secondary': '#9B4500',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FD8A42',
+        'light-on-secondary-container': '#682C00',
+        'light-tertiary': '#6B3000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#8F4200',
+        'light-on-tertiary-container': '#FFC19E',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F8FB',
+        'light-on-background': '#1D1A24',
+        'light-surface': '#F9F8FB',
+        'light-surface-dim': '#DFD7E5',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F4F1F8',
+        'light-surface-container': '#EDE8F4',
+        'light-surface-container-high': '#E6E0EE',
+        'light-surface-container-highest': '#DFD7E8',
+        'light-on-surface': '#1D1A24',
+        'light-surface-variant': '#E9DFF4',
+        'light-on-surface-variant': '#4A4455',
+        'light-outline': '#7B7486',
+        'light-outline-variant': '#CCC3D7',
+        'light-inverse-surface': '#332F39',
+        'light-inverse-on-surface': '#F6EEFC',
+        'light-inverse-primary': '#D3BBFF',
+        'dark-primary': '#D3BBFF',
+        'dark-on-primary': '#3F008D',
+        'dark-primary-container': '#6D28D9',
+        'dark-on-primary-container': '#DAC5FF',
+        'dark-secondary': '#FFB68E',
+        'dark-on-secondary': '#532200',
+        'dark-secondary-container': '#AB4C00',
+        'dark-on-secondary-container': '#FFE2D5',
+        'dark-tertiary': '#FFB68B',
+        'dark-on-tertiary': '#522300',
+        'dark-tertiary-container': '#8F4200',
+        'dark-on-tertiary-container': '#FFC19E',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#15121B',
+        'dark-on-background': '#E8E0EE',
+        'dark-surface': '#15121B',
+        'dark-surface-dim': '#15121B',
+        'dark-surface-bright': '#3C3742',
+        'dark-surface-container-lowest': '#100D16',
+        'dark-surface-container-low': '#1D1A24',
+        'dark-surface-container': '#221E28',
+        'dark-surface-container-high': '#2C2833',
+        'dark-surface-container-highest': '#37333E',
+        'dark-on-surface': '#E8E0EE',
+        'dark-surface-variant': '#4A4455',
+        'dark-on-surface-variant': '#CCC3D7',
+        'dark-outline': '#958DA1',
+        'dark-outline-variant': '#4A4455',
+        'dark-inverse-surface': '#E8E0EE',
+        'dark-inverse-on-surface': '#332F39',
+        'dark-inverse-primary': '#7331DF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Outfit"', 'sans-serif'],
+        'body': ['"Source Sans 3"', 'sans-serif'],
+        'label': ['"Source Sans 3"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'interactive-lift': '160ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'interactive-lift': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'interactive-lift': 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'surface-enter': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&amp;family=Outfit:wght@600&amp;family=Source+Sans+3:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] grid grid-cols-1 lg:grid-cols-12" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Left Brand & System Context Pane -->
+    <aside class="lg:col-span-5 bg-light-primary text-light-on-primary p-gutter-xl lg:p-section flex flex-col justify-between gap-gutter-xl">
+      <div class="flex flex-col gap-gutter-xl">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="w-9 h-9 rounded bg-light-primary-container border border-light-on-primary/20 flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px] text-light-on-primary" aria-hidden="true">support_agent</span>
+          </div>
+          <span data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-primary">HelpDesk IT Support</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-md max-w-md">
+          <h1 data-design-text-token="display-md" class="font-headline text-display-md text-light-on-primary text-balance">
+            Structured IT support, tracked to resolution.
+          </h1>
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-primary-container text-pretty">
+            Raise hardware, software, network, or VPN requests with automatic routing, transparent SLA targets, and manager approvals in one place.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 gap-gutter-md max-w-md pt-gutter-md border-t border-light-on-primary/20">
+          <div class="flex items-start gap-gutter-md">
+            <span class="material-symbols-outlined text-[20px] text-light-on-primary-container mt-0.5" aria-hidden="true">bolt</span>
+            <div class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-primary">Automatic priority &amp; assignment</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-primary-container">Sub-categories set your default SLA target and route directly to an available engineer.</span>
+            </div>
+          </div>
+
+          <div class="flex items-start gap-gutter-md">
+            <span class="material-symbols-outlined text-[20px] text-light-on-primary-container mt-0.5" aria-hidden="true">verified_user</span>
+            <div class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-primary">Role-based workspace</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-primary-container">Signed-in users land directly in their Requester, Assignee, or Admin view.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-gutter-lg border-t border-light-on-primary/20">
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-primary-container tabular-nums">Spec v1.0 · Build 2026.12</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-primary-container">Internal Portal</span>
+      </div>
+    </aside>
+
+    <!-- Right Focused Sign-In Pane -->
+    <main class="lg:col-span-7 flex items-center justify-center p-gutter-lg lg:p-section bg-light-surface">
+      <div class="w-full max-w-md flex flex-col gap-gutter-lg">
+
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xl flex flex-col gap-gutter-lg">
+          <header class="flex flex-col gap-gutter-xs">
+            <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Sign in</h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+              Enter your corporate HelpDesk email and password to continue.
+            </p>
+          </header>
+
+          <!-- Optional Lockout / Error Banner (hidden by default, toggleable via demo) -->
+          <div id="auth-error-banner" role="alert" class="hidden rounded border border-light-error/30 bg-light-error-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
+            <span class="material-symbols-outlined text-[18px] text-light-on-error-container mt-0.5" aria-hidden="true">error</span>
+            <span id="auth-error-text" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-error-container">
+              Invalid email or password.
+            </span>
+          </div>
+
+          <form id="signin-form" class="flex flex-col gap-gutter-md" onsubmit="return handleSignIn(event)">
+            <!-- Email Input -->
+            <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Work email</span>
+              <div class="relative flex items-center">
+                <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none" aria-hidden="true">mail</span>
+                <input id="email-input" data-testid="login-email" type="email" required autocomplete="username" value="ravi.requester@helpdesk.local" placeholder="name@helpdesk.local" inputmode="email" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-gutter-sm text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary transition-colors duration-state-change ease-state-change">
+              </div>
+            </label>
+
+            <!-- Password Input -->
+            <div class="flex flex-col gap-gutter-xs w-full">
+              <label for="password-input" class="flex items-center justify-between">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Password</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">60-min session</span>
+              </label>
+              <div class="relative flex items-center">
+                <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none" aria-hidden="true">lock</span>
+                <input id="password-input" data-testid="login-password" type="password" required autocomplete="current-password" value="HelpDesk#2026" placeholder="Enter your password" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-11 py-gutter-sm text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary transition-colors duration-state-change ease-state-change">
+                <button type="button" data-testid="toggle-password" onclick="togglePassword()" aria-label="Toggle password visibility" class="absolute right-2 inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+                  <span id="password-eye" class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Submit Button -->
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" data-testid="login-submit" type="submit" class="group mt-gutter-sm w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-container hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-[transform,background-color] duration-interactive-lift ease-interactive-lift">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Sign in</span>
+              <span class="material-symbols-outlined text-[18px] transition-transform duration-state-change group-hover:translate-x-0.5" aria-hidden="true">arrow_forward</span>
+            </button>
+          </form>
+
+          <footer class="pt-gutter-md border-t border-light-outline-variant flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant" aria-hidden="true">shield</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+              Accounts lock for 15 minutes after 5 consecutive failed attempts.
+            </span>
+          </footer>
+        </article>
+
+        <!-- Seeded Role Quick-Fill Strip -->
+        <section class="rounded-md border border-light-outline-variant bg-light-surface-container-low p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Seeded demo accounts</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Click to fill email</span>
+          </div>
+          <div class="grid grid-cols-3 gap-gutter-sm">
+            <button type="button" onclick="fillAccount(&#39;ravi.requester@helpdesk.local&#39;)" class="text-left px-gutter-sm py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest hover:border-light-primary transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-md" class="block font-label text-label-md text-light-on-surface">Requester</span>
+              <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm text-light-on-surface-variant">Ravi</span>
+            </button>
+            <button type="button" onclick="fillAccount(&#39;sam.assignee@helpdesk.local&#39;)" class="text-left px-gutter-sm py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest hover:border-light-primary transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-md" class="block font-label text-label-md text-light-on-surface">Assignee</span>
+              <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm text-light-on-surface-variant">Sam</span>
+            </button>
+            <button type="button" onclick="fillAccount(&#39;admin@helpdesk.local&#39;)" class="text-left px-gutter-sm py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest hover:border-light-primary transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-md" class="block font-label text-label-md text-light-on-surface">Admin</span>
+              <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm text-light-on-surface-variant">Asha</span>
+            </button>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function togglePassword() {
+      const input = document.getElementById('password-input');
+      const eye = document.getElementById('password-eye');
+      if (input.type === 'password') {
+        input.type = 'text';
+        eye.textContent = 'visibility_off';
+      } else {
+        input.type = 'password';
+        eye.textContent = 'visibility';
+      }
+    }
+
+    function fillAccount(email) {
+      document.getElementById('email-input').value = email;
+      document.getElementById('auth-error-banner').classList.add('hidden');
+    }
+
+    function handleSignIn(e) {
+      e.preventDefault();
+      const email = document.getElementById('email-input').value.trim();
+      const banner = document.getElementById('auth-error-banner');
+      const errorText = document.getElementById('auth-error-text');
+      if (email === 'lock.user@helpdesk.local') {
+        errorText.textContent = 'Account is locked for 15 minutes due to 5 failed sign-in attempts.';
+        banner.classList.remove('hidden');
+        return false;
+      }
+      banner.classList.add('hidden');
+      return false;
+    }
+  </script>
+
+
+</body></html>
