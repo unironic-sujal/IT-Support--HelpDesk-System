@@ -1,0 +1,117 @@
+using HelpDesk.Api.Data;
+using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Domain.Entities;
+using HelpDesk.Api.Domain.Enums;
+using HelpDesk.Api.Dtos;
+using HelpDesk.Api.Services;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
+using Moq;
+
+namespace HelpDesk.UnitTests.Services;
+
+/// <summary>An in-memory database with one user per role, a fixed clock and the services under test.</summary>
+public sealed class WorkflowTestHost
+{
+    public const int Ravi = 101;
+    public const int Priya = 102;
+    public const int Sam = 103;
+    public const int Neha = 105;
+    public const int Asha = 104;
+
+    private WorkflowTestHost(AppDbContext db, FakeTimeProvider clock, ISettingsService settings)
+    {
+        Db = db;
+        Clock = clock;
+        Requests = new RequestService(db, settings, new AssignmentService(db), clock);
+        Workflow = new RequestWorkflowService(db, Requests, settings, clock);
+        Comments = new CommentService(db, clock);
+    }
+
+    public AppDbContext Db { get; }
+
+    public FakeTimeProvider Clock { get; }
+
+    public RequestService Requests { get; }
+
+    public RequestWorkflowService Workflow { get; }
+
+    public CommentService Comments { get; }
+
+    public static async Task<WorkflowTestHost> CreateAsync()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var users = new (int Id, string Name, string Role)[]
+        {
+            (Ravi, "Ravi Requester", Roles.Requester),
+            (Priya, "Priya Requester", Roles.Requester),
+            (Sam, "Sam Assignee", Roles.Assignee),
+            (Neha, "Neha Assignee", Roles.Assignee),
+            (Asha, "Asha Admin", Roles.Admin),
+        };
+
+        foreach (var (id, name, role) in users)
+        {
+            db.Users.Add(new ApplicationUser { Id = id, UserName = name, Email = $"{id}@helpdesk.local", FullName = name, CreatedAt = DateTimeOffset.UtcNow });
+            var roleId = await db.Roles.Where(item => item.Name == role).Select(item => item.Id).SingleAsync();
+            db.UserRoles.Add(new IdentityUserRole<int> { UserId = id, RoleId = roleId });
+        }
+
+        await db.SaveChangesAsync();
+
+        var settings = new Mock<ISettingsService>();
+        settings.Setup(s => s.GetInt(SettingKeys.SlaAtRiskPercent)).Returns(80);
+        settings
+            .Setup(s => s.GetSlaTargetMinutes(It.IsAny<Priority>()))
+            .Returns((Priority priority) => priority switch
+            {
+                Priority.Critical => 240,
+                Priority.High => 480,
+                Priority.Medium => 1440,
+                _ => 4320,
+            });
+
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
+        return new WorkflowTestHost(db, clock, settings.Object);
+    }
+
+    /// <summary>A Hardware request (Medium) by Ravi.</summary>
+    public async Task<int> RaiseHardwareAsync(int? assigneeId = Sam)
+    {
+        var created = await Requests.CreateAsync(
+            Ravi,
+            new CreateRequestDto("Laptop will not boot", "It shows a black screen after the update.", 1, "LT-0042", DeviceType.Laptop, null),
+            CancellationToken.None);
+        return await AssignAsync(created.Id, assigneeId);
+    }
+
+    /// <summary>An Outage request (High, minimum High) by Ravi.</summary>
+    public async Task<int> RaiseOutageAsync(int? assigneeId = Sam)
+    {
+        var created = await Requests.CreateAsync(
+            Ravi,
+            new CreateRequestDto("Mail server is down", "Nobody in the office can send mail.", 4, null, null, null),
+            CancellationToken.None);
+        return await AssignAsync(created.Id, assigneeId);
+    }
+
+    public Task<RequestDetailDto> StartAsync(int id, int actor = Sam, string role = Roles.Assignee) =>
+        Workflow.ChangeStatusAsync(actor, role, id, new ChangeStatusDto(RequestStatus.InProgress, null, null, null), CancellationToken.None);
+
+    public Task<RequestDetailDto> ResolveAsync(int id, int actor = Sam, string role = Roles.Assignee) =>
+        Workflow.ChangeStatusAsync(actor, role, id, new ChangeStatusDto(RequestStatus.Resolved, null, "Replaced the battery.", null), CancellationToken.None);
+
+    private async Task<int> AssignAsync(int id, int? assigneeId)
+    {
+        var request = await Db.Requests.SingleAsync(item => item.Id == id);
+        request.AssigneeId = assigneeId;
+        await Db.SaveChangesAsync();
+        return id;
+    }
+}

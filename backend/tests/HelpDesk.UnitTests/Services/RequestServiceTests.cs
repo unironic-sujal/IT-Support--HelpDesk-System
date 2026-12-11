@@ -53,7 +53,7 @@ public class RequestServiceTests
             });
 
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
-        return (new RequestService(db, settings.Object, clock), db, clock);
+        return (new RequestService(db, settings.Object, new AssignmentService(db), clock), db, clock);
     }
 
     private static CreateRequestDto Hardware(string title = "Laptop will not boot") =>
