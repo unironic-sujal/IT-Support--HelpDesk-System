@@ -1,40 +1,138 @@
-<mat-card class="login-card" data-testid="login-card">
-  <mat-card-header>
-    <mat-card-title>Sign in</mat-card-title>
-    <mat-card-subtitle>HelpDesk IT Support</mat-card-subtitle>
-  </mat-card-header>
+<div class="grid min-h-screen grid-cols-1 lg:grid-cols-12" data-testid="login-page">
+  <!-- Brand and context -->
+  <aside class="flex flex-col justify-between gap-gutter-xl bg-primary p-gutter-xl text-on-primary lg:col-span-5 lg:p-section">
+    <div class="flex flex-col gap-gutter-xl">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="flex h-9 w-9 items-center justify-center rounded-sm border border-on-primary/20 bg-primary-container">
+          <app-icon name="support_agent" [size]="20" class="text-on-primary" />
+        </span>
+        <span class="font-title text-title-lg text-on-primary">HelpDesk IT Support</span>
+      </div>
 
-  <mat-card-content>
-    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-      @if (formError(); as message) {
-        <p class="error" role="alert" data-testid="login-error-text">{{ message }}</p>
+      <div class="flex max-w-md flex-col gap-gutter-md">
+        <h1 class="font-headline text-display-md-mobile text-balance text-on-primary lg:text-display-md">
+          Structured IT support, tracked to resolution.
+        </h1>
+        <p class="font-body text-body-lg text-pretty text-on-primary-container">
+          Raise hardware, software, network, or VPN requests with automatic routing, transparent SLA targets, and manager approvals in one place.
+        </p>
+      </div>
+
+      <div class="grid max-w-md grid-cols-1 gap-gutter-md border-t border-on-primary/20 pt-gutter-md">
+        <div class="flex items-start gap-gutter-md">
+          <app-icon name="bolt" [size]="20" class="mt-0.5 text-on-primary-container" />
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-lg text-on-primary">Automatic priority &amp; assignment</span>
+            <span class="font-body text-body-sm text-on-primary-container">Sub-categories set your default SLA target and route directly to an available engineer.</span>
+          </div>
+        </div>
+        <div class="flex items-start gap-gutter-md">
+          <app-icon name="verified_user" [size]="20" class="mt-0.5 text-on-primary-container" />
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-lg text-on-primary">Role-based workspace</span>
+            <span class="font-body text-body-sm text-on-primary-container">Signed-in users land directly in their Requester, Assignee, or Admin view.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between border-t border-on-primary/20 pt-gutter-lg">
+      <span class="font-mono text-mono-sm tabular-nums text-on-primary-container" data-testid="login-build-text">
+        Spec v1.0@if (build(); as number) { · Build {{ number }} }
+      </span>
+      <span class="font-label text-label-md text-on-primary-container">Internal Portal</span>
+    </div>
+  </aside>
+
+  <!-- Sign in -->
+  <main class="flex items-center justify-center bg-surface p-gutter-lg lg:col-span-7 lg:p-section">
+    <div class="animate-enter flex w-full max-w-md flex-col gap-gutter-lg">
+      <article class="card flex flex-col gap-gutter-lg p-gutter-xl" data-testid="login-card">
+        <header class="flex flex-col gap-gutter-xs">
+          <h2 class="font-headline text-headline-lg text-on-surface">Sign in</h2>
+          <p class="font-body text-body-md text-on-surface-variant">Enter your corporate HelpDesk email and password to continue.</p>
+        </header>
+
+        @if (formError(); as message) {
+          <div role="alert" class="flex items-start gap-gutter-sm rounded-sm border border-error/30 bg-error-container px-gutter-md py-gutter-sm">
+            <app-icon name="error" [size]="18" class="mt-0.5 text-on-error-container" />
+            <span class="font-body text-body-sm text-on-error-container" data-testid="login-error-text">{{ message }}</span>
+          </div>
+        }
+
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-gutter-md">
+          <app-field label="Work email" [error]="visibleError(form.controls.email, 'Email')">
+            <div class="relative flex items-center">
+              <app-icon name="mail" [size]="18" class="pointer-events-none absolute left-3 text-on-surface-variant" />
+              <input
+                class="field-control pl-10"
+                type="email"
+                formControlName="email"
+                autocomplete="username"
+                inputmode="email"
+                placeholder="name@helpdesk.local"
+                data-testid="login-email-input"
+              />
+            </div>
+          </app-field>
+
+          <app-field label="Password" counter="60-min session" [error]="visibleError(form.controls.password, 'Password')">
+            <div class="relative flex items-center">
+              <app-icon name="lock" [size]="18" class="pointer-events-none absolute left-3 text-on-surface-variant" />
+              <input
+                class="field-control pr-11 pl-10"
+                [type]="showPassword() ? 'text' : 'password'"
+                formControlName="password"
+                autocomplete="current-password"
+                placeholder="Enter your password"
+                data-testid="login-password-input"
+              />
+              <button
+                type="button"
+                class="absolute right-2 inline-flex h-8 w-8 items-center justify-center rounded-sm text-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-low hover:text-on-surface"
+                [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+                [attr.aria-pressed]="showPassword()"
+                (click)="showPassword.set(!showPassword())"
+                data-testid="login-password-toggle-btn"
+              >
+                <app-icon [name]="showPassword() ? 'visibility_off' : 'visibility'" [size]="18" />
+              </button>
+            </div>
+          </app-field>
+
+          <button type="submit" class="btn-primary mt-gutter-sm w-full py-2.5" [disabled]="submitting()" data-testid="login-submit-btn">
+            <span>{{ submitting() ? 'Signing in…' : 'Sign in' }}</span>
+            <app-icon name="arrow_forward" [size]="18" class="icon-nudge" />
+          </button>
+        </form>
+
+        <footer class="flex items-center gap-gutter-sm border-t border-outline-variant pt-gutter-md">
+          <app-icon name="shield" [size]="16" class="text-on-surface-variant" />
+          <span class="font-body text-body-sm text-on-surface-variant">Accounts lock for 15 minutes after 5 consecutive failed attempts.</span>
+        </footer>
+      </article>
+
+      @if (demoAccounts.length > 0) {
+        <section class="flex flex-col gap-gutter-sm rounded-md border border-outline-variant bg-surface-container-low p-gutter-md" data-testid="login-demo-accounts">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-md text-on-surface">Seeded demo accounts</span>
+            <span class="font-body text-body-sm text-on-surface-variant">Click to fill email</span>
+          </div>
+          <div class="grid grid-cols-3 gap-gutter-sm">
+            @for (account of demoAccounts; track account.email) {
+              <button
+                type="button"
+                class="rounded-sm border border-outline-variant bg-surface-container-lowest px-gutter-sm py-gutter-xs text-left transition-colors duration-state-change ease-state-change hover:border-primary"
+                (click)="fill(account.email)"
+                [attr.data-testid]="account.testId"
+              >
+                <span class="block font-label text-label-md text-on-surface">{{ account.role }}</span>
+                <span class="block font-mono text-mono-sm text-on-surface-variant">{{ account.name }}</span>
+              </button>
+            }
+          </div>
+        </section>
       }
-
-      <mat-form-field appearance="outline">
-        <mat-label>Email</mat-label>
-        <input
-          matInput
-          type="email"
-          formControlName="email"
-          autocomplete="username"
-          data-testid="login-email-input"
-        />
-        <mat-error>{{ errorText(form.controls.email, 'Email') }}</mat-error>
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>Password</mat-label>
-        <input
-          matInput
-          type="password"
-          formControlName="password"
-          autocomplete="current-password"
-          data-testid="login-password-input"
-        />
-        <mat-error>{{ errorText(form.controls.password, 'Password') }}</mat-error>
-      </mat-form-field>
-
-      <button mat-flat-button type="submit" [disabled]="submitting()" data-testid="login-submit-btn">Sign in</button>
-    </form>
-  </mat-card-content>
-</mat-card>
+    </div>
+  </main>
+</div>

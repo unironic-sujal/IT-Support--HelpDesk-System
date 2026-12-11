@@ -5,6 +5,7 @@ export interface AuthUser {
   email: string;
   fullName: string;
   role: Role;
+  department?: string | null;
 }
 
 export interface LoginPayload {

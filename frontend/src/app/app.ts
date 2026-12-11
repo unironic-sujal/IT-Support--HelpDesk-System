@@ -1,20 +1,14 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatToolbarModule } from '@angular/material/toolbar';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { AuthService } from './core/auth/auth.service';
+import { ToastHost } from './shared/ui/toast-host';
 
 @Component({
   selector: 'app-root',
-  imports: [MatButtonModule, MatToolbarModule, RouterOutlet],
-  templateUrl: './app.html',
-  styleUrl: './app.scss',
+  imports: [RouterOutlet, ToastHost],
+  template: `
+    <router-outlet />
+    <app-toast-host />
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class App {
-  protected readonly auth = inject(AuthService);
-
-  protected logout(): void {
-    this.auth.logout();
-  }
-}
+export class App {}
