@@ -521,6 +521,43 @@ namespace HelpDesk.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestComment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AuthorId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsInternal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("RequestId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("RequestId", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_RequestComments_Request");
+
+                    b.ToTable("RequestComments", (string)null);
+                });
+
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestHistory", b =>
                 {
                     b.Property<long>("Id")
@@ -1007,6 +1044,25 @@ namespace HelpDesk.Api.Data.Migrations
                     b.Navigation("Requester");
 
                     b.Navigation("SubCategory");
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestComment", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.Request", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Request");
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestHistory", b =>

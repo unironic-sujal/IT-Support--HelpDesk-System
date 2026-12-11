@@ -6,6 +6,7 @@ public static class SettingKeys
     public const string SlaHigh = "Sla.High.Minutes";
     public const string SlaMedium = "Sla.Medium.Minutes";
     public const string SlaLow = "Sla.Low.Minutes";
+    public const string SlaAtRiskPercent = "Sla.AtRiskPercent";
     public const string AuthMaxFailedAccessAttempts = "Auth.MaxFailedAccessAttempts";
     public const string AuthLockoutMinutes = "Auth.LockoutMinutes";
     public const string AuthJwtExpiryMinutes = "Auth.JwtExpiryMinutes";
