@@ -4,7 +4,9 @@
   "description": "Playwright (TypeScript) API and UI tests are created in Sprint 1.\r They use the seed users, the `data-testid` attributes and the test-only reset endpoint.",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "playwright test",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report"
   },
   "keywords": [],
   "author": "",
