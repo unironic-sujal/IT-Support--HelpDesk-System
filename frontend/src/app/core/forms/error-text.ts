@@ -28,3 +28,8 @@ export function errorText(control: AbstractControl, label: string): string | nul
 
   return `${label} is not valid.`;
 }
+
+/** The message to show under a field: only once the user has touched it (or tried to submit). */
+export function visibleError(control: AbstractControl, label: string): string | null {
+  return control.touched || control.dirty ? errorText(control, label) : null;
+}
