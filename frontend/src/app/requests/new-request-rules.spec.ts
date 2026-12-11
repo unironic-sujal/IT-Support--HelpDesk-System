@@ -7,6 +7,8 @@ const hardware: SubCategory = {
   name: 'Hardware',
   description: 'Faults with devices',
   defaultPriority: 'Medium',
+  minimumPriority: 'Low',
+  slaTargetMinutes: 1440,
   requiresApproval: false,
   assetTagRule: 'Required',
   deviceTypeRule: 'Required',

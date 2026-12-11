@@ -1,11 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { toApiProblem } from '../core/api/api-problem';
 import { applyServerErrors } from '../core/api/apply-server-errors';
@@ -18,24 +14,18 @@ import {
   SubCategory,
 } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
-import { errorText } from '../core/forms/error-text';
+import { visibleError } from '../core/forms/error-text';
+import { formatSlaTarget } from '../core/format/duration';
 import { PriorityBadge } from '../shared/badges/priority-badge';
+import { Field } from '../shared/ui/field';
+import { Icon } from '../shared/ui/icon';
+import { PageHeader } from '../shared/ui/page-header';
 import { ASSET_TAG_PATTERN, planFields } from './new-request-rules';
 
 @Component({
   selector: 'app-new-request-page',
-  imports: [
-    MatButtonModule,
-    MatCardModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatSelectModule,
-    PriorityBadge,
-    ReactiveFormsModule,
-    RouterLink,
-  ],
+  imports: [Field, Icon, PageHeader, PriorityBadge, ReactiveFormsModule, RouterLink],
   templateUrl: './new-request-page.html',
-  styleUrl: './new-request-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NewRequestPage {
@@ -43,8 +33,11 @@ export class NewRequestPage {
   private readonly catalog = inject(CatalogService);
   private readonly requestsService = inject(RequestsService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
 
-  protected readonly errorText = errorText;
+  protected readonly visibleError = visibleError;
+  protected readonly formatSlaTarget = formatSlaTarget;
   protected readonly deviceTypes = DEVICE_TYPES;
   protected readonly subCategories = signal<SubCategory[]>([]);
   protected readonly selected = signal<SubCategory | null>(null);
@@ -63,21 +56,43 @@ export class NewRequestPage {
   });
 
   constructor() {
+    this.form.controls.subCategoryId.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((id) => this.onSubCategoryChange(id));
+
     this.catalog.getSubCategories().subscribe({
-      next: (items) => this.subCategories.set(items),
+      next: (items) => {
+        this.subCategories.set(items);
+        const wanted = Number(this.route.snapshot.queryParamMap.get('subCategoryId'));
+        if (items.some((item) => item.id === wanted)) {
+          this.form.controls.subCategoryId.setValue(wanted);
+        }
+      },
       error: (error: unknown) =>
         this.loadError.set(toApiProblem(error).detail ?? 'The sub-categories could not be loaded.'),
     });
   }
 
-  protected onSubCategoryChange(id: number): void {
-    const subCategory = this.subCategories().find((item) => item.id === id) ?? null;
-    this.selected.set(subCategory);
+  protected approvalLabel(subCategory: SubCategory): string {
+    return subCategory.requiresApproval ? 'Required (Manager)' : 'Not required';
+  }
 
-    const plan = planFields(subCategory);
-    this.applyRule(this.form.controls.assetTag, plan.assetTag, [Validators.pattern(ASSET_TAG_PATTERN)]);
-    this.applyRule(this.form.controls.deviceType, plan.deviceType, []);
-    this.applyRule(this.form.controls.targetSystem, plan.targetSystem, [Validators.maxLength(100)]);
+  /** Why the priority is what it is, in the words of the sub-category's own rules. */
+  protected ruleNote(subCategory: SubCategory): string {
+    const notes = ['Priority is set automatically from the sub-category and cannot be overridden on creation.'];
+
+    if (subCategory.minimumPriority === 'High' || subCategory.minimumPriority === 'Critical') {
+      notes.push(`It can be raised to Critical by an Assignee or Admin, but never lowered below ${subCategory.minimumPriority}.`);
+    }
+    if (subCategory.requiresApproval) {
+      notes.push('Your reporting manager approves this request first; work starts after the approval.');
+    }
+
+    return notes.join(' ');
+  }
+
+  protected counter(value: string, max: number): string {
+    return `${value.length} / ${max}`;
   }
 
   protected submit(): void {
@@ -111,6 +126,16 @@ export class NewRequestPage {
           this.formError.set(unmatched[0] ?? problem.detail ?? 'The request could not be saved.');
         },
       });
+  }
+
+  private onSubCategoryChange(id: number | null): void {
+    const subCategory = this.subCategories().find((item) => item.id === id) ?? null;
+    this.selected.set(subCategory);
+
+    const plan = planFields(subCategory);
+    this.applyRule(this.form.controls.assetTag, plan.assetTag, [Validators.pattern(ASSET_TAG_PATTERN)]);
+    this.applyRule(this.form.controls.deviceType, plan.deviceType, []);
+    this.applyRule(this.form.controls.targetSystem, plan.targetSystem, [Validators.maxLength(100)]);
   }
 
   private applyRule(control: AbstractControl, rule: FieldRule, extra: ValidatorFn[]): void {
