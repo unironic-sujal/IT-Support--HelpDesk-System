@@ -31,7 +31,9 @@ public static class RequestListQueryExtensions
         {
             var pattern = $"%{EscapeLike(query.Search.Trim())}%";
             source = source.Where(request =>
-                EF.Functions.Like(request.Title, pattern, LikeEscape) || EF.Functions.Like(request.Reference, pattern, LikeEscape));
+                EF.Functions.Like(request.Title, pattern, LikeEscape)
+                || EF.Functions.Like(request.Reference, pattern, LikeEscape)
+                || EF.Functions.Like(request.Requester!.FullName, pattern, LikeEscape));
         }
 
         if (query.CreatedFrom is { } from)
@@ -59,6 +61,8 @@ public static class RequestListQueryExtensions
             (RequestSortField.Priority, false) => source.OrderBy(request => request.Priority).ThenByDescending(request => request.CreatedAt).ThenByDescending(request => request.Id),
             (RequestSortField.Status, true) => source.OrderByDescending(request => request.Status).ThenByDescending(request => request.CreatedAt).ThenByDescending(request => request.Id),
             (RequestSortField.Status, false) => source.OrderBy(request => request.Status).ThenByDescending(request => request.CreatedAt).ThenByDescending(request => request.Id),
+            (RequestSortField.Urgency, false) => source.OrderBy(request => request.Priority).ThenBy(request => request.SlaDueAt == null).ThenBy(request => request.SlaDueAt).ThenBy(request => request.CreatedAt).ThenBy(request => request.Id),
+            (RequestSortField.Urgency, true) => source.OrderByDescending(request => request.Priority).ThenByDescending(request => request.SlaDueAt == null).ThenByDescending(request => request.SlaDueAt).ThenByDescending(request => request.CreatedAt).ThenByDescending(request => request.Id),
             (_, true) => source.OrderByDescending(request => request.CreatedAt).ThenByDescending(request => request.Id),
             (_, false) => source.OrderBy(request => request.CreatedAt).ThenBy(request => request.Id),
         };

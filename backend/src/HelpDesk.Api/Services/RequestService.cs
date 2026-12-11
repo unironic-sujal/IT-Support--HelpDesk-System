@@ -17,6 +17,10 @@ public interface IRequestService
 
     Task<MyRequestsSummaryDto> GetMineSummaryAsync(int requesterId, CancellationToken cancellationToken);
 
+    Task<PagedResult<AssignedRequestItemDto>> GetAssignedAsync(int assigneeId, RequestListQuery query, CancellationToken cancellationToken);
+
+    Task<AssignedSummaryDto> GetAssignedSummaryAsync(int assigneeId, CancellationToken cancellationToken);
+
     Task<RequestDetailDto> GetByIdAsync(int userId, string role, int id, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<HistoryEntryDto>> GetHistoryAsync(int userId, string role, int id, CancellationToken cancellationToken);
@@ -148,6 +152,98 @@ public sealed class RequestService(
             : new MyRequestsSummaryDto(counts.Active, counts.Waiting, counts.Resolved);
     }
 
+    public async Task<PagedResult<AssignedRequestItemDto>> GetAssignedAsync(int assigneeId, RequestListQuery query, CancellationToken cancellationToken)
+    {
+        // With no status chosen the queue shows open work only. Resolved requests are one filter away.
+        var mine = db.Requests
+            .AsNoTracking()
+            .Where(request => request.AssigneeId == assigneeId)
+            .ApplyFilters(query);
+        if (query.Status is null)
+        {
+            mine = mine.Where(request => request.Status != RequestStatus.Resolved);
+        }
+
+        var totalCount = await mine.CountAsync(cancellationToken);
+        var rows = await mine
+            .ApplySort(query)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(request => new
+            {
+                request.Id,
+                request.Reference,
+                request.Title,
+                SubCategory = request.SubCategory!.Name,
+                RequesterName = request.Requester!.FullName,
+                request.Priority,
+                request.Status,
+                request.HoldReason,
+                request.SlaTargetMinutes,
+                request.SlaConsumedSeconds,
+                request.SlaRunStartedAt,
+                request.SlaDueAt,
+                request.CreatedAt,
+            })
+            .ToListAsync(cancellationToken);
+
+        var now = clock.GetUtcNow();
+        var atRiskPercent = settings.GetInt(SettingKeys.SlaAtRiskPercent);
+        var items = rows
+            .Select(row =>
+            {
+                var sla = SlaCalculator.Evaluate(
+                    new Request
+                    {
+                        Status = row.Status,
+                        SlaTargetMinutes = row.SlaTargetMinutes,
+                        SlaConsumedSeconds = row.SlaConsumedSeconds,
+                        SlaRunStartedAt = row.SlaRunStartedAt,
+                        SlaDueAt = row.SlaDueAt,
+                    },
+                    now,
+                    atRiskPercent);
+
+                return new AssignedRequestItemDto(
+                    row.Id,
+                    row.Reference,
+                    row.Title,
+                    row.SubCategory,
+                    row.RequesterName,
+                    row.Priority,
+                    row.Status,
+                    row.HoldReason,
+                    new SlaDto(sla.State, sla.DueAt, sla.TargetMinutes, sla.UsedMinutes, sla.RemainingMinutes),
+                    row.CreatedAt);
+            })
+            .ToList();
+
+        return new PagedResult<AssignedRequestItemDto>(items, query.Page, query.PageSize, totalCount);
+    }
+
+    public async Task<AssignedSummaryDto> GetAssignedSummaryAsync(int assigneeId, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var weekAgo = now.AddDays(-7);
+
+        var counts = await db.Requests
+            .AsNoTracking()
+            .Where(request => request.AssigneeId == assigneeId)
+            .GroupBy(_ => 1)
+            .Select(group => new
+            {
+                Open = group.Count(request => request.Status != RequestStatus.Resolved),
+                AtRisk = group.Count(request => request.SlaAtRiskAt != null && request.SlaAtRiskAt <= now),
+                OnHold = group.Count(request => request.Status == RequestStatus.BlockedWaitingForApproval),
+                Resolved = group.Count(request => request.Status == RequestStatus.Resolved && request.ResolvedAt >= weekAgo),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return counts is null
+            ? new AssignedSummaryDto(0, 0, 0, 0)
+            : new AssignedSummaryDto(counts.Open, counts.AtRisk, counts.OnHold, counts.Resolved);
+    }
+
     public async Task<RequestDetailDto> GetByIdAsync(int userId, string role, int id, CancellationToken cancellationToken)
     {
         await EnsureAccessAsync(userId, role, id, cancellationToken);
@@ -211,6 +307,13 @@ public sealed class RequestService(
         var now = clock.GetUtcNow();
         var sla = SlaCalculator.Evaluate(request, now, settings.GetInt(SettingKeys.SlaAtRiskPercent));
         var state = new RequestState(request.Status, request.HoldReason, request.ResolutionType, request.RequesterId, request.AssigneeId, request.Priority);
+        var actions = RequestPermissions.ActionsFor(state, userId, role);
+        var priorityOptions = actions.Contains(RequestAction.ChangePriority)
+            ? Enum.GetValues<Priority>()
+                .Where(option => option != request.Priority && option <= row.MinimumPriority)
+                .Select(option => new PriorityOptionDto(option, settings.GetSlaTargetMinutes(option)))
+                .ToList()
+            : [];
 
         return new RequestDetailDto(
             request.Id,
@@ -234,7 +337,8 @@ public sealed class RequestService(
             row.MinimumPriority,
             request.ReopenCount,
             new SlaDto(sla.State, sla.DueAt, sla.TargetMinutes, sla.UsedMinutes, sla.RemainingMinutes),
-            RequestPermissions.ActionsFor(state, userId, role),
+            actions,
+            priorityOptions,
             Convert.ToBase64String(request.RowVersion));
     }
 }

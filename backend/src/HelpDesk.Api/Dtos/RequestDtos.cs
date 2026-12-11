@@ -45,7 +45,11 @@ public sealed record RequestDetailDto(
     int ReopenCount,
     SlaDto Sla,
     IReadOnlyList<RequestAction> Actions,
+    IReadOnlyList<PriorityOptionDto> PriorityOptions,
     string RowVersion);
+
+/// <summary>A priority the viewer may change the request to, with the SLA target it brings.</summary>
+public sealed record PriorityOptionDto(Priority Priority, int SlaTargetMinutes);
 
 /// <summary>The SLA clock as text-ready numbers. Remaining is negative once the target has passed.</summary>
 public sealed record SlaDto(SlaState State, DateTimeOffset? DueAt, int TargetMinutes, int UsedMinutes, int RemainingMinutes);
@@ -61,6 +65,22 @@ public sealed record HistoryEntryDto(
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
 
+/// <summary>A row of the Assigned Requests list.</summary>
+public sealed record AssignedRequestItemDto(
+    int Id,
+    string Reference,
+    string Title,
+    string SubCategory,
+    string RequesterName,
+    Priority Priority,
+    RequestStatus Status,
+    HoldReason? HoldReason,
+    SlaDto Sla,
+    DateTimeOffset CreatedAt);
+
+/// <summary>The numbers shown above the Assigned Requests list.</summary>
+public sealed record AssignedSummaryDto(int Open, int AtRisk, int OnHold, int ResolvedThisWeek);
+
 /// <summary>The numbers shown above the My Requests list.</summary>
 public sealed record MyRequestsSummaryDto(int Active, int WaitingForResponse, int ResolvedLast30Days);
 
@@ -70,6 +90,9 @@ public enum RequestSortField
     Reference,
     Priority,
     Status,
+
+    /// <summary>Most urgent first: priority, then the nearest SLA due time. The Assigned Requests default.</summary>
+    Urgency,
 }
 
 /// <summary>Filters, search, sort and paging shared by every request list (US-6.4).</summary>
