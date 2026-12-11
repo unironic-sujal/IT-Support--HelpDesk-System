@@ -1,5 +1,6 @@
 export type Priority = 'Critical' | 'High' | 'Medium' | 'Low';
 export type RequestStatus = 'New' | 'InProgress' | 'BlockedWaitingForApproval' | 'Resolved';
+export type HoldReason = 'Approval' | 'Information' | 'ThirdParty';
 export type FieldRule = 'Hidden' | 'Optional' | 'Required';
 export type DeviceType = 'Laptop' | 'Desktop' | 'Monitor' | 'Printer' | 'Mobile' | 'Other';
 
@@ -10,6 +11,8 @@ export interface SubCategory {
   name: string;
   description: string;
   defaultPriority: Priority;
+  minimumPriority: Priority;
+  slaTargetMinutes: number;
   requiresApproval: boolean;
   assetTagRule: FieldRule;
   deviceTypeRule: FieldRule;
@@ -33,6 +36,8 @@ export interface RequestListItem {
   subCategory: string;
   priority: Priority;
   status: RequestStatus;
+  holdReason: HoldReason | null;
+  assetTag: string | null;
   assigneeName: string | null;
   createdAt: string;
 }
@@ -46,12 +51,13 @@ export interface RequestDetail {
   subCategory: string;
   priority: Priority;
   status: RequestStatus;
-  holdReason: string | null;
+  holdReason: HoldReason | null;
   requesterName: string;
   assigneeName: string | null;
   assetTag: string | null;
   deviceType: DeviceType | null;
   targetSystem: string | null;
+  slaTargetMinutes: number;
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;
@@ -72,4 +78,39 @@ export interface PagedResult<T> {
   page: number;
   pageSize: number;
   totalCount: number;
+}
+
+export type RequestSortField = 'Created' | 'Reference' | 'Priority' | 'Status';
+
+/** The filters, sort and paging of a request list. Empty values mean "no filter". */
+export interface RequestListFilters {
+  page: number;
+  pageSize: number;
+  status: RequestStatus | '';
+  priority: Priority | '';
+  subCategoryId: number | null;
+  search: string;
+  createdFrom: string;
+  createdTo: string;
+  sort: RequestSortField;
+  descending: boolean;
+}
+
+export const DEFAULT_LIST_FILTERS: RequestListFilters = {
+  page: 1,
+  pageSize: 10,
+  status: '',
+  priority: '',
+  subCategoryId: null,
+  search: '',
+  createdFrom: '',
+  createdTo: '',
+  sort: 'Created',
+  descending: true,
+};
+
+export interface MyRequestsSummary {
+  active: number;
+  waitingForResponse: number;
+  resolvedLast30Days: number;
 }
