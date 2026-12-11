@@ -1,0 +1,92 @@
+using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Domain.Enums;
+
+namespace HelpDesk.Api.Services.Workflow;
+
+/// <summary>The fields of a request that decide who may do what with it.</summary>
+public readonly record struct RequestState(
+    RequestStatus Status,
+    HoldReason? HoldReason,
+    ResolutionType? ResolutionType,
+    int RequesterId,
+    int? AssigneeId,
+    Priority Priority);
+
+/// <summary>Visibility (404 outside it) and the actions a user may take inside it (permission matrix 4.4).</summary>
+public static class RequestPermissions
+{
+    public static bool CanView(int requesterId, int? assigneeId, int userId, string role) => role switch
+    {
+        Roles.Admin => true,
+        Roles.Requester => requesterId == userId,
+        Roles.Assignee => assigneeId == userId,
+        _ => false,
+    };
+
+    public static TransitionActor ActorFor(string role) => role switch
+    {
+        Roles.Admin => TransitionActor.Admin,
+        Roles.Assignee => TransitionActor.Assignee,
+        Roles.Requester => TransitionActor.Requester,
+        _ => TransitionActor.None,
+    };
+
+    public static bool IsStaff(string role) => role is Roles.Assignee or Roles.Admin;
+
+    /// <summary>The actions this user can take now. Used by the screen, so it never offers one the server would refuse.</summary>
+    public static IReadOnlyList<RequestAction> ActionsFor(RequestState state, int userId, string role)
+    {
+        if (!CanView(state.RequesterId, state.AssigneeId, userId, role))
+        {
+            return [];
+        }
+
+        var actor = ActorFor(role);
+        var staff = IsStaff(role);
+        var actions = new List<RequestAction>();
+
+        if (staff
+            && state.AssigneeId is not null
+            && StatusTransitions.IsAllowed(state.Status, RequestStatus.InProgress, actor)
+            && state.Status == RequestStatus.New)
+        {
+            actions.Add(RequestAction.Start);
+        }
+
+        if (staff && StatusTransitions.IsAllowed(state.Status, RequestStatus.BlockedWaitingForApproval, actor))
+        {
+            actions.Add(RequestAction.Hold);
+        }
+
+        if (staff
+            && state.Status == RequestStatus.BlockedWaitingForApproval
+            && StatusTransitions.IsAllowed(state.Status, RequestStatus.InProgress, actor, state.HoldReason))
+        {
+            actions.Add(RequestAction.Resume);
+        }
+
+        if (staff && StatusTransitions.IsAllowed(state.Status, RequestStatus.Resolved, actor))
+        {
+            actions.Add(RequestAction.Resolve);
+        }
+
+        if (state.Status == RequestStatus.Resolved
+            && state.ResolutionType != ResolutionType.RejectedByApprover
+            && StatusTransitions.IsAllowed(RequestStatus.Resolved, RequestStatus.InProgress, actor))
+        {
+            actions.Add(RequestAction.Reopen);
+        }
+
+        if (staff && state.Status != RequestStatus.Resolved)
+        {
+            actions.Add(RequestAction.ChangePriority);
+        }
+
+        if (staff)
+        {
+            actions.Add(RequestAction.AddInternalNote);
+        }
+
+        return actions;
+    }
+}
