@@ -26,13 +26,13 @@ public sealed class DbSeeder(
 
     private static readonly SeedUser[] SeedUsers =
     [
-        new(Admin, "Asha Admin", Roles.Admin, Meera),
-        new(Meera, "Meera Manager", Roles.Requester, Admin),
-        new(Ravi, "Ravi Requester", Roles.Requester, Meera),
-        new(Priya, "Priya Requester", Roles.Requester, Meera),
-        new(Sam, "Sam Assignee", Roles.Assignee, Admin),
-        new(Neha, "Neha Assignee", Roles.Assignee, Admin),
-        new(Omar, "Omar Assignee", Roles.Assignee, Admin),
+        new(Admin, "Asha Admin", Roles.Admin, Meera, "IT Operations"),
+        new(Meera, "Meera Manager", Roles.Requester, Admin, "Engineering"),
+        new(Ravi, "Ravi Requester", Roles.Requester, Meera, "Engineering"),
+        new(Priya, "Priya Requester", Roles.Requester, Meera, "Engineering"),
+        new(Sam, "Sam Assignee", Roles.Assignee, Admin, "End-user Computing"),
+        new(Neha, "Neha Assignee", Roles.Assignee, Admin, "Network & Access"),
+        new(Omar, "Omar Assignee", Roles.Assignee, Admin, "Infrastructure"),
     ];
 
     /// <summary>Sub-category id (see SeedData) mapped to the Assignees who handle it.</summary>
@@ -99,6 +99,12 @@ public sealed class DbSeeder(
                 user.ReportingManagerId = managerId;
                 user.UpdatedAt = clock.GetUtcNow();
             }
+
+            if (string.IsNullOrWhiteSpace(user.Department))
+            {
+                user.Department = seed.Department;
+                user.UpdatedAt = clock.GetUtcNow();
+            }
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -149,5 +155,5 @@ public sealed class DbSeeder(
         }
     }
 
-    private sealed record SeedUser(string Email, string FullName, string Role, string ManagerEmail);
+    private sealed record SeedUser(string Email, string FullName, string Role, string ManagerEmail, string Department);
 }
