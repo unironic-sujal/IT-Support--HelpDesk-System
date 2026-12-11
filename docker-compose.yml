@@ -37,6 +37,7 @@ services:
       ConnectionStrings__Default: "Server=db,1433;Database=HelpDesk;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
       Database__MigrateOnStartup: "true"
       Features__DevEndpoints: "true"
+      Features__TestEndpoints: "true"
       Smtp__Host: smtp4dev
       Smtp__Port: "25"
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD in .env}
