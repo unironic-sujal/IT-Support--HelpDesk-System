@@ -15,8 +15,17 @@ export const routes: Routes = [
   {
     path: 'my-requests',
     canActivate: [authGuard, roleGuard('Requester')],
-    loadComponent: placeholder,
-    data: { title: 'My Requests', note: 'The request list arrives in the next step.' },
+    loadComponent: () => import('./requests/my-requests-page').then((m) => m.MyRequestsPage),
+  },
+  {
+    path: 'requests/new',
+    canActivate: [authGuard, roleGuard('Requester')],
+    loadComponent: () => import('./requests/new-request-page').then((m) => m.NewRequestPage),
+  },
+  {
+    path: 'requests/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./requests/request-detail-page').then((m) => m.RequestDetailPage),
   },
   {
     path: 'assigned',
