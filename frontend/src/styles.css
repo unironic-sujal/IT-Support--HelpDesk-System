@@ -266,6 +266,12 @@
 }
 
 @layer base {
+  /* The password field has its own show/hide button; hide the browser's built-in one so there is only one eye. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
+
   html {
     font-family: var(--font-body);
     background-color: var(--c-surface);
