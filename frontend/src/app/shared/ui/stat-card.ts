@@ -20,7 +20,7 @@ const TONES: Record<StatTone, string> = {
     <article class="card flex h-full items-center justify-between p-gutter-lg">
       <div class="flex flex-col gap-gutter-xs">
         <span class="font-label text-label-md text-on-surface-variant">{{ label() }}</span>
-        <span class="font-headline text-headline-lg tabular-nums text-on-surface" data-testid="stat-card-value-text">{{ value() }}</span>
+        <span class="font-headline text-headline-lg tabular-nums" [class]="emphasis() ? 'text-error' : 'text-on-surface'" data-testid="stat-card-value-text">{{ value() }}</span>
       </div>
       <div class="flex h-10 w-10 items-center justify-center rounded-sm" [class]="toneClass()">
         <app-icon [name]="icon()" [size]="20" />
@@ -35,6 +35,8 @@ export class StatCard {
   readonly value = input.required<number | string>();
   readonly icon = input.required<IconName>();
   readonly tone = input<StatTone>('info');
+  /** Shows the number in the error colour, for a count that needs attention. */
+  readonly emphasis = input(false);
 
   protected readonly toneClass = computed(() => TONES[this.tone()]);
 }

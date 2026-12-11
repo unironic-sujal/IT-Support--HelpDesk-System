@@ -1,6 +1,8 @@
 export type Priority = 'Critical' | 'High' | 'Medium' | 'Low';
 export type RequestStatus = 'New' | 'InProgress' | 'BlockedWaitingForApproval' | 'Resolved';
 export type HoldReason = 'Approval' | 'Information' | 'ThirdParty';
+export type SlaState = 'OnTrack' | 'AtRisk' | 'Overdue' | 'Paused' | 'Met' | 'Breached';
+export type RequestAction = 'Start' | 'Hold' | 'Resume' | 'Resolve' | 'Reopen' | 'ChangePriority' | 'AddInternalNote';
 export type FieldRule = 'Hidden' | 'Optional' | 'Required';
 export type DeviceType = 'Laptop' | 'Desktop' | 'Monitor' | 'Printer' | 'Mobile' | 'Other';
 
@@ -42,6 +44,20 @@ export interface RequestListItem {
   createdAt: string;
 }
 
+/** The SLA clock. Remaining is negative once the target has passed. DueAt is null while paused or stopped. */
+export interface Sla {
+  state: SlaState;
+  dueAt: string | null;
+  targetMinutes: number;
+  usedMinutes: number;
+  remainingMinutes: number;
+}
+
+export interface PriorityOption {
+  priority: Priority;
+  slaTargetMinutes: number;
+}
+
 export interface RequestDetail {
   id: number;
   reference: string;
@@ -61,6 +77,15 @@ export interface RequestDetail {
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;
+  minimumPriority: Priority;
+  reopenCount: number;
+  sla: Sla;
+  /** What the signed-in user may do now. The screen offers only these. */
+  actions: RequestAction[];
+  /** The priorities this request can be changed to, with the SLA target of each. Empty unless the viewer may change it. */
+  priorityOptions: PriorityOption[];
+  /** Sent back with a change so a request edited by someone else in between is refused. */
+  rowVersion: string;
 }
 
 export interface HistoryEntry {
@@ -80,7 +105,7 @@ export interface PagedResult<T> {
   totalCount: number;
 }
 
-export type RequestSortField = 'Created' | 'Reference' | 'Priority' | 'Status';
+export type RequestSortField = 'Created' | 'Reference' | 'Priority' | 'Status' | 'Urgency';
 
 /** The filters, sort and paging of a request list. Empty values mean "no filter". */
 export interface RequestListFilters {
@@ -108,6 +133,51 @@ export const DEFAULT_LIST_FILTERS: RequestListFilters = {
   sort: 'Created',
   descending: true,
 };
+
+export interface AssignedRequestItem {
+  id: number;
+  reference: string;
+  title: string;
+  subCategory: string;
+  requesterName: string;
+  priority: Priority;
+  status: RequestStatus;
+  holdReason: HoldReason | null;
+  sla: Sla;
+  createdAt: string;
+}
+
+export interface AssignedSummary {
+  open: number;
+  atRisk: number;
+  onHold: number;
+  resolvedThisWeek: number;
+}
+
+export interface ChangeStatusPayload {
+  toStatus: RequestStatus;
+  holdReason?: HoldReason;
+  comment?: string;
+  rowVersion: string;
+}
+
+export interface ChangePriorityPayload {
+  priority: Priority;
+  reason: string;
+  rowVersion: string;
+}
+
+export type CommentRole = 'Requester' | 'Assignee' | 'Admin';
+
+export interface RequestComment {
+  id: number;
+  authorId: number;
+  authorName: string;
+  authorRole: CommentRole;
+  body: string;
+  isInternal: boolean;
+  createdAt: string;
+}
 
 export interface MyRequestsSummary {
   active: number;

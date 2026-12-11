@@ -3,10 +3,15 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  AssignedRequestItem,
+  AssignedSummary,
+  ChangePriorityPayload,
+  ChangeStatusPayload,
   CreateRequestPayload,
   HistoryEntry,
   MyRequestsSummary,
   PagedResult,
+  RequestComment,
   RequestListFilters,
   RequestDetail,
   RequestListItem,
@@ -27,6 +32,34 @@ export class RequestsService {
 
   getMineSummary(): Observable<MyRequestsSummary> {
     return this.http.get<MyRequestsSummary>(`${this.baseUrl}/mine/summary`);
+  }
+
+  getAssigned(filters: RequestListFilters): Observable<PagedResult<AssignedRequestItem>> {
+    return this.http.get<PagedResult<AssignedRequestItem>>(`${this.baseUrl}/assigned`, { params: toParams(filters) });
+  }
+
+  getAssignedSummary(): Observable<AssignedSummary> {
+    return this.http.get<AssignedSummary>(`${this.baseUrl}/assigned/summary`);
+  }
+
+  changeStatus(id: number, payload: ChangeStatusPayload): Observable<RequestDetail> {
+    return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/status`, payload);
+  }
+
+  reopen(id: number, reason: string, rowVersion: string): Observable<RequestDetail> {
+    return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/reopen`, { reason, rowVersion });
+  }
+
+  changePriority(id: number, payload: ChangePriorityPayload): Observable<RequestDetail> {
+    return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/priority`, payload);
+  }
+
+  getComments(id: number): Observable<RequestComment[]> {
+    return this.http.get<RequestComment[]>(`${this.baseUrl}/${id}/comments`);
+  }
+
+  addComment(id: number, body: string, isInternal: boolean): Observable<RequestComment> {
+    return this.http.post<RequestComment>(`${this.baseUrl}/${id}/comments`, { body, isInternal });
   }
 
   getById(id: number): Observable<RequestDetail> {
