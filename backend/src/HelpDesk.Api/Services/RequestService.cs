@@ -318,6 +318,10 @@ public sealed class RequestService(
                 .ToList()
             : [];
 
+        var assigneeOptions = actions.Contains(RequestAction.Assign)
+            ? await LoadAssigneeOptionsAsync(request.AssigneeId, cancellationToken)
+            : [];
+
         return new RequestDetailDto(
             request.Id,
             request.Reference,
@@ -342,6 +346,27 @@ public sealed class RequestService(
             new SlaDto(sla.State, sla.DueAt, sla.TargetMinutes, sla.UsedMinutes, sla.RemainingMinutes),
             actions,
             priorityOptions,
+            assigneeOptions,
             Convert.ToBase64String(request.RowVersion));
+    }
+
+    /// <summary>Every active Assignee with their open requests, for the Admin's assign list (US-8.4).</summary>
+    private async Task<IReadOnlyList<AssigneeOptionDto>> LoadAssigneeOptionsAsync(int? currentAssigneeId, CancellationToken cancellationToken)
+    {
+        var options = await db.Users
+            .AsNoTracking()
+            .Where(user => user.IsActive
+                && db.UserRoles.Any(userRole => userRole.UserId == user.Id
+                    && db.Roles.Any(role => role.Id == userRole.RoleId && role.Name == Roles.Assignee)))
+            .OrderBy(user => user.FullName)
+            .Select(user => new AssigneeOptionDto(
+                user.Id,
+                user.FullName,
+                db.Requests.Count(item => item.AssigneeId == user.Id && item.Status != RequestStatus.Resolved),
+                user.IsAvailable,
+                user.Id == currentAssigneeId))
+            .ToListAsync(cancellationToken);
+
+        return options;
     }
 }

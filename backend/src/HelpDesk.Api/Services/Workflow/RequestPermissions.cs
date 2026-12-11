@@ -87,6 +87,11 @@ public static class RequestPermissions
             actions.Add(RequestAction.AddInternalNote);
         }
 
+        if (role == Roles.Admin && state.Status != RequestStatus.Resolved)
+        {
+            actions.Add(RequestAction.Assign);
+        }
+
         return actions;
     }
 }

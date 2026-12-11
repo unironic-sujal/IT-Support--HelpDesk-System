@@ -27,4 +27,7 @@ public enum RequestAction
     Reopen,
     ChangePriority,
     AddInternalNote,
+
+    /// <summary>An Admin can assign or reassign the request (US-8.4).</summary>
+    Assign,
 }

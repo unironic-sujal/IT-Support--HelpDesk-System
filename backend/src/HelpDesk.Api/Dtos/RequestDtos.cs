@@ -46,7 +46,11 @@ public sealed record RequestDetailDto(
     SlaDto Sla,
     IReadOnlyList<RequestAction> Actions,
     IReadOnlyList<PriorityOptionDto> PriorityOptions,
+    IReadOnlyList<AssigneeOptionDto> AssigneeOptions,
     string RowVersion);
+
+/// <summary>An Assignee an Admin can give the request to, with their current workload.</summary>
+public sealed record AssigneeOptionDto(int Id, string FullName, int OpenRequests, bool IsAvailable, bool IsCurrent);
 
 /// <summary>A priority the viewer may change the request to, with the SLA target it brings.</summary>
 public sealed record PriorityOptionDto(Priority Priority, int SlaTargetMinutes);

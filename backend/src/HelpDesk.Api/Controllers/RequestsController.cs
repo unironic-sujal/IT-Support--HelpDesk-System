@@ -73,6 +73,11 @@ public sealed class RequestsController(
     public async Task<ActionResult<RequestDetailDto>> ChangePriority(int id, [FromBody] ChangePriorityDto dto, CancellationToken cancellationToken) =>
         Ok(await workflow.ChangePriorityAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
 
+    [HttpPost("{id:int}/assign")]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestDetailDto>> Assign(int id, [FromBody] AssignRequestDto dto, CancellationToken cancellationToken) =>
+        Ok(await workflow.AssignAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
+
     [HttpGet("{id:int}/comments")]
     [ProducesResponseType<IReadOnlyList<CommentDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<CommentDto>>> GetComments(int id, CancellationToken cancellationToken) =>
