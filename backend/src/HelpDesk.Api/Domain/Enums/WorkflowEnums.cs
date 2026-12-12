@@ -38,4 +38,7 @@ public enum RequestAction
 
     /// <summary>Write a public reply: the requester and support staff, not an approver reading someone else's request.</summary>
     Comment,
+
+    /// <summary>Add files: the requester on their own open request, the Assignee on theirs, an Admin on any open request (US-12.1).</summary>
+    Attach,
 }

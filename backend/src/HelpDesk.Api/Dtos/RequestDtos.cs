@@ -220,3 +220,9 @@ public class RequestListQuery
 
     public bool Descending { get; set; } = true;
 }
+
+/// <summary>One attachment as the request page lists it (US-12.3 AC1). The stored name never leaves the server.</summary>
+public sealed record AttachmentDto(int Id, string FileName, string ContentType, long SizeBytes, string UploadedByName, DateTimeOffset CreatedAt);
+
+/// <summary>What the upload form checks before it sends anything. The server checks the same again.</summary>
+public sealed record AttachmentRulesDto(long MaxFileSizeBytes, int MaxFilesPerRequest, IReadOnlyList<string> AllowedExtensions);

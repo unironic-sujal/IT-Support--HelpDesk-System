@@ -26,6 +26,17 @@ public static class RequestPermissions
         _ => false,
     };
 
+    /// <summary>Who may add files. A resolved request is closed to new files. An approver reading someone else's request cannot.</summary>
+    public static bool CanAttach(RequestStatus status, int requesterId, int? assigneeId, int userId, string role) =>
+        status != RequestStatus.Resolved
+        && role switch
+        {
+            Roles.Admin => true,
+            Roles.Assignee => assigneeId == userId || requesterId == userId,
+            Roles.Requester => requesterId == userId,
+            _ => false,
+        };
+
     public static TransitionActor ActorFor(string role) => role switch
     {
         Roles.Admin => TransitionActor.Admin,
@@ -96,6 +107,11 @@ public static class RequestPermissions
         if (staff || state.RequesterId == userId)
         {
             actions.Add(RequestAction.Comment);
+        }
+
+        if (CanAttach(state.Status, state.RequesterId, state.AssigneeId, userId, role))
+        {
+            actions.Add(RequestAction.Attach);
         }
 
         if (state.CanDecide)

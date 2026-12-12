@@ -10,6 +10,7 @@ using HelpDesk.Api.Infrastructure.Email;
 using HelpDesk.Api.Infrastructure.Reminders;
 using HelpDesk.Api.Infrastructure.Security;
 using HelpDesk.Api.Services;
+using HelpDesk.Api.Services.Attachments;
 using HelpDesk.Api.Services.Notifications;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpLogging;
@@ -43,6 +44,8 @@ builder.Services.AddScoped<IRoutingService, RoutingService>();
 builder.Services.AddScoped<IRequestService, RequestService>();
 builder.Services.AddScoped<IRequestWorkflowService, RequestWorkflowService>();
 builder.Services.AddScoped<ICommentService, CommentService>();
+builder.Services.AddSingleton<IAttachmentStorage, FileAttachmentStorage>();
+builder.Services.AddScoped<IAttachmentService, AttachmentService>();
 builder.Services.AddScoped<ITestResetService, TestResetService>();
 builder.Services.AddScoped<ITestToolsService, TestToolsService>();
 
