@@ -517,7 +517,7 @@ namespace HelpDesk.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt")
-                        .HasDatabaseName("IX_Requests_Unassigned")
+                        .HasDatabaseName("IX_Requests_Created")
                         .HasFilter("[Status] = 1 AND [AssigneeId] IS NULL");
 
                     b.HasIndex("Reference")
@@ -527,6 +527,10 @@ namespace HelpDesk.Api.Data.Migrations
                     b.HasIndex("RequestNumber")
                         .IsUnique()
                         .HasDatabaseName("UX_Requests_RequestNumber");
+
+                    b.HasIndex("ResolvedAt")
+                        .HasDatabaseName("IX_Requests_Resolved")
+                        .HasFilter("[ResolvedAt] IS NOT NULL");
 
                     b.HasIndex("SlaDueAt")
                         .HasDatabaseName("IX_Requests_SlaDue")
@@ -767,6 +771,9 @@ namespace HelpDesk.Api.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsOutage")
+                        .HasColumnType("bit");
+
                     b.Property<byte>("MinimumPriority")
                         .HasColumnType("tinyint");
 
@@ -823,6 +830,7 @@ namespace HelpDesk.Api.Data.Migrations
                             Description = "Faults with laptops, desktops, monitors, keyboards and other devices. Example: “My laptop will not turn on after the update.”",
                             DeviceTypeRule = (byte)2,
                             IsActive = true,
+                            IsOutage = false,
                             MinimumPriority = (byte)4,
                             Name = "Hardware",
                             RequiresApproval = false,
@@ -840,6 +848,7 @@ namespace HelpDesk.Api.Data.Migrations
                             Description = "Request to install or update approved software. Example: “Please install Visual Studio on my machine.”",
                             DeviceTypeRule = (byte)1,
                             IsActive = true,
+                            IsOutage = false,
                             MinimumPriority = (byte)4,
                             Name = "Software Installation",
                             RequiresApproval = false,
@@ -857,6 +866,7 @@ namespace HelpDesk.Api.Data.Migrations
                             Description = "Connectivity problems for one user or device, such as dropped Wi-Fi, no internet or slow network. Example: “I cannot connect to the office VPN from home.”",
                             DeviceTypeRule = (byte)1,
                             IsActive = true,
+                            IsOutage = false,
                             MinimumPriority = (byte)4,
                             Name = "Network / Wi-Fi",
                             RequiresApproval = false,
@@ -874,6 +884,7 @@ namespace HelpDesk.Api.Data.Migrations
                             Description = "A server or network service is down or unreachable for many users or a whole location",
                             DeviceTypeRule = (byte)0,
                             IsActive = true,
+                            IsOutage = true,
                             MinimumPriority = (byte)2,
                             Name = "Server / Network Outage",
                             RequiresApproval = false,
@@ -891,6 +902,7 @@ namespace HelpDesk.Api.Data.Migrations
                             Description = "New account, permission change, or access to a system, application or shared folder",
                             DeviceTypeRule = (byte)0,
                             IsActive = true,
+                            IsOutage = false,
                             MinimumPriority = (byte)4,
                             Name = "Account & Access",
                             RequiresApproval = true,
@@ -908,6 +920,7 @@ namespace HelpDesk.Api.Data.Migrations
                             Description = "The user is locked out or has forgotten a password and needs their own account recovered",
                             DeviceTypeRule = (byte)0,
                             IsActive = true,
+                            IsOutage = false,
                             MinimumPriority = (byte)4,
                             Name = "Password Reset & Account Unlock",
                             RequiresApproval = false,
@@ -925,6 +938,7 @@ namespace HelpDesk.Api.Data.Migrations
                             Description = "Time-limited remote access for 1 to 3 months. Example: “VPN access for 3 months, 1 Dec to 28 Feb, for a client project.”",
                             DeviceTypeRule = (byte)0,
                             IsActive = true,
+                            IsOutage = false,
                             MinimumPriority = (byte)4,
                             Name = "VPN Access",
                             RequiresApproval = true,
@@ -942,6 +956,7 @@ namespace HelpDesk.Api.Data.Migrations
                             Description = "Mailbox, Outlook, calendar or Teams problems, plus distribution list and shared mailbox requests",
                             DeviceTypeRule = (byte)0,
                             IsActive = true,
+                            IsOutage = false,
                             MinimumPriority = (byte)4,
                             Name = "Email & Collaboration",
                             RequiresApproval = false,
@@ -959,6 +974,7 @@ namespace HelpDesk.Api.Data.Migrations
                             Description = "Printer, scanner and other peripheral faults or set-up",
                             DeviceTypeRule = (byte)2,
                             IsActive = true,
+                            IsOutage = false,
                             MinimumPriority = (byte)4,
                             Name = "Printer & Peripherals",
                             RequiresApproval = false,

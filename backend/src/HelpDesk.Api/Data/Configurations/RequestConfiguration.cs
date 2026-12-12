@@ -60,6 +60,11 @@ public sealed class RequestConfiguration : IEntityTypeConfiguration<Request>
         builder.HasIndex(request => request.SlaDueAt)
             .HasFilter("[SlaDueAt] IS NOT NULL")
             .HasDatabaseName("IX_Requests_SlaDue");
+        builder.HasIndex(request => request.CreatedAt)
+            .HasDatabaseName("IX_Requests_Created");
+        builder.HasIndex(request => request.ResolvedAt)
+            .HasFilter("[ResolvedAt] IS NOT NULL")
+            .HasDatabaseName("IX_Requests_Resolved");
         builder.HasIndex(request => request.VpnExpiryDate)
             .HasFilter("[VpnExpiryDate] IS NOT NULL")
             .HasDatabaseName("IX_Requests_VpnExpiry");

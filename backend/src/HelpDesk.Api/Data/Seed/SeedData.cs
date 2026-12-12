@@ -25,7 +25,7 @@ public static class SeedData
         Sub(1, "Hardware", "Faults with laptops, desktops, monitors, keyboards and other devices. Example: “My laptop will not turn on after the update.”", Priority.Medium, Priority.Low, false, FieldRule.Required, FieldRule.Required, false, false),
         Sub(2, "Software Installation", "Request to install or update approved software. Example: “Please install Visual Studio on my machine.”", Priority.Medium, Priority.Low, false, FieldRule.Optional, FieldRule.Optional, false, false),
         Sub(3, "Network / Wi-Fi", "Connectivity problems for one user or device, such as dropped Wi-Fi, no internet or slow network. Example: “I cannot connect to the office VPN from home.”", Priority.Medium, Priority.Low, false, FieldRule.Optional, FieldRule.Optional, false, false),
-        Sub(4, "Server / Network Outage", "A server or network service is down or unreachable for many users or a whole location", Priority.High, Priority.High, false, FieldRule.Hidden, FieldRule.Hidden, false, false),
+        Sub(4, "Server / Network Outage", "A server or network service is down or unreachable for many users or a whole location", Priority.High, Priority.High, false, FieldRule.Hidden, FieldRule.Hidden, false, false, isOutage: true),
         Sub(5, "Account & Access", "New account, permission change, or access to a system, application or shared folder", Priority.Medium, Priority.Low, true, FieldRule.Hidden, FieldRule.Hidden, true, false),
         Sub(6, "Password Reset & Account Unlock", "The user is locked out or has forgotten a password and needs their own account recovered", Priority.Medium, Priority.Low, false, FieldRule.Hidden, FieldRule.Hidden, false, false),
         Sub(7, "VPN Access", "Time-limited remote access for 1 to 3 months. Example: “VPN access for 3 months, 1 Dec to 28 Feb, for a client project.”", Priority.Medium, Priority.Low, true, FieldRule.Hidden, FieldRule.Hidden, false, true),
@@ -62,7 +62,8 @@ public static class SeedData
         FieldRule assetTagRule,
         FieldRule deviceTypeRule,
         bool requiresTargetSystem,
-        bool requiresVpnDetails) => new()
+        bool requiresVpnDetails,
+        bool isOutage = false) => new()
         {
             Id = id,
             CategoryId = 1,
@@ -75,6 +76,7 @@ public static class SeedData
             DeviceTypeRule = deviceTypeRule,
             RequiresTargetSystem = requiresTargetSystem,
             RequiresVpnDetails = requiresVpnDetails,
+            IsOutage = isOutage,
             IsActive = true,
             SortOrder = id,
             CreatedAt = Timestamp,

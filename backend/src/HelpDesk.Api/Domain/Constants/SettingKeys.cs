@@ -15,5 +15,6 @@ public static class SettingKeys
     public const string UploadMaxFileSizeBytes = "Upload.MaxFileSizeBytes";
     public const string UploadMaxFilesPerRequest = "Upload.MaxFilesPerRequest";
     public const string UploadAllowedExtensions = "Upload.AllowedExtensions";
+    public const string ReportsVpnExpiringSoonDays = "Reports.VpnExpiringSoonDays";
     public const string CalendarWorkingDays = "Calendar.WorkingDays";
 }
