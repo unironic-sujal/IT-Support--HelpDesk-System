@@ -291,6 +291,8 @@ export interface PendingApproval {
   /** Plain text, shown with an "AI-generated" label. */
   aiSummary: string | null;
   rowVersion: string;
+  /** Waited longer than the reminder time (2 working days) without a decision. */
+  isOverdue: boolean;
 }
 
 export interface ApprovalSummary {

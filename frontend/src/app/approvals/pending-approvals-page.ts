@@ -29,18 +29,36 @@ import { ApprovalCard } from './approval-card';
       </app-page-header>
 
       @if (loading()) {
-        <div class="card flex flex-col gap-gutter-md p-gutter-xl" aria-busy="true" data-testid="approvals-loading">
-          <span class="h-6 w-1/3 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] rounded-sm bg-surface-container-high"></span>
-          <span class="h-4 w-full animate-[skeleton-pulse_1.4s_ease-in-out_infinite] rounded-sm bg-surface-container-high"></span>
-          <span class="h-4 w-4/5 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] rounded-sm bg-surface-container-high"></span>
+        <div
+          class="card flex flex-col gap-gutter-md p-gutter-xl"
+          aria-busy="true"
+          data-testid="approvals-loading"
+        >
+          <span
+            class="h-6 w-1/3 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] rounded-sm bg-surface-container-high"
+          ></span>
+          <span
+            class="h-4 w-full animate-[skeleton-pulse_1.4s_ease-in-out_infinite] rounded-sm bg-surface-container-high"
+          ></span>
+          <span
+            class="h-4 w-4/5 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] rounded-sm bg-surface-container-high"
+          ></span>
         </div>
       } @else if (errorMessage(); as message) {
         <div class="card" data-testid="approvals-error">
-          <app-error-state heading="The approvals could not be loaded" [message]="message" (retry)="load()" />
+          <app-error-state
+            heading="The approvals could not be loaded"
+            [message]="message"
+            (retry)="load()"
+          />
         </div>
       } @else if (items().length === 0) {
         <div class="card" data-testid="approvals-empty-card">
-          <app-empty-state icon="task_alt" heading="Nothing is waiting for you" message="When someone asks you to approve a request, it appears here and in your email." />
+          <app-empty-state
+            icon="task_alt"
+            heading="Nothing is waiting for you"
+            message="When someone asks you to approve a request, it appears here and in your email."
+          />
         </div>
       } @else {
         <div class="flex flex-col gap-gutter-lg" data-testid="approvals-list">
@@ -59,7 +77,9 @@ export class PendingApprovalsPage {
   protected readonly loading = signal(true);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly items = signal<PendingApproval[]>([]);
-  protected readonly reminderDays = computed(() => this.approvals.summary()?.reminderAfterWorkingDays ?? 2);
+  protected readonly reminderDays = computed(
+    () => this.approvals.summary()?.reminderAfterWorkingDays ?? 2,
+  );
 
   constructor() {
     this.load();
@@ -79,7 +99,8 @@ export class PendingApprovalsPage {
           this.items.set(items);
           this.approvals.refresh();
         },
-        error: (error: unknown) => this.errorMessage.set(toApiProblem(error).detail ?? 'The approvals could not be loaded.'),
+        error: (error: unknown) =>
+          this.errorMessage.set(toApiProblem(error).detail ?? 'The approvals could not be loaded.'),
       });
   }
 

@@ -27,6 +27,7 @@ const item = (id: number): PendingApproval => ({
   vpnEndDate: null,
   aiSummary: null,
   rowVersion: 'AAAAAAAAB9E=',
+  isOverdue: false,
 });
 
 const find = (element: HTMLElement, id: string) => element.querySelector(`[data-testid="${id}"]`);
