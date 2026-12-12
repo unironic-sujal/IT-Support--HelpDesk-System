@@ -3,6 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  AllRequestItem,
+  AllRequestsFilters,
+  AllRequestsSummary,
   AssignedRequestItem,
   AssignedSummary,
   ChangePriorityPayload,
@@ -40,6 +43,22 @@ export class RequestsService {
 
   getAssignedSummary(): Observable<AssignedSummary> {
     return this.http.get<AssignedSummary>(`${this.baseUrl}/assigned/summary`);
+  }
+
+  getAll(filters: AllRequestsFilters): Observable<PagedResult<AllRequestItem>> {
+    let params = toParams(filters);
+    if (filters.view !== 'All') {
+      params = params.set('view', filters.view);
+    }
+    if (filters.assigneeId) {
+      params = params.set('assigneeId', filters.assigneeId);
+    }
+
+    return this.http.get<PagedResult<AllRequestItem>>(`${this.baseUrl}/all`, { params });
+  }
+
+  getAllSummary(): Observable<AllRequestsSummary> {
+    return this.http.get<AllRequestsSummary>(`${this.baseUrl}/all/summary`);
   }
 
   changeStatus(id: number, payload: ChangeStatusPayload): Observable<RequestDetail> {

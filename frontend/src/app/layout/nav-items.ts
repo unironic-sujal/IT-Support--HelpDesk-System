@@ -17,6 +17,7 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
   Assignee: [{ label: 'Assigned Requests', path: '/assigned', testId: 'nav-assigned-requests-link' }],
   Admin: [
     { label: 'Dashboard', path: '/dashboard', testId: 'nav-dashboard-link' },
+    { label: 'All Requests', path: '/admin/requests', testId: 'nav-all-requests-link' },
     { label: 'Assignee Routing', path: '/admin/routing', testId: 'nav-assignee-routing-link' },
   ],
 };

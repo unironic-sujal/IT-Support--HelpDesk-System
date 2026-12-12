@@ -63,6 +63,10 @@ export class RequestDetailPage {
 
   protected readonly backPath = computed(() => {
     const user = this.auth.user();
+    if (user?.role === 'Admin') {
+      return '/admin/requests';
+    }
+
     return user ? this.auth.landingPath(user.role) : '/login';
   });
 
@@ -71,7 +75,7 @@ export class RequestDetailPage {
       case 'Assignee':
         return 'Back to Assigned Requests';
       case 'Admin':
-        return 'Back to Dashboard';
+        return 'Back to All Requests';
       default:
         return 'Back to My Requests';
     }

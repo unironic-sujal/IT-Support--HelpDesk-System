@@ -1,0 +1,112 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { CatalogService } from '../core/api/catalog.service';
+import { AllRequestItem, AllRequestsFilters, PagedResult } from '../core/api/requests.models';
+import { RequestsService } from '../core/api/requests.service';
+import { RoutingService } from '../core/api/routing.service';
+import { AllRequestsPage } from './all-requests-page';
+
+const row = (over: Partial<AllRequestItem>): AllRequestItem => ({
+  id: 1,
+  reference: 'IT-000001',
+  title: 'Laptop will not boot',
+  subCategory: 'Hardware',
+  requesterName: 'Ravi Requester',
+  priority: 'Medium',
+  status: 'New',
+  holdReason: null,
+  assigneeId: null,
+  assigneeName: null,
+  isOverdue: false,
+  createdAt: '2026-12-08T14:30:00Z',
+  ...over,
+});
+
+const page: PagedResult<AllRequestItem> = {
+  items: [
+    row({ id: 1, reference: 'IT-000001' }),
+    row({ id: 2, reference: 'IT-000002', status: 'InProgress', assigneeId: 5, assigneeName: 'Neha Assignee', isOverdue: true }),
+    row({ id: 3, reference: 'IT-000003', status: 'BlockedWaitingForApproval', holdReason: 'Approval' }),
+    row({ id: 4, reference: 'IT-000004', status: 'Resolved', assigneeId: 5, assigneeName: 'Neha Assignee' }),
+  ],
+  page: 1,
+  pageSize: 10,
+  totalCount: 4,
+};
+
+async function render() {
+  const getAll = vi.fn<(filters: AllRequestsFilters) => unknown>(() => of(page));
+  await TestBed.configureTestingModule({
+    imports: [AllRequestsPage],
+    providers: [
+      provideRouter([]),
+      {
+        provide: RequestsService,
+        useValue: { getAll, getAllSummary: () => of({ all: 28, unassigned: 1, waitingForApproval: 2, overdue: 1 }) },
+      },
+      { provide: CatalogService, useValue: { getSubCategories: () => of([]) } },
+      {
+        provide: RoutingService,
+        useValue: { get: () => of({ assignees: [{ id: 5, fullName: 'Neha Assignee' }], subCategories: [] }) },
+      },
+    ],
+  }).compileComponents();
+
+  const fixture = TestBed.createComponent(AllRequestsPage);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  return { fixture, element: fixture.nativeElement as HTMLElement, getAll };
+}
+
+const all = (element: HTMLElement, id: string) => Array.from(element.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`));
+
+describe('AllRequestsPage', () => {
+  it('shows the quick views with their counts and every request with its requester and assignee', async () => {
+    const { element } = await render();
+
+    expect(all(element, 'all-requests-tab-all-btn')[0].textContent).toContain('All (28)');
+    expect(all(element, 'all-requests-tab-unassigned-btn')[0].textContent).toContain('Unassigned (1)');
+    expect(all(element, 'all-requests-tab-waiting-btn')[0].textContent).toContain('Waiting for Approval (2)');
+    expect(all(element, 'all-requests-tab-overdue-btn')[0].textContent).toContain('Overdue (1)');
+    expect(all(element, 'all-requests-row')).toHaveLength(4);
+    expect(all(element, 'all-requests-assignee-text').map((item) => item.textContent?.trim())).toEqual(['Unassigned', 'Neha Assignee', 'Unassigned', 'Neha Assignee']);
+    expect(all(element, 'all-requests-overdue-text')).toHaveLength(1);
+  });
+
+  it('offers Assign, Reassign, Inspect or Open depending on the request', async () => {
+    const { element } = await render();
+
+    expect(all(element, 'all-requests-assign-btn')).toHaveLength(1);
+    expect(all(element, 'all-requests-reassign-btn')).toHaveLength(1);
+    expect(all(element, 'all-requests-inspect-btn')).toHaveLength(1);
+    expect(all(element, 'all-requests-open-btn')).toHaveLength(1);
+  });
+
+  it('loads again with the view when a quick view tab is chosen', async () => {
+    const { fixture, element, getAll } = await render();
+
+    all(element, 'all-requests-tab-overdue-btn')[0].click();
+    fixture.detectChanges();
+
+    expect(getAll).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'Overdue', page: 1 }));
+    expect(all(element, 'all-requests-tab-overdue-btn')[0].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('"Unassigned only" in the assignee filter selects the Unassigned view, and a person clears it', async () => {
+    const { fixture, element, getAll } = await render();
+    const select = element.querySelector<HTMLSelectElement>('[data-testid="filter-assignee-select"]')!;
+
+    select.value = 'unassigned';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(getAll).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'Unassigned', assigneeId: null }));
+
+    select.value = '5';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(getAll).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'All', assigneeId: 5 }));
+  });
+});

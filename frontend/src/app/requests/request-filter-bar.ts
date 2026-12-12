@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, debounceTime } from 'rxjs';
 import { Priority, RequestListFilters, RequestStatus, SubCategory } from '../core/api/requests.models';
 import { Icon } from '../shared/ui/icon';
 import { hasActiveFilters } from './list-query-params';
@@ -9,6 +9,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 /**
  * Search, status, priority, sub-category and date filters shared by every request list (US-6.4).
+ * A page can add its own filter by projecting a control with the attribute filter-extra.
  * It never loads anything itself: it reports a change and the page decides.
  */
 @Component({
@@ -31,6 +32,7 @@ const SEARCH_DEBOUNCE_MS = 300;
         </div>
 
         <div class="flex flex-wrap items-center gap-gutter-sm">
+          <ng-content select="[filter-extra]" />
           <select
             class="field-control w-auto shrink-0"
             aria-label="Filter by status"
@@ -142,8 +144,12 @@ export class RequestFilterBar {
 
   constructor() {
     this.search$
-      .pipe(debounceTime(SEARCH_DEBOUNCE_MS), distinctUntilChanged(), takeUntilDestroyed(inject(DestroyRef)))
-      .subscribe((search) => this.filtersChange.emit({ search }));
+      .pipe(debounceTime(SEARCH_DEBOUNCE_MS), takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe((search) => {
+        if (search !== this.filters().search) {
+          this.filtersChange.emit({ search });
+        }
+      });
   }
 
   protected active(): boolean {

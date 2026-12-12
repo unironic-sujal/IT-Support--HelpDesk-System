@@ -1,0 +1,140 @@
+<div class="flex flex-col gap-gutter-lg animate-enter">
+  <app-page-header
+    heading="All Requests"
+    subheading="Organization-wide request queue with quick triage views for unassigned, pending approval, and overdue items."
+    titleTestId="all-requests-title-text"
+  >
+    <div class="inline-flex flex-wrap items-center gap-1 rounded-md border border-outline-variant bg-surface-container-low p-1" role="tablist" aria-label="Quick views" data-testid="all-requests-tabs">
+      @for (tab of tabs; track tab.view) {
+        <button
+          type="button"
+          role="tab"
+          class="rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change"
+          [class]="
+            filters().view === tab.view
+              ? 'bg-surface-container-lowest text-primary'
+              : tab.view === 'Overdue'
+                ? 'text-error hover:bg-error-container'
+                : 'text-on-surface-variant hover:text-on-surface'
+          "
+          [attr.aria-selected]="filters().view === tab.view"
+          (click)="selectView(tab.view)"
+          [attr.data-testid]="tab.testId"
+        >
+          {{ tab.label }}@if (summary(); as counts) {<span class="tabular-nums" data-testid="all-requests-tab-count-text"> ({{ tab.count(counts) }})</span>}
+        </button>
+      }
+    </div>
+  </app-page-header>
+
+  <app-request-filter-bar
+    [filters]="filters()"
+    [subCategories]="subCategories()"
+    searchPlaceholder="Search reference, title, or requester..."
+    (filtersChange)="update($event)"
+    (clear)="clear()"
+  >
+    <select class="field-control w-auto shrink-0" filter-extra aria-label="Filter by assignee" [value]="assigneeChoice()" (change)="selectAssignee($event)" data-testid="filter-assignee-select">
+      <option value="" [selected]="assigneeChoice() === ''">All assignees</option>
+      <option value="unassigned" [selected]="assigneeChoice() === 'unassigned'">Unassigned only</option>
+      @for (person of assignees(); track person.id) {
+        <option [value]="person.id" [selected]="assigneeChoice() === '' + person.id">{{ person.fullName }}</option>
+      }
+    </select>
+  </app-request-filter-bar>
+
+  <div class="card overflow-hidden" data-testid="all-requests-table">
+    @if (errorMessage(); as message) {
+      <app-error-state heading="The requests could not be loaded" [message]="message" (retry)="load()" data-testid="all-requests-error" />
+    } @else if (loading() && !result()) {
+      <app-table-skeleton />
+    } @else if (result(); as data) {
+      @if (data.items.length === 0) {
+        @if (filtered()) {
+          <app-empty-state icon="search_off" heading="No requests match" message="Try a different quick view or search, or clear the filters." data-testid="all-requests-no-match-card">
+            <button type="button" class="btn-secondary" (click)="clear()" data-testid="all-requests-no-match-clear-btn">Clear filters</button>
+          </app-empty-state>
+        } @else {
+          <app-empty-state icon="inbox" heading="No requests yet" message="Requests appear here as soon as someone raises one." data-testid="all-requests-empty-card" />
+        }
+      } @else {
+        <div class="overflow-x-auto transition-opacity duration-state-change" [class.opacity-60]="loading()" [attr.aria-busy]="loading()">
+          <table class="w-full border-collapse text-left">
+            <thead class="table-head">
+              <tr>
+                <th scope="col" class="table-th" [attr.aria-sort]="ariaSort('Reference')">
+                  <button type="button" class="inline-flex items-center gap-1" (click)="sortBy('Reference')" data-testid="all-requests-sort-reference-btn">
+                    Reference <app-icon [name]="sortIcon('Reference')" [size]="14" />
+                  </button>
+                </th>
+                <th scope="col" class="table-th">Request &amp; Requester</th>
+                <th scope="col" class="table-th" [attr.aria-sort]="ariaSort('Priority')">
+                  <button type="button" class="inline-flex items-center gap-1" (click)="sortBy('Priority')" data-testid="all-requests-sort-priority-btn">
+                    Priority <app-icon [name]="sortIcon('Priority')" [size]="14" />
+                  </button>
+                </th>
+                <th scope="col" class="table-th" [attr.aria-sort]="ariaSort('Status')">
+                  <button type="button" class="inline-flex items-center gap-1" (click)="sortBy('Status')" data-testid="all-requests-sort-status-btn">
+                    Status <app-icon [name]="sortIcon('Status')" [size]="14" />
+                  </button>
+                </th>
+                <th scope="col" class="table-th">Assignee</th>
+                <th scope="col" class="table-th text-right">Assign</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-outline-variant">
+              @for (row of data.items; track row.id) {
+                <tr class="table-row" data-testid="all-requests-row">
+                  <td class="table-td whitespace-nowrap">
+                    <a [routerLink]="['/requests', row.id]" class="font-mono text-mono-md tabular-nums text-primary hover:underline" data-testid="all-requests-link">{{ row.reference }}</a>
+                  </td>
+                  <td class="table-td">
+                    <div class="flex flex-col gap-0.5">
+                      <a [routerLink]="['/requests', row.id]" class="font-body text-title-md text-on-surface hover:text-primary" data-testid="all-requests-row-title-text">{{ row.title }}</a>
+                      <span class="font-body text-body-sm text-on-surface-variant">
+                        {{ row.subCategory }} · {{ row.requesterName }}
+                        @if (row.isOverdue) {
+                          · <span class="font-label text-label-md text-error" data-testid="all-requests-overdue-text">Overdue</span>
+                        }
+                      </span>
+                    </div>
+                  </td>
+                  <td class="table-td whitespace-nowrap"><app-priority-badge [priority]="row.priority" /></td>
+                  <td class="table-td whitespace-nowrap"><app-status-badge [status]="row.status" [holdReason]="row.holdReason" /></td>
+                  <td class="table-td whitespace-nowrap">
+                    @if (row.assigneeName) {
+                      <span class="font-body text-body-md text-on-surface" data-testid="all-requests-assignee-text">{{ row.assigneeName }}</span>
+                    } @else if (row.status === 'Resolved') {
+                      <span class="font-body text-body-md text-on-surface-variant" data-testid="all-requests-assignee-text">—</span>
+                    } @else {
+                      <span class="font-label text-label-md text-error" data-testid="all-requests-assignee-text">Unassigned</span>
+                    }
+                  </td>
+                  <td class="table-td whitespace-nowrap text-right">
+                    @let action = actionFor(row);
+                    <a
+                      [routerLink]="['/requests', row.id]"
+                      [class]="action.primary ? 'btn-primary px-gutter-md py-1.5' : 'btn-secondary py-1.5'"
+                      [attr.data-testid]="'all-requests-' + action.label.toLowerCase() + '-btn'"
+                    >
+                      {{ action.label }}
+                    </a>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <app-pagination
+          [page]="data.page"
+          [pageSize]="data.pageSize"
+          [total]="data.totalCount"
+          (pageChange)="setPage($event)"
+          (pageSizeChange)="setPageSize($event)"
+          data-testid="all-requests-paginator"
+        />
+      }
+    }
+  </div>
+</div>
