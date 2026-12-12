@@ -53,11 +53,15 @@ public static class RequestListQueryExtensions
     }
 
     /// <summary>The Admin quick views of US-6.3. Like every filter it only narrows the query.</summary>
-    public static IQueryable<Request> ApplyQuickView(this IQueryable<Request> source, AdminQuickView view, DateTimeOffset now) => view switch
+    public static IQueryable<Request> ApplyQuickView(this IQueryable<Request> source, AdminQuickView view, DateTimeOffset now, IReadOnlyCollection<int>? approvalsWaitingTooLong = null) => view switch
     {
         AdminQuickView.Unassigned => source.Where(request => request.AssigneeId == null && request.Status != RequestStatus.Resolved),
         AdminQuickView.WaitingForApproval => source.Where(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Approval),
         AdminQuickView.Overdue => source.Where(request => request.Status != RequestStatus.Resolved && request.SlaDueAt != null && request.SlaDueAt < now),
+        AdminQuickView.Open => source.Where(request => request.Status != RequestStatus.Resolved),
+        AdminQuickView.AtRisk => source.Where(request => request.Status != RequestStatus.Resolved && request.SlaAtRiskAt != null && request.SlaAtRiskAt <= now && request.SlaDueAt != null && request.SlaDueAt >= now),
+        AdminQuickView.Reopened => source.Where(request => request.ReopenCount > 0),
+        AdminQuickView.ApprovalWaitingTooLong => source.Where(request => (approvalsWaitingTooLong ?? Array.Empty<int>()).Contains(request.Id)),
         _ => source,
     };
 
