@@ -8,7 +8,10 @@ public sealed record CreateRequestDto(
     int SubCategoryId,
     string? AssetTag,
     DeviceType? DeviceType,
-    string? TargetSystem);
+    string? TargetSystem,
+    decimal? VpnDurationMonths = null,
+    DateOnly? VpnStartDate = null,
+    string? VpnReason = null);
 
 public sealed record RequestListItemDto(
     int Id,
@@ -37,6 +40,11 @@ public sealed record RequestDetailDto(
     string? AssetTag,
     DeviceType? DeviceType,
     string? TargetSystem,
+    DateOnly? VpnStartDate,
+    int? VpnDurationMonths,
+    string? VpnReason,
+    DateOnly? VpnExpiryDate,
+    ApprovalDto? Approval,
     int SlaTargetMinutes,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
@@ -48,6 +56,22 @@ public sealed record RequestDetailDto(
     IReadOnlyList<PriorityOptionDto> PriorityOptions,
     IReadOnlyList<AssigneeOptionDto> AssigneeOptions,
     string RowVersion);
+
+/// <summary>
+/// The approval asked for a request: the pending one, or else the latest decided one. The AI summary is plain text
+/// and is shown as such, labelled as AI-generated (US-11.2).
+/// </summary>
+public sealed record ApprovalDto(
+    int Id,
+    ApprovalKind Kind,
+    string ApproverName,
+    ApproverType ApproverType,
+    DateTimeOffset RequestedAt,
+    ApprovalDecision Decision,
+    string? DecidedByName,
+    DateTimeOffset? DecidedAt,
+    string? DecisionReason,
+    string? AiSummary);
 
 /// <summary>An Assignee an Admin can give the request to, with their current workload.</summary>
 public sealed record AssigneeOptionDto(int Id, string FullName, int OpenRequests, bool IsAvailable, bool IsCurrent);

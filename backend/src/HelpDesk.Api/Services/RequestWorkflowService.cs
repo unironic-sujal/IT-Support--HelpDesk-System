@@ -247,7 +247,8 @@ public sealed class RequestWorkflowService(
             .Include(item => item.SubCategory)
             .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
-        if (request is null || !RequestPermissions.CanView(request.RequesterId, request.AssigneeId, actorId, role))
+        if (request is null
+            || !RequestPermissions.CanView(request.RequesterId, request.AssigneeId, actorId, role, await db.IsApproverAsync(id, actorId, cancellationToken)))
         {
             throw new NotFoundException("Request not found.");
         }

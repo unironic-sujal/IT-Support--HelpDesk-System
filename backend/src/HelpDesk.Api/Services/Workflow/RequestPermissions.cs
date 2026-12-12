@@ -10,16 +10,18 @@ public readonly record struct RequestState(
     ResolutionType? ResolutionType,
     int RequesterId,
     int? AssigneeId,
-    Priority Priority);
+    Priority Priority,
+    bool IsApprover = false);
 
 /// <summary>Visibility (404 outside it) and the actions a user may take inside it (permission matrix 4.4).</summary>
 public static class RequestPermissions
 {
-    public static bool CanView(int requesterId, int? assigneeId, int userId, string role) => role switch
+    /// <param name="isApprover">The user is the approver recorded on one of the request's approvals. An approver can see the request they decide, whatever their role (US-9.2).</param>
+    public static bool CanView(int requesterId, int? assigneeId, int userId, string role, bool isApprover = false) => role switch
     {
         Roles.Admin => true,
-        Roles.Requester => requesterId == userId,
-        Roles.Assignee => assigneeId == userId,
+        Roles.Requester => requesterId == userId || isApprover,
+        Roles.Assignee => assigneeId == userId || isApprover,
         _ => false,
     };
 
@@ -36,7 +38,7 @@ public static class RequestPermissions
     /// <summary>The actions this user can take now. Used by the screen, so it never offers one the server would refuse.</summary>
     public static IReadOnlyList<RequestAction> ActionsFor(RequestState state, int userId, string role)
     {
-        if (!CanView(state.RequesterId, state.AssigneeId, userId, role))
+        if (!CanView(state.RequesterId, state.AssigneeId, userId, role, state.IsApprover))
         {
             return [];
         }

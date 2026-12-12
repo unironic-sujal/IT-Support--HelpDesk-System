@@ -74,7 +74,8 @@ public sealed class CommentService(AppDbContext db, TimeProvider clock) : IComme
             .Select(request => new { request.RequesterId, request.AssigneeId })
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (owner is null || !RequestPermissions.CanView(owner.RequesterId, owner.AssigneeId, userId, role))
+        if (owner is null
+            || !RequestPermissions.CanView(owner.RequesterId, owner.AssigneeId, userId, role, await db.IsApproverAsync(requestId, userId, cancellationToken)))
         {
             throw new NotFoundException("Request not found.");
         }

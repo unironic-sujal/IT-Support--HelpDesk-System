@@ -1,3 +1,4 @@
+using System.Globalization;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
@@ -18,7 +19,11 @@ namespace HelpDesk.Api.Services.Notifications;
 /// </summary>
 public interface IRequestNotifier
 {
-    /// <summary>A request was created: the Requester's confirmation, then the assignment emails or, when nobody was available, the Admin alert.</summary>
+    /// <summary>
+    /// A request was created: the Requester's confirmation, then the assignment emails or, when nobody was available,
+    /// the Admin alert. A request that needs approval sends the "sent for approval" email to the Requester and the
+    /// approval email to the approver instead (US-9.1 AC4, US-13.3).
+    /// </summary>
     Task RequestCreatedAsync(int requestId);
 
     /// <summary>The status changed. A resolution goes to the Requester as the "resolved" email with the resolution comment.</summary>
@@ -39,6 +44,12 @@ public sealed class RequestNotifier(
     public Task RequestCreatedAsync(int requestId) =>
         RunAsync("Created", requestId, async request =>
         {
+            if (request is { Status: RequestStatus.BlockedWaitingForApproval, HoldReason: HoldReason.Approval })
+            {
+                await SendApprovalRequestedAsync(request);
+                return;
+            }
+
             Send("Created", request, request.Requester, new EmailContent(
                 $"[{request.Reference}] We received your request",
                 "We received your request",
@@ -131,6 +142,93 @@ public sealed class RequestNotifier(
             Link(request),
             quote);
 
+    private async Task SendApprovalRequestedAsync(Request request)
+    {
+        var approval = await db.RequestApprovals
+            .AsNoTracking()
+            .Include(item => item.Approver)
+            .Where(item => item.RequestId == request.Id && item.Decision == ApprovalDecision.Pending)
+            .FirstOrDefaultAsync();
+        if (approval is null)
+        {
+            return;
+        }
+
+        var approverName = approval.ApproverType == ApproverType.ReportingManager ? approval.Approver!.FullName : "an Admin";
+        Send("SentForApproval", request, request.Requester, new EmailContent(
+            $"[{request.Reference}] Your request was sent for approval",
+            "Your request was sent for approval",
+            $"Your {request.SubCategory!.Name} request needs approval before any work starts. It was sent to {approverName}, and you will get an email with the decision.",
+            Facts(request, ApprovalFacts(request).ToArray()),
+            "View request",
+            Link(request)));
+
+        var content = new EmailContent(
+            $"[{request.Reference}] Approval needed: {request.SubCategory.Name} for {request.Requester!.FullName}",
+            "A request is waiting for your decision",
+            $"{request.Requester.FullName} asked for {request.SubCategory.Name}. Nothing starts until it is approved. Sign in to read the details and approve or reject it.",
+            Facts(request, ApproverFacts(request, approval).ToArray()),
+            "Review request",
+            Link(request),
+            ReasonQuote(request));
+
+        foreach (var approver in await ApproversAsync(approval, request))
+        {
+            Send("ApprovalRequested", request, approver, content);
+        }
+    }
+
+    /// <summary>The approver, or every Admin when the request has no reporting manager and any Admin may decide.</summary>
+    private async Task<List<ApplicationUser>> ApproversAsync(RequestApproval approval, Request request)
+    {
+        if (approval.ApproverType != ApproverType.AdminFallback)
+        {
+            return [approval.Approver!];
+        }
+
+        return await db.Users
+            .AsNoTracking()
+            .Where(user => user.IsActive
+                && user.Id != request.RequesterId
+                && db.UserRoles.Any(userRole => userRole.UserId == user.Id
+                    && db.Roles.Any(role => role.Id == userRole.RoleId && role.Name == Roles.Admin)))
+            .ToListAsync();
+    }
+
+    private static List<(string Label, string Value)> ApproverFacts(Request request, RequestApproval approval)
+    {
+        var facts = new List<(string, string)> { ("Requested by", request.Requester!.FullName) };
+        facts.AddRange(ApprovalFacts(request));
+        if (!string.IsNullOrWhiteSpace(approval.AiSummary))
+        {
+            facts.Add(("Summary (AI-generated)", approval.AiSummary.Trim()));
+        }
+
+        return facts;
+    }
+
+    private static List<(string Label, string Value)> ApprovalFacts(Request request)
+    {
+        var facts = new List<(string, string)>();
+        if (request.VpnStartDate is { } start && request.VpnDurationMonths is { } months)
+        {
+            facts.Add(("Start date", start.ToString("d MMM yyyy", CultureInfo.InvariantCulture)));
+            facts.Add(("Duration", months == 1 ? "1 month" : $"{months} months"));
+            facts.Add(("Access ends", start.AddMonths(months).AddDays(-1).ToString("d MMM yyyy", CultureInfo.InvariantCulture)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.TargetSystem))
+        {
+            facts.Add(("System", request.TargetSystem));
+        }
+
+        return facts;
+    }
+
+    /// <summary>What the Requester wrote: the VPN reason, or else the description. It never replaces what they wrote.</summary>
+    private static (string Label, string Text)? ReasonQuote(Request request) =>
+        ("Reason", !string.IsNullOrWhiteSpace(request.VpnReason) ? request.VpnReason : request.Description);
+
     private void SendAssigned(Request request)
     {
         var assignee = request.Assignee!;
@@ -214,7 +312,7 @@ public sealed class RequestNotifier(
         }
     }
 
-    private static string Status(Request request) => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason is { } reason
+    private static string Status(Request request) => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason is { } reason and not HoldReason.Approval
         ? $"{StatusTransitions.Label(request.Status, reason)} ({HoldText(reason)})"
         : StatusTransitions.Label(request.Status, request.HoldReason);
 

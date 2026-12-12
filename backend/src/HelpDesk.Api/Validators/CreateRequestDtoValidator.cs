@@ -10,8 +10,9 @@ namespace HelpDesk.Api.Validators;
 public sealed class CreateRequestDtoValidator : AbstractValidator<CreateRequestDto>
 {
     private const string AssetTagPattern = "^[A-Za-z0-9-]{3,20}$";
+    private const int MaxVpnMonths = 3;
 
-    public CreateRequestDtoValidator(AppDbContext db)
+    public CreateRequestDtoValidator(AppDbContext db, TimeProvider clock)
     {
         RuleFor(request => request.Title)
             .Cascade(CascadeMode.Stop)
@@ -43,16 +44,56 @@ public sealed class CreateRequestDtoValidator : AbstractValidator<CreateRequestD
                 return;
             }
 
-            // TEMPORARY (removed in Sprint 3, US-14.1): VPN Access needs its own fields and the approval flow.
-            if (subCategory.RequiresVpnDetails)
-            {
-                context.AddFailure(nameof(CreateRequestDto.SubCategoryId), "VPN Access requests are not available yet.");
-            }
-
             CheckAssetTag(context, request.AssetTag, subCategory.AssetTagRule);
             CheckDeviceType(context, request.DeviceType, subCategory.DeviceTypeRule);
             CheckTargetSystem(context, request.TargetSystem, subCategory.RequiresTargetSystem);
+
+            if (subCategory.RequiresVpnDetails)
+            {
+                CheckVpn(context, request, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+            }
         });
+    }
+
+    /// <summary>US-14.1: start date not in the past (DD-24), a whole number of months from 1 to 3, a reason of 10 to 500 characters.</summary>
+    private static void CheckVpn(ValidationContext<CreateRequestDto> context, CreateRequestDto request, DateOnly today)
+    {
+        if (request.VpnStartDate is null)
+        {
+            context.AddFailure(nameof(CreateRequestDto.VpnStartDate), "Start date is required.");
+        }
+        else if (request.VpnStartDate < today)
+        {
+            context.AddFailure(nameof(CreateRequestDto.VpnStartDate), "Start date cannot be in the past.");
+        }
+
+        var months = request.VpnDurationMonths;
+        if (months is null)
+        {
+            context.AddFailure(nameof(CreateRequestDto.VpnDurationMonths), "Duration is required.");
+        }
+        else if (months != decimal.Truncate(months.Value))
+        {
+            context.AddFailure(nameof(CreateRequestDto.VpnDurationMonths), "Duration must be a whole number of months.");
+        }
+        else if (months < 1)
+        {
+            context.AddFailure(nameof(CreateRequestDto.VpnDurationMonths), "Duration must be at least 1 month.");
+        }
+        else if (months > MaxVpnMonths)
+        {
+            context.AddFailure(nameof(CreateRequestDto.VpnDurationMonths), $"VPN access can be granted for at most {MaxVpnMonths} months under the security policy.");
+        }
+
+        var reason = request.VpnReason?.Trim();
+        if (string.IsNullOrEmpty(reason))
+        {
+            context.AddFailure(nameof(CreateRequestDto.VpnReason), "Reason is required.");
+        }
+        else if (reason.Length is < 10 or > 500)
+        {
+            context.AddFailure(nameof(CreateRequestDto.VpnReason), "Reason must be 10 to 500 characters.");
+        }
     }
 
     private static void CheckAssetTag(ValidationContext<CreateRequestDto> context, string? value, FieldRule rule)
