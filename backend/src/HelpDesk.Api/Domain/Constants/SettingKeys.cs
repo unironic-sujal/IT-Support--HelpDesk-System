@@ -12,5 +12,8 @@ public static class SettingKeys
     public const string AuthJwtExpiryMinutes = "Auth.JwtExpiryMinutes";
     public const string AuthLoginRateLimitPerMinute = "Auth.LoginRateLimitPerMinute";
     public const string ApprovalReminderAfterWorkingDays = "Approval.ReminderAfterWorkingDays";
+    public const string UploadMaxFileSizeBytes = "Upload.MaxFileSizeBytes";
+    public const string UploadMaxFilesPerRequest = "Upload.MaxFilesPerRequest";
+    public const string UploadAllowedExtensions = "Upload.AllowedExtensions";
     public const string CalendarWorkingDays = "Calendar.WorkingDays";
 }

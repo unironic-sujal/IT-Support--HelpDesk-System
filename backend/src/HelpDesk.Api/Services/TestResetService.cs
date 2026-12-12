@@ -1,6 +1,7 @@
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
+using HelpDesk.Api.Services.Attachments;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,6 +18,7 @@ public sealed class TestResetService(
     UserManager<ApplicationUser> users,
     DbSeeder seeder,
     IConfiguration configuration,
+    IAttachmentStorage storage,
     TimeProvider clock,
     ILogger<TestResetService> logger) : ITestResetService
 {
@@ -26,6 +28,8 @@ public sealed class TestResetService(
         await db.Database.ExecuteSqlRawAsync(
             "DELETE FROM Attachments; DELETE FROM RequestApprovals; DELETE FROM RequestComments; DELETE FROM RequestHistory; DELETE FROM Requests; ALTER SEQUENCE dbo.RequestNumberSeq RESTART WITH 1;",
             cancellationToken);
+
+        storage.Clear();
 
         await db.Database.ExecuteSqlRawAsync(
             "UPDATE AspNetUsers SET AccessFailedCount = 0, LockoutEnd = NULL, LastAssignedAt = NULL, IsActive = 1, IsAvailable = 1;",
