@@ -1,0 +1,377 @@
+<div class="flex flex-col gap-gutter-lg animate-enter">
+  <app-page-header
+    heading="Operations Dashboard"
+    [subheading]="
+      dashboard()
+        ? 'Live queue health, open outages, Assignee workload, and VPN grants expiring in the next ' + dashboard()!.vpnExpiringWithinDays + ' days.'
+        : 'Live queue health, open outages, Assignee workload, and VPN grants expiring soon.'
+    "
+    titleTestId="dashboard-title-text"
+  >
+    <div class="flex flex-wrap items-center gap-gutter-sm">
+      @if (dashboard(); as data) {
+        <span class="rounded border border-outline-variant bg-surface-container-low px-gutter-md py-gutter-xs font-mono text-mono-sm tabular-nums text-on-surface-variant" data-testid="dashboard-average-resolve-text">
+          Avg time to resolve ({{ data.averageResolveWindowDays }}d): {{ hours(data.averageResolveMinutes) }}
+        </span>
+      }
+      <button type="button" class="btn-secondary" (click)="refresh()" [disabled]="loading()" data-testid="dashboard-refresh-btn">
+        <app-icon name="refresh" [size]="18" />
+        Refresh
+      </button>
+    </div>
+  </app-page-header>
+
+  @if (loadError(); as message) {
+    <div class="card" data-testid="dashboard-error">
+      <app-error-state heading="The dashboard could not be loaded" [message]="message" (retry)="load()" />
+    </div>
+  } @else if (loading() && !dashboard()) {
+    <div class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2 lg:grid-cols-4" aria-busy="true" data-testid="dashboard-loading">
+      @for (item of [1, 2, 3, 4]; track item) {
+        <div class="card h-28 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] bg-surface-container-high"></div>
+      }
+    </div>
+  }
+
+  @if (dashboard(); as data) {
+    <section aria-label="Operations KPIs" class="grid grid-cols-1 items-stretch gap-gutter-md sm:grid-cols-2 lg:grid-cols-4">
+      <a
+        routerLink="/admin/requests"
+        [queryParams]="{ view: 'Open' }"
+        class="group flex h-full items-center justify-between rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg transition-[transform,border-color] duration-interactive-lift ease-interactive-lift hover:-translate-y-0.5 hover:border-primary"
+        data-testid="dashboard-open-card"
+      >
+        <div class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-md text-on-surface-variant">Open requests</span>
+          <span class="font-headline text-headline-lg tabular-nums text-on-surface" data-testid="dashboard-open-value-text">{{ data.counts.open }}</span>
+          <span class="font-body text-body-sm text-primary group-hover:underline">View queue</span>
+        </div>
+        <div class="flex h-11 w-11 items-center justify-center rounded-sm bg-info-container text-on-info-container"><app-icon name="inbox" [size]="22" /></div>
+      </a>
+
+      <a
+        routerLink="/admin/requests"
+        [queryParams]="{ view: 'Unassigned' }"
+        class="group flex h-full items-center justify-between rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg transition-[transform,border-color] duration-interactive-lift ease-interactive-lift hover:-translate-y-0.5 hover:border-primary"
+        data-testid="dashboard-unassigned-card"
+      >
+        <div class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-md text-on-surface-variant">Unassigned</span>
+          <span class="font-headline text-headline-lg tabular-nums text-secondary" data-testid="dashboard-unassigned-value-text">{{ data.counts.unassigned }}</span>
+          <span class="font-body text-body-sm text-primary group-hover:underline">Assign now</span>
+        </div>
+        <div class="flex h-11 w-11 items-center justify-center rounded-sm bg-warning-container text-on-warning-container"><app-icon name="person_off" [size]="22" /></div>
+      </a>
+
+      <a
+        routerLink="/admin/requests"
+        [queryParams]="{ view: 'Overdue' }"
+        class="group flex h-full items-center justify-between rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg transition-[transform,border-color] duration-interactive-lift ease-interactive-lift hover:-translate-y-0.5 hover:border-error"
+        data-testid="dashboard-overdue-card"
+      >
+        <div class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-md text-on-surface-variant">Overdue SLA</span>
+          <span class="font-headline text-headline-lg tabular-nums" [class]="data.counts.overdue > 0 ? 'text-error' : 'text-on-surface'" data-testid="dashboard-overdue-value-text">{{ data.counts.overdue }}</span>
+          <span class="font-body text-body-sm group-hover:underline" [class]="data.counts.overdue > 0 ? 'text-error' : 'text-primary'">Inspect overdue</span>
+        </div>
+        <div class="flex h-11 w-11 items-center justify-center rounded-sm bg-error-container text-on-error-container"><app-icon name="alarm" [size]="22" /></div>
+      </a>
+
+      @if (data.openOutages.length > 0) {
+        <a
+          routerLink="/admin/requests"
+          [queryParams]="outageParams(data)"
+          class="group flex h-full items-center justify-between rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg transition-[transform,border-color] duration-interactive-lift ease-interactive-lift hover:-translate-y-0.5 hover:border-error"
+          data-testid="dashboard-outages-card"
+        >
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface-variant">Open outages</span>
+            <span class="font-headline text-headline-lg tabular-nums text-error" data-testid="dashboard-outages-value-text">{{ data.openOutages.length }}</span>
+            <span class="font-body text-body-sm text-error group-hover:underline">Active incident</span>
+          </div>
+          <div class="flex h-11 w-11 items-center justify-center rounded-sm bg-error-container text-on-error-container"><app-icon name="warning" [size]="22" /></div>
+        </a>
+      } @else {
+        <div class="flex h-full items-center justify-between rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg" data-testid="dashboard-outages-card">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface-variant">Open outages</span>
+            <span class="font-headline text-headline-lg tabular-nums text-on-surface" data-testid="dashboard-outages-value-text">0</span>
+            <span class="font-body text-body-sm text-on-surface-variant">No active incident</span>
+          </div>
+          <div class="flex h-11 w-11 items-center justify-center rounded-sm bg-success-container text-on-success-container"><app-icon name="task_alt" [size]="22" /></div>
+        </div>
+      }
+    </section>
+
+    <section aria-label="Queue health" class="flex flex-wrap gap-gutter-sm" data-testid="dashboard-health">
+      <a routerLink="/admin/requests" [queryParams]="{ view: 'AtRisk' }" class="chip-link" data-testid="dashboard-at-risk-link">
+        At risk <strong class="tabular-nums" data-testid="dashboard-at-risk-value-text">{{ data.counts.atRisk }}</strong>
+      </a>
+      <a routerLink="/admin/requests" [queryParams]="{ view: 'WaitingForApproval' }" class="chip-link" data-testid="dashboard-waiting-link">
+        Waiting for approval <strong class="tabular-nums" data-testid="dashboard-waiting-value-text">{{ data.counts.waitingForApproval }}</strong>
+      </a>
+      <a routerLink="/admin/requests" [queryParams]="{ view: 'ApprovalWaitingTooLong' }" class="chip-link" data-testid="dashboard-approval-late-link">
+        Approval waiting over {{ data.approvalReminderAfterWorkingDays }} working days
+        <strong class="tabular-nums" data-testid="dashboard-approval-late-value-text">{{ data.counts.approvalWaitingTooLong }}</strong>
+      </a>
+      <a routerLink="/admin/requests" [queryParams]="{ view: 'Reopened' }" class="chip-link" data-testid="dashboard-reopened-link">
+        Reopened <strong class="tabular-nums" data-testid="dashboard-reopened-value-text">{{ data.counts.reopened }}</strong>
+      </a>
+      <a routerLink="/admin/requests" [queryParams]="{ status: 'Resolved' }" class="chip-link" data-testid="dashboard-resolved-link">
+        Resolved <strong class="tabular-nums" data-testid="dashboard-resolved-value-text">{{ data.counts.resolved }}</strong>
+      </a>
+    </section>
+
+    @for (outage of data.openOutages; track outage.id) {
+      <section class="flex flex-wrap items-center justify-between gap-gutter-md rounded-md border border-error/30 bg-error-container p-gutter-lg" role="alert" data-testid="dashboard-outage-strip">
+        <div class="flex items-start gap-gutter-md">
+          <span class="mt-0.5 text-on-error-container"><app-icon name="report" [size]="22" /></span>
+          <div class="flex flex-col gap-0.5">
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <span class="font-mono text-mono-sm font-semibold tabular-nums text-on-error-container" data-testid="dashboard-outage-reference-text">{{ outage.reference }}</span>
+              <span class="font-label text-label-lg text-on-error-container">Open Outage · {{ outage.priority }} Priority</span>
+            </div>
+            <p class="font-body text-body-md text-on-error-container" data-testid="dashboard-outage-summary-text">
+              {{ outage.title }} — {{ outage.assigneeName ? 'Assigned to ' + outage.assigneeName : 'Not assigned yet' }} ({{ outageSla(outage) }})
+            </p>
+          </div>
+        </div>
+        <a
+          [routerLink]="['/requests', outage.id]"
+          class="rounded-full border border-error/30 bg-surface-container-lowest px-gutter-md py-gutter-sm font-label text-label-md text-on-error-container transition-colors hover:bg-surface-container-low"
+          data-testid="dashboard-outage-inspect-link"
+        >
+          Inspect outage
+        </a>
+      </section>
+    }
+
+    <div class="grid grid-cols-1 items-stretch gap-gutter-lg lg:grid-cols-12">
+      <article class="card flex flex-col gap-gutter-md p-gutter-lg lg:col-span-6" data-testid="dashboard-workload-card">
+        <header class="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
+          <h2 class="font-title text-title-lg text-on-surface">Workload per Assignee</h2>
+          <span class="font-body text-body-sm text-on-surface-variant">Open &amp; overdue counts</span>
+        </header>
+
+        @if (data.workload.length === 0) {
+          <p class="py-gutter-md font-body text-body-md text-on-surface-variant" data-testid="dashboard-workload-empty-text">There are no active Assignees yet.</p>
+        } @else {
+          <ul class="flex flex-col gap-gutter-md">
+            @for (person of data.workload; track person.assigneeId) {
+              <li class="flex flex-col gap-gutter-xs" data-testid="dashboard-workload-row">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <div class="flex items-center gap-gutter-sm">
+                    <a
+                      routerLink="/admin/requests"
+                      [queryParams]="{ assigneeId: person.assigneeId, view: 'Open' }"
+                      class="font-label text-label-lg text-on-surface hover:text-primary hover:underline"
+                      data-testid="dashboard-workload-name-link"
+                      >{{ person.fullName }}</a
+                    >
+                    <span
+                      class="rounded-full px-2 py-0.5 font-label text-label-md"
+                      [class]="person.isAvailable ? 'bg-success-container text-on-success-container' : 'bg-surface-container-high text-on-surface-variant'"
+                      data-testid="dashboard-workload-availability-text"
+                    >
+                      {{ person.isAvailable ? 'Available' : 'Unavailable' }}
+                    </span>
+                  </div>
+                  <span class="font-mono text-mono-sm tabular-nums" [class]="person.overdue > 0 ? 'text-error' : 'text-on-surface'" data-testid="dashboard-workload-count-text">
+                    {{ person.open }} open · {{ person.overdue }} overdue
+                  </span>
+                </div>
+                <div class="h-2 w-full overflow-hidden rounded-full bg-surface-container" role="presentation">
+                  <div class="h-full rounded-full bg-primary transition-[width] duration-state-change" [style.width.%]="workloadWidth(person.open)"></div>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </article>
+
+      <article class="card flex flex-col gap-gutter-md p-gutter-lg lg:col-span-6" data-testid="dashboard-breakdown-card">
+        <header class="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
+          <h2 class="font-title text-title-lg text-on-surface">Queue breakdown</h2>
+          <span class="font-body text-body-sm text-on-surface-variant">Status and open priority</span>
+        </header>
+
+        <div class="grid grid-cols-1 gap-gutter-lg sm:grid-cols-2">
+          <ul class="flex flex-col gap-gutter-sm" aria-label="Requests by status">
+            @for (row of statusRows(); track row.status) {
+              <li>
+                <a routerLink="/admin/requests" [queryParams]="row.params" class="group flex flex-col gap-1" data-testid="dashboard-status-row">
+                  <span class="flex items-center justify-between font-label text-label-md text-on-surface group-hover:text-primary">
+                    <span>{{ row.label }}</span>
+                    <span class="tabular-nums" data-testid="dashboard-status-count-text">{{ row.count }}</span>
+                  </span>
+                  <span class="h-1.5 w-full overflow-hidden rounded-full bg-surface-container"><span class="block h-full rounded-full bg-primary" [style.width.%]="row.width"></span></span>
+                </a>
+              </li>
+            }
+          </ul>
+          <ul class="flex flex-col gap-gutter-sm" aria-label="Open requests by priority">
+            @for (row of priorityRows(); track row.priority) {
+              <li>
+                <a routerLink="/admin/requests" [queryParams]="row.params" class="group flex flex-col gap-1" data-testid="dashboard-priority-row">
+                  <span class="flex items-center justify-between font-label text-label-md text-on-surface group-hover:text-primary">
+                    <span>{{ row.priority }}</span>
+                    <span class="tabular-nums" data-testid="dashboard-priority-count-text">{{ row.count }}</span>
+                  </span>
+                  <span class="h-1.5 w-full overflow-hidden rounded-full bg-surface-container"><span class="block h-full rounded-full" [class]="row.bar" [style.width.%]="row.width"></span></span>
+                </a>
+              </li>
+            }
+          </ul>
+        </div>
+      </article>
+    </div>
+
+    <article class="card flex flex-col gap-gutter-md p-gutter-lg" data-testid="dashboard-volume-card">
+      <header class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-outline-variant pb-gutter-sm">
+        <h2 class="font-title text-title-lg text-on-surface">Request volume</h2>
+        @if (volume(); as report) {
+          <span class="font-mono text-mono-sm tabular-nums text-on-surface-variant" data-testid="dashboard-volume-summary-text">
+            {{ report.created }} created · {{ report.resolved }} resolved@if (report.completionPercent !== null) { · {{ report.completionPercent }}% completion rate }
+          </span>
+        }
+      </header>
+
+      <div class="flex flex-wrap items-end gap-gutter-md">
+        <div class="inline-flex items-center gap-1 rounded-md border border-outline-variant bg-surface-container-low p-1" role="group" aria-label="Range presets">
+          @for (item of presets; track item.days) {
+            <button
+              type="button"
+              class="rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change"
+              [class]="isPreset(item.days) ? 'bg-surface-container-lowest text-primary' : 'text-on-surface-variant hover:text-on-surface'"
+              [attr.aria-pressed]="isPreset(item.days)"
+              (click)="preset(item.days)"
+              [attr.data-testid]="'dashboard-volume-preset-' + item.days + '-btn'"
+            >
+              {{ item.label }}
+            </button>
+          }
+        </div>
+        <label class="flex flex-col gap-1 font-label text-label-md text-on-surface-variant">
+          From
+          <input type="date" class="field-control w-auto" [value]="range().from" (change)="changeFrom($event)" data-testid="dashboard-volume-from-input" />
+        </label>
+        <label class="flex flex-col gap-1 font-label text-label-md text-on-surface-variant">
+          To
+          <input type="date" class="field-control w-auto" [value]="range().to" (change)="changeTo($event)" data-testid="dashboard-volume-to-input" />
+        </label>
+        <div class="inline-flex items-center gap-1 rounded-md border border-outline-variant bg-surface-container-low p-1" role="group" aria-label="Group by">
+          <button
+            type="button"
+            class="rounded-sm px-gutter-md py-1.5 font-label text-label-md"
+            [class]="volumeQuery().granularity === 'Day' ? 'bg-surface-container-lowest text-primary' : 'text-on-surface-variant hover:text-on-surface'"
+            [attr.aria-pressed]="volumeQuery().granularity === 'Day'"
+            (click)="granularity('Day')"
+            data-testid="dashboard-volume-day-btn"
+          >
+            Day
+          </button>
+          <button
+            type="button"
+            class="rounded-sm px-gutter-md py-1.5 font-label text-label-md"
+            [class]="volumeQuery().granularity === 'Week' ? 'bg-surface-container-lowest text-primary' : 'text-on-surface-variant hover:text-on-surface'"
+            [attr.aria-pressed]="volumeQuery().granularity === 'Week'"
+            (click)="granularity('Week')"
+            data-testid="dashboard-volume-week-btn"
+          >
+            Week
+          </button>
+        </div>
+      </div>
+
+      @if (rangeInvalid()) {
+        <p role="alert" class="font-body text-body-sm text-error" data-testid="dashboard-volume-range-error-text">Choose a start date that is not after the end date.</p>
+      }
+
+      @if (volumeError(); as message) {
+        <app-error-state heading="The volume report could not be loaded" [message]="message" (retry)="reloadVolume()" data-testid="dashboard-volume-error" />
+      } @else if (volumeLoading() && !volume()) {
+        <div class="h-40 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] rounded-md bg-surface-container-high" aria-busy="true" data-testid="dashboard-volume-loading"></div>
+      } @else if (volume(); as report) {
+        @if (report.created === 0 && report.resolved === 0) {
+          <div class="flex flex-col items-center gap-gutter-xs py-gutter-xl text-center" data-testid="dashboard-volume-empty">
+            <app-icon name="inbox" [size]="28" />
+            <p class="font-title text-title-md text-on-surface">No requests in this range</p>
+            <p class="font-body text-body-md text-on-surface-variant">
+              Nothing was raised or resolved between {{ report.from | date: 'd MMM y' }} and {{ report.to | date: 'd MMM y' }}. Try a longer range.
+            </p>
+          </div>
+        } @else {
+          <div [class.opacity-60]="volumeLoading()">
+            <div class="flex items-center gap-gutter-md font-label text-label-md text-on-surface-variant">
+              <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-primary"></span>Created</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-success"></span>Resolved</span>
+            </div>
+            <div class="mt-gutter-sm flex h-40 items-end gap-px border-b border-outline-variant" role="img" [attr.aria-label]="'Requests created and resolved, ' + report.points.length + ' periods'" data-testid="dashboard-volume-chart">
+              @for (point of bars(); track point.periodStart) {
+                <div
+                  class="flex h-full min-w-0 flex-1 items-end justify-center gap-px"
+                  [title]="(point.periodStart | date: 'd MMM') + ': ' + point.created + ' created, ' + point.resolved + ' resolved'"
+                  data-testid="dashboard-volume-bar"
+                >
+                  <div class="w-full max-w-3 rounded-t-sm bg-primary" [style.height.%]="point.createdHeight"></div>
+                  <div class="w-full max-w-3 rounded-t-sm bg-success" [style.height.%]="point.resolvedHeight"></div>
+                </div>
+              }
+            </div>
+            <div class="mt-1 flex justify-between font-mono text-mono-sm tabular-nums text-on-surface-variant">
+              <span>{{ report.from | date: 'd MMM' }}</span>
+              <span>{{ report.to | date: 'd MMM' }}</span>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="mb-gutter-xs font-label text-label-lg text-on-surface">By sub-category</h3>
+            <ul class="divide-y divide-outline-variant" data-testid="dashboard-subcategory-list">
+              @for (item of report.bySubCategory; track item.subCategoryId) {
+                <li class="flex flex-wrap items-center justify-between gap-gutter-sm py-2.5" data-testid="dashboard-subcategory-row">
+                  <a
+                    routerLink="/admin/requests"
+                    [queryParams]="{ subCategoryId: item.subCategoryId }"
+                    class="font-body text-body-md text-on-surface hover:text-primary hover:underline"
+                    data-testid="dashboard-subcategory-name-link"
+                    >{{ item.name }}</a
+                  >
+                  <span class="font-mono text-mono-sm tabular-nums text-on-surface-variant" data-testid="dashboard-subcategory-count-text">
+                    {{ item.created }} created · {{ item.resolvedOfCreated }} resolved@if (item.completionPercent !== null) { ({{ item.completionPercent }}%) }@if (item.averageResolveMinutes !== null) { · avg {{ hours(item.averageResolveMinutes) }} }
+                  </span>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+      }
+    </article>
+
+    <article class="card flex flex-col gap-gutter-md p-gutter-lg" data-testid="dashboard-vpn-card">
+      <header class="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
+        <h2 class="font-title text-title-lg text-on-surface">VPN Access expiring within {{ data.vpnExpiringWithinDays }} days</h2>
+        <span class="font-mono text-mono-sm tabular-nums text-on-surface-variant" data-testid="dashboard-vpn-count-text">
+          {{ data.expiringVpn.length }} {{ data.expiringVpn.length === 1 ? 'active grant' : 'active grants' }}
+        </span>
+      </header>
+
+      @if (data.expiringVpn.length === 0) {
+        <p class="py-gutter-md font-body text-body-md text-on-surface-variant" data-testid="dashboard-vpn-empty-text">No VPN access ends in the next {{ data.vpnExpiringWithinDays }} days.</p>
+      } @else {
+        <ul class="divide-y divide-outline-variant">
+          @for (grant of data.expiringVpn; track grant.requestId) {
+            <li class="flex flex-wrap items-center justify-between gap-gutter-md py-3" data-testid="dashboard-vpn-row">
+              <div class="flex flex-wrap items-center gap-gutter-md">
+                <a [routerLink]="['/requests', grant.requestId]" class="font-mono text-mono-md tabular-nums text-primary hover:underline" data-testid="dashboard-vpn-reference-link">{{ grant.reference }}</a>
+                <span class="font-body text-body-md text-on-surface">{{ grant.requesterName }} · {{ grant.title }}</span>
+              </div>
+              <span class="rounded px-2.5 py-0.5 font-label text-label-md tabular-nums" [class]="expiryTone(grant.daysLeft)" data-testid="dashboard-vpn-expiry-text">
+                Expires {{ grant.expiryDate | date: 'd MMM y' }} ({{ daysLeftText(grant.daysLeft) }})
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    </article>
+  }
+</div>
