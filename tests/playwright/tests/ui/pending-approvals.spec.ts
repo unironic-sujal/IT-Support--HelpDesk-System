@@ -114,6 +114,17 @@ test('the manager decides from the request page, where the conversation is read-
   await expect(page.getByTestId('request-approve-btn')).toHaveCount(0);
 });
 
+test('an approval that has waited too long is flagged', async ({ page, request }) => {
+  const vpn = await raiseVpn(request, users.requester, '10.100.25.1');
+  expect((await request.post(`${apiUrl}/api/test/requests/${vpn.id}/backdate-approval?days=10`)).status()).toBe(204);
+
+  await signInAs(page, users.manager, '10.100.25.2');
+  await page.goto('/approvals');
+
+  const card = page.getByTestId('approval-card').filter({ hasText: vpn.title });
+  await expect(card.getByTestId('approval-card-overdue-chip')).toContainText('Waiting too long');
+});
+
 test('someone with nothing to approve has no menu link and an empty page', async ({ page }) => {
   await signInAs(page, users.noManager, '10.100.23.1');
   await page.goto('/my-requests');
