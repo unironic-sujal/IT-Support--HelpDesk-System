@@ -26,6 +26,7 @@ const vpn: PendingApproval = {
   vpnEndDate: '2027-03-14',
   aiSummary: null,
   rowVersion: 'AAAAAAAAB9E=',
+  isOverdue: false,
 };
 
 const hold: PendingApproval = {
@@ -85,6 +86,17 @@ describe('ApprovalCard', () => {
     expect(find(element, 'approval-card-ai-summary-text')).toBeNull();
     expect(find(element, 'approval-card-approve-btn')?.textContent).toContain(
       'Approve & auto-assign',
+    );
+  });
+
+  it('flags an approval that has waited too long', async () => {
+    const { element } = await render(vpn);
+    expect(find(element, 'approval-card-overdue-chip')).toBeNull();
+
+    TestBed.resetTestingModule();
+    const late = await render({ ...vpn, isOverdue: true });
+    expect(find(late.element, 'approval-card-overdue-chip')?.textContent).toContain(
+      'Waiting too long',
     );
   });
 
