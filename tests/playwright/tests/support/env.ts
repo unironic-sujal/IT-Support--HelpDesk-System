@@ -19,6 +19,8 @@ export const users = {
   requester: { email: 'ravi.requester@helpdesk.local', password: required('SEED_REQUESTER_PASSWORD') },
   otherRequester: { email: 'priya.requester@helpdesk.local', password: required('SEED_REQUESTER_PASSWORD') },
   assignee: { email: 'sam.assignee@helpdesk.local', password: required('SEED_ASSIGNEE_PASSWORD') },
+  manager: { email: 'meera.manager@helpdesk.local', password: required('SEED_REQUESTER_PASSWORD') },
+  noManager: { email: 'tara.nomanager@helpdesk.local', password: required('SEED_REQUESTER_PASSWORD') },
   lockUser: { email: 'lock.user@helpdesk.local', password: required('SEED_REQUESTER_PASSWORD') },
 } satisfies Record<string, Credentials>;
 

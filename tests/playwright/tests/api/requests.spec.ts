@@ -127,17 +127,6 @@ test.describe('refusing bad input', () => {
     expect(given.status()).toBe(201);
   });
 
-  test('refuses VPN Access for now', async ({ request }) => {
-    const response = await create(request, {
-      title: 'VPN please',
-      description: 'I need VPN access for the project.',
-      subCategoryId: SubCategory.Vpn,
-    });
-
-    expect(response.status()).toBe(400);
-    expect((await response.json()).errors.subCategoryId).toBeTruthy();
-  });
-
   test('refuses a short title and a short description', async ({ request }) => {
     const response = await create(request, { title: 'abc', description: 'short', subCategoryId: SubCategory.Outage });
 
