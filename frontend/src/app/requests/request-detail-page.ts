@@ -15,11 +15,12 @@ import { StatusBadge, statusLabel } from '../shared/badges/status-badge';
 import { Icon } from '../shared/ui/icon';
 import { EmptyState, ErrorState } from '../shared/ui/state-panels';
 import { SLA_TONE_TEXT } from '../shared/ui/sla-text';
-import { HoldReason, RequestStatus } from '../core/api/requests.models';
+import { ApproverType, HoldReason, RequestStatus } from '../core/api/requests.models';
 import { AssignCard } from './detail/assign-card';
 import { ConversationPanel } from './detail/conversation-panel';
 import { PriorityCard } from './detail/priority-card';
 import { WorkflowPanel, WorkflowPanelKind } from './detail/workflow-panel';
+import { vpnEndDate } from './new-request-rules';
 
 const HOLD_NOTICES: Record<HoldReason, string> = {
   Approval: 'This request is on hold until it is approved. Work resumes as soon as the approval is recorded.',
@@ -31,6 +32,12 @@ const STAFF_HOLD_NOTICES: Record<HoldReason, string> = {
   Approval: 'Waiting for the approval. The SLA clock is paused and work resumes once it is recorded.',
   Information: 'Waiting for the requester to reply. The SLA clock is paused. Resume work when they answer.',
   ThirdParty: 'Waiting for an outside party. The SLA clock is paused until you resume work.',
+};
+
+const APPROVER_ROLE: Record<ApproverType, string> = {
+  ReportingManager: 'Reporting manager',
+  AdminFallback: 'Admin (the requester has no reporting manager)',
+  Admin: 'Admin',
 };
 
 @Component({
@@ -99,6 +106,20 @@ export class RequestDetailPage {
 
   constructor() {
     this.load(Number(this.route.snapshot.paramMap.get('id')));
+  }
+
+  protected approverRole(type: ApproverType): string {
+    return APPROVER_ROLE[type];
+  }
+
+  /** The last day of the VPN access: the date saved on resolution, or else the day it would end if approved. */
+  protected vpnEnd(request: RequestDetail): { date: string; planned: boolean } | null {
+    if (request.vpnExpiryDate) {
+      return { date: request.vpnExpiryDate, planned: false };
+    }
+
+    const planned = request.vpnStartDate && request.vpnDurationMonths ? vpnEndDate(request.vpnStartDate, request.vpnDurationMonths) : null;
+    return planned ? { date: planned, planned: true } : null;
   }
 
   protected slaTarget(request: RequestDetail): string {

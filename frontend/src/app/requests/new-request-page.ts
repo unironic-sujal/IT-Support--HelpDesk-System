@@ -1,8 +1,9 @@
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { finalize, startWith } from 'rxjs';
 import { toApiProblem } from '../core/api/api-problem';
 import { applyServerErrors } from '../core/api/apply-server-errors';
 import { CatalogService } from '../core/api/catalog.service';
@@ -20,11 +21,12 @@ import { PriorityBadge } from '../shared/badges/priority-badge';
 import { Field } from '../shared/ui/field';
 import { Icon } from '../shared/ui/icon';
 import { PageHeader } from '../shared/ui/page-header';
-import { ASSET_TAG_PATTERN, planFields } from './new-request-rules';
+import { Now } from '../core/time/now';
+import { ASSET_TAG_PATTERN, VPN_MAX_MONTHS, VPN_MONTH_CHOICES, planFields, todayUtc, vpnEndDate } from './new-request-rules';
 
 @Component({
   selector: 'app-new-request-page',
-  imports: [Field, Icon, PageHeader, PriorityBadge, ReactiveFormsModule, RouterLink],
+  imports: [DatePipe, Field, Icon, PageHeader, PriorityBadge, ReactiveFormsModule, RouterLink],
   templateUrl: './new-request-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -35,16 +37,21 @@ export class NewRequestPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly now = inject(Now);
 
   protected readonly visibleError = visibleError;
   protected readonly formatSlaTarget = formatSlaTarget;
   protected readonly deviceTypes = DEVICE_TYPES;
+  protected readonly vpnMonthChoices = VPN_MONTH_CHOICES;
+  protected readonly vpnMaxMonths = VPN_MAX_MONTHS;
   protected readonly subCategories = signal<SubCategory[]>([]);
   protected readonly selected = signal<SubCategory | null>(null);
   protected readonly plan = computed(() => planFields(this.selected()));
   protected readonly submitting = signal(false);
   protected readonly loadError = signal<string | null>(null);
   protected readonly formError = signal<string | null>(null);
+  /** The earliest start date the server accepts: today, in UTC. */
+  protected readonly minStartDate = computed(() => todayUtc(this.now.value()));
 
   protected readonly form = this.formBuilder.group({
     subCategoryId: this.formBuilder.control<number | null>(null, Validators.required),
@@ -53,6 +60,18 @@ export class NewRequestPage {
     assetTag: [''],
     deviceType: this.formBuilder.control<DeviceType | null>(null),
     targetSystem: [''],
+    vpnStartDate: [''],
+    vpnDurationMonths: this.formBuilder.control<number>(VPN_MAX_MONTHS),
+    vpnReason: [''],
+  });
+
+  private readonly vpnValues = toSignal(this.form.valueChanges.pipe(startWith(null)), { initialValue: null });
+
+  /** The last day of the access, shown while the Requester fills in the dates (start date plus months, minus one day). */
+  protected readonly vpnEnd = computed(() => {
+    this.vpnValues();
+    const { vpnStartDate, vpnDurationMonths } = this.form.getRawValue();
+    return vpnStartDate ? vpnEndDate(vpnStartDate, Number(vpnDurationMonths)) : null;
   });
 
   constructor() {
@@ -96,7 +115,7 @@ export class NewRequestPage {
   }
 
   protected submit(): void {
-    if (this.form.invalid || this.plan().blocked) {
+    if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
@@ -110,6 +129,13 @@ export class NewRequestPage {
       assetTag: plan.assetTag === 'Hidden' ? null : value.assetTag.trim() || null,
       deviceType: plan.deviceType === 'Hidden' ? null : value.deviceType,
       targetSystem: plan.targetSystem === 'Hidden' ? null : value.targetSystem.trim() || null,
+      ...(plan.vpn
+        ? {
+            vpnStartDate: value.vpnStartDate,
+            vpnDurationMonths: Number(value.vpnDurationMonths),
+            vpnReason: value.vpnReason.trim(),
+          }
+        : {}),
     };
 
     this.submitting.set(true);
@@ -136,6 +162,16 @@ export class NewRequestPage {
     this.applyRule(this.form.controls.assetTag, plan.assetTag, [Validators.pattern(ASSET_TAG_PATTERN)]);
     this.applyRule(this.form.controls.deviceType, plan.deviceType, []);
     this.applyRule(this.form.controls.targetSystem, plan.targetSystem, [Validators.maxLength(100)]);
+    this.applyRule(this.form.controls.vpnStartDate, plan.vpn ? 'Required' : 'Hidden', [this.notInThePast()]);
+    this.applyRule(this.form.controls.vpnReason, plan.vpn ? 'Required' : 'Hidden', [Validators.minLength(10), Validators.maxLength(500)]);
+    this.applyRule(this.form.controls.vpnDurationMonths, plan.vpn ? 'Required' : 'Hidden', [Validators.min(1), Validators.max(VPN_MAX_MONTHS)]);
+    if (!plan.vpn) {
+      this.form.controls.vpnDurationMonths.setValue(VPN_MAX_MONTHS);
+    }
+  }
+
+  private notInThePast(): ValidatorFn {
+    return (control) => (control.value && control.value < this.minStartDate() ? { past: true } : null);
   }
 
   private applyRule(control: AbstractControl, rule: FieldRule, extra: ValidatorFn[]): void {

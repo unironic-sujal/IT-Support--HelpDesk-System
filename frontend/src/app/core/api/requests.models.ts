@@ -6,6 +6,9 @@ export type RequestAction = 'Start' | 'Hold' | 'Resume' | 'Resolve' | 'Reopen' |
 export type FieldRule = 'Hidden' | 'Optional' | 'Required';
 export type DeviceType = 'Laptop' | 'Desktop' | 'Monitor' | 'Printer' | 'Mobile' | 'Other';
 
+export type ApprovalDecision = 'Pending' | 'Approved' | 'Rejected';
+export type ApproverType = 'ReportingManager' | 'AdminFallback' | 'Admin';
+
 export const DEVICE_TYPES: DeviceType[] = ['Laptop', 'Desktop', 'Monitor', 'Printer', 'Mobile', 'Other'];
 
 export interface SubCategory {
@@ -29,6 +32,10 @@ export interface CreateRequestPayload {
   assetTag: string | null;
   deviceType: DeviceType | null;
   targetSystem: string | null;
+  /** VPN Access only. The date is yyyy-mm-dd. */
+  vpnStartDate?: string | null;
+  vpnDurationMonths?: number | null;
+  vpnReason?: string | null;
 }
 
 export interface RequestListItem {
@@ -67,6 +74,21 @@ export interface PriorityOption {
   slaTargetMinutes: number;
 }
 
+/** The approval asked for a request: the pending one, or else the latest one that was decided. */
+export interface ApprovalInfo {
+  id: number;
+  kind: 'SubCategoryApproval' | 'AssigneeHold';
+  approverName: string;
+  approverType: ApproverType;
+  requestedAt: string;
+  decision: ApprovalDecision;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionReason: string | null;
+  /** Plain text. Shown only with an "AI-generated" label. */
+  aiSummary: string | null;
+}
+
 export interface RequestDetail {
   id: number;
   reference: string;
@@ -82,6 +104,12 @@ export interface RequestDetail {
   assetTag: string | null;
   deviceType: DeviceType | null;
   targetSystem: string | null;
+  vpnStartDate: string | null;
+  vpnDurationMonths: number | null;
+  vpnReason: string | null;
+  /** Set when the VPN request is resolved: start date plus the months, minus one day. */
+  vpnExpiryDate: string | null;
+  approval: ApprovalInfo | null;
   slaTargetMinutes: number;
   createdAt: string;
   updatedAt: string;

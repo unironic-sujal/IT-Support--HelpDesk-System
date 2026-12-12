@@ -23,6 +23,11 @@ const detail: RequestDetail = {
   assetTag: 'LT-20489',
   deviceType: 'Laptop',
   targetSystem: null,
+  vpnStartDate: null,
+  vpnDurationMonths: null,
+  vpnReason: null,
+  vpnExpiryDate: null,
+  approval: null,
   slaTargetMinutes: 1440,
   createdAt: '2026-12-08T14:30:00Z',
   updatedAt: '2026-12-08T14:30:00Z',
@@ -97,6 +102,78 @@ describe('RequestDetailPage', () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toContain('Status changed: New to In Progress');
     expect(items[1]).toContain('Request IT-000012 created');
+  });
+
+  it('shows who must approve a request that is waiting, with the VPN dates, the planned end and the reason', async () => {
+    const vpn: RequestDetail = {
+      ...detail,
+      subCategory: 'VPN Access',
+      vpnStartDate: '2026-12-01',
+      vpnDurationMonths: 3,
+      vpnReason: 'Client project that needs the internal systems.',
+      approval: {
+        id: 4,
+        kind: 'SubCategoryApproval',
+        approverName: 'Meera Manager',
+        approverType: 'ReportingManager',
+        requestedAt: '2026-12-08T14:30:00Z',
+        decision: 'Pending',
+        decidedByName: null,
+        decidedAt: null,
+        decisionReason: null,
+        aiSummary: null,
+      },
+    };
+    const element = await render({ getById: () => of(vpn), getHistory: () => of(history) });
+
+    expect(find(element, 'request-approval-decision-text')?.textContent).toContain('Waiting for a decision');
+    expect(find(element, 'request-approval-approver-text')?.textContent).toContain('Meera Manager');
+    expect(find(element, 'request-approval-approver-text')?.textContent).toContain('Reporting manager');
+    expect(find(element, 'request-detail-vpn-start-text')?.textContent).toContain('01 Dec 2026');
+    expect(find(element, 'request-detail-vpn-duration-text')?.textContent?.trim()).toBe('3 months');
+    expect(find(element, 'request-detail-vpn-end-text')?.textContent).toContain('28 Feb 2027');
+    expect(element.textContent).toContain('Access ends (if approved)');
+    expect(find(element, 'request-detail-vpn-reason-text')?.textContent).toContain('Client project');
+    expect(find(element, 'request-approval-ai-summary-text')).toBeNull();
+  });
+
+  it('shows the decision, who made it and the reason once decided, and the saved expiry date', async () => {
+    const decided: RequestDetail = {
+      ...detail,
+      status: 'Resolved',
+      holdReason: null,
+      vpnStartDate: '2026-12-01',
+      vpnDurationMonths: 3,
+      vpnReason: 'Client project that needs the internal systems.',
+      vpnExpiryDate: '2027-02-28',
+      approval: {
+        id: 4,
+        kind: 'SubCategoryApproval',
+        approverName: 'Asha Admin',
+        approverType: 'AdminFallback',
+        requestedAt: '2026-12-08T14:30:00Z',
+        decision: 'Approved',
+        decidedByName: 'Asha Admin',
+        decidedAt: '2026-12-09T09:00:00Z',
+        decisionReason: 'Fine for the project.',
+        aiSummary: 'Needs VPN for a client project.',
+      },
+    };
+    const element = await render({ getById: () => of(decided), getHistory: () => of(history) });
+
+    expect(find(element, 'request-approval-decision-text')?.textContent).toContain('Approved');
+    expect(find(element, 'request-approval-decided-by-text')?.textContent).toContain('Asha Admin');
+    expect(find(element, 'request-approval-reason-text')?.textContent).toContain('Fine for the project.');
+    expect(find(element, 'request-approval-ai-summary-text')?.textContent).toContain('AI-generated');
+    expect(element.textContent).not.toContain('(if approved)');
+    expect(find(element, 'request-detail-vpn-end-text')?.textContent).toContain('28 Feb 2027');
+  });
+
+  it('shows no approval card and no VPN fields on an ordinary request', async () => {
+    const element = await render({ getById: () => of(detail), getHistory: () => of(history) });
+
+    expect(find(element, 'request-approval-card')).toBeNull();
+    expect(find(element, 'request-detail-vpn-start-text')).toBeNull();
   });
 
   it('offers a requester no workflow buttons and no internal note', async () => {
