@@ -11,7 +11,7 @@ import { Icon } from '../../shared/ui/icon';
 import { IconName } from '../../shared/ui/icon-names';
 import { Notifier } from '../../core/ui/notifier';
 
-export type WorkflowPanelKind = 'hold' | 'resolve' | 'reopen';
+export type WorkflowPanelKind = 'hold' | 'resolve' | 'reopen' | 'approve' | 'reject';
 
 interface PanelCopy {
   title: string;
@@ -42,6 +42,24 @@ const COPY: Record<WorkflowPanelKind, PanelCopy> = {
     submit: 'Resolve request',
     done: 'The request is resolved.',
   },
+  approve: {
+    title: 'Approve this request',
+    icon: 'check_circle',
+    tone: 'border-success/30 bg-success-container',
+    label: 'Note to the requester',
+    placeholder: 'Optional. Anything the requester or the Assignee should know.',
+    submit: 'Approve & auto-assign',
+    done: 'The request is approved.',
+  },
+  reject: {
+    title: 'Reject this request (closes it permanently)',
+    icon: 'cancel',
+    tone: 'border-error/30 bg-error-container',
+    label: 'Why is it rejected?',
+    placeholder: 'The requester reads this. A rejected request cannot be reopened.',
+    submit: 'Reject request',
+    done: 'The request is rejected and closed.',
+  },
   reopen: {
     title: 'Reopen this request',
     icon: 'refresh',
@@ -53,14 +71,14 @@ const COPY: Record<WorkflowPanelKind, PanelCopy> = {
   },
 };
 
-/** The hold reasons a person can pick by hand. Approval holds come from the approval flow. */
 const HOLD_REASONS: { value: HoldReason; label: string }[] = [
   { value: 'Information', label: 'Waiting for information from the requester' },
   { value: 'ThirdParty', label: 'Waiting for a third party' },
+  { value: 'Approval', label: 'Waiting for an Admin to approve' },
 ];
 
 /**
- * The inline panel under the header for the actions that need words: hold, resolve and reopen.
+ * The inline panel under the header for the actions that need words: hold, resolve, reopen, approve and reject.
  * It sends the request's rowVersion, shows the API's message in place, and hands the updated request back.
  */
 @Component({
@@ -196,6 +214,12 @@ export class WorkflowPanel {
       case 'reopen':
         call = this.requestsService.reopen(request.id, text, request.rowVersion);
         break;
+      case 'approve':
+        call = this.requestsService.approve(request.id, text || null, request.rowVersion);
+        break;
+      case 'reject':
+        call = this.requestsService.reject(request.id, text, request.rowVersion);
+        break;
     }
 
     call.pipe(finalize(() => this.submitting.set(false))).subscribe({
@@ -217,7 +241,7 @@ export class WorkflowPanel {
   }
 
   private updateRequirement(kind: WorkflowPanelKind): void {
-    const needsMessage = kind !== 'hold' || this.form.controls.holdReason.value === 'Information';
+    const needsMessage = kind === 'hold' ? this.form.controls.holdReason.value === 'Information' : kind !== 'approve';
     this.required.set(needsMessage);
     this.form.controls.message.setValidators(needsMessage ? [Validators.required, Validators.maxLength(2000)] : [Validators.maxLength(2000)]);
     this.form.controls.message.updateValueAndValidity({ emitEvent: false });

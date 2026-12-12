@@ -19,6 +19,9 @@
               [attr.data-testid]="item.testId"
             >
               {{ item.label }}
+              @if (item.badge) {
+                <span class="ml-gutter-xs inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 font-label text-label-md tabular-nums text-on-primary" [attr.data-testid]="item.testId + '-count'">{{ item.badge }}</span>
+              }
             </a>
           }
         </nav>

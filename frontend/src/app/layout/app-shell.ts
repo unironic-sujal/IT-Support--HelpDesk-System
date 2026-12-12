@@ -1,9 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
+import { ApprovalsService } from '../core/api/approvals.service';
 import { AuthService } from '../core/auth/auth.service';
 import { Avatar } from '../shared/ui/avatar';
 import { Icon } from '../shared/ui/icon';
-import { NAV_ITEMS } from './nav-items';
+import { APPROVALS_NAV_ITEM, NAV_ITEMS, NavItem } from './nav-items';
 
 /** The signed-in portal: top bar with the role's navigation and the user menu, then the page. */
 @Component({
@@ -14,16 +17,39 @@ import { NAV_ITEMS } from './nav-items';
 })
 export class AppShell {
   private readonly auth = inject(AuthService);
+  private readonly approvals = inject(ApprovalsService);
+  private readonly router = inject(Router);
 
   protected readonly user = this.auth.user;
-  protected readonly items = computed(() => {
+  protected readonly items = computed<NavItem[]>(() => {
     const user = this.user();
-    return user ? NAV_ITEMS[user.role] : [];
+    if (!user) {
+      return [];
+    }
+
+    const base = NAV_ITEMS[user.role];
+    const summary = this.approvals.summary();
+    if (!summary?.canApprove) {
+      return base;
+    }
+
+    // A manager's first job is the decisions waiting for them. An Admin's is the dashboard, so it goes last.
+    const approvals: NavItem = { ...APPROVALS_NAV_ITEM, badge: summary.pendingCount };
+    return user.role === 'Admin' ? [...base, approvals] : [approvals, ...base];
   });
   protected readonly subtitle = computed(() => {
     const user = this.user();
     return user ? [user.role, user.department].filter(Boolean).join(' · ') : '';
   });
+
+  constructor() {
+    // Another person may have used this tab before: forget what the menu knew, then ask for this person.
+    this.approvals.clear();
+    this.approvals.refresh();
+    this.router.events
+      .pipe(filter((event) => event instanceof NavigationEnd), takeUntilDestroyed())
+      .subscribe(() => this.approvals.refresh());
+  }
 
   protected logout(): void {
     this.auth.logout();
