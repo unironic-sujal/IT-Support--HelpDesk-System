@@ -23,6 +23,11 @@ VPN Access and Account & Access requests now wait for approval: the request form
 1 to 3 months, business justification), the request is held as "Waiting for Approval" with no Assignee and a stopped
 SLA clock, the reporting manager (or an Admin when there is none) is recorded as the approver and emailed, and the
 Requester is told it was sent for approval.
+The approver decides on the Pending Approvals screen (a menu link with a count, shown to managers and Admins) or on the
+request page. Approving starts the work: the request goes to an available Assignee, the SLA clock starts and the
+Requester is emailed. Rejecting needs a reason, closes the request, tells the Requester, and a rejected request cannot be
+reopened. An Assignee can also hold a request for an Admin's approval; approving resumes it with the same Assignee.
+When an approved VPN request is resolved, its expiry date is set from the start date and the number of months.
 
 ## Architecture
 
@@ -169,9 +174,7 @@ The 80% service-layer coverage target is tracked, not enforced.
 
 ## Known issues
 
-- Approval emails come with approvals in Sprint 3. Attachments arrive in Sprint 3.
-- A request waiting for approval cannot be approved or rejected yet. The Pending Approvals screen and the decisions
-  come next in Sprint 3 (US-9.2 to US-9.5).
+- The reminder for an approval nobody has decided and attachments arrive later in Sprint 3.
 - `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
 - No Content-Security-Policy yet (Sprint 4 hardening).
 - There is no Admin unlock screen yet; unlock a locked user in the database (Sprint 4, US-2.3).
