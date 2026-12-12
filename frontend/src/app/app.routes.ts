@@ -2,9 +2,6 @@ import { Routes } from '@angular/router';
 import { authGuard, guestGuard, landingGuard, roleGuard } from './core/auth/auth.guards';
 import { AppShell } from './layout/app-shell';
 
-const placeholder = () =>
-  import('./landing/landing-placeholder-page').then((m) => m.LandingPlaceholderPage);
-
 export const routes: Routes = [
   { path: '', pathMatch: 'full', canActivate: [landingGuard], children: [] },
   {
@@ -68,8 +65,7 @@ export const routes: Routes = [
         path: 'dashboard',
         title: 'Dashboard',
         canActivate: [roleGuard('Admin')],
-        loadComponent: placeholder,
-        data: { title: 'Dashboard', note: 'This screen arrives in Sprint 4.' },
+        loadComponent: () => import('./admin/dashboard-page').then((m) => m.DashboardPage),
       },
     ],
   },

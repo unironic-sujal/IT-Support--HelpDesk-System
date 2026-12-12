@@ -376,6 +376,11 @@
     @apply inline-flex items-center justify-center gap-gutter-xs rounded-sm px-gutter-sm py-gutter-xs font-label text-label-lg text-primary transition-colors duration-state-change ease-state-change hover:bg-surface-container-low;
   }
 
+  /* A count that links to the list it came from, such as the health chips on the Dashboard. */
+  .chip-link {
+    @apply inline-flex items-center gap-gutter-sm rounded-full border border-outline-variant bg-surface-container-lowest px-gutter-md py-gutter-xs font-label text-label-md text-on-surface transition-colors duration-state-change ease-state-change hover:border-primary hover:text-primary;
+  }
+
   .icon-nudge {
     transition: transform 150ms cubic-bezier(0.2, 0, 0, 1);
   }
