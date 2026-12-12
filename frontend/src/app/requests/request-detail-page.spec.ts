@@ -34,8 +34,14 @@ const detail: RequestDetail = {
   resolvedAt: null,
   minimumPriority: 'Low',
   reopenCount: 0,
-  sla: { state: 'Paused', dueAt: null, targetMinutes: 1440, usedMinutes: 200, remainingMinutes: 1240 },
-  actions: [],
+  sla: {
+    state: 'Paused',
+    dueAt: null,
+    targetMinutes: 1440,
+    usedMinutes: 200,
+    remainingMinutes: 1240,
+  },
+  actions: ['Comment'],
   priorityOptions: [],
   assigneeOptions: [],
   rowVersion: 'AAAAAAAAB9E=',
@@ -46,8 +52,14 @@ const staffDetail: RequestDetail = {
   status: 'InProgress',
   holdReason: null,
   assigneeName: 'Sam Assignee',
-  sla: { state: 'OnTrack', dueAt: '2099-01-01T00:00:00Z', targetMinutes: 1440, usedMinutes: 100, remainingMinutes: 1340 },
-  actions: ['Hold', 'Resolve', 'ChangePriority', 'AddInternalNote'],
+  sla: {
+    state: 'OnTrack',
+    dueAt: '2099-01-01T00:00:00Z',
+    targetMinutes: 1440,
+    usedMinutes: 100,
+    remainingMinutes: 1340,
+  },
+  actions: ['Hold', 'Resolve', 'ChangePriority', 'AddInternalNote', 'Comment'],
   priorityOptions: [
     { priority: 'Critical', slaTargetMinutes: 240 },
     { priority: 'High', slaTargetMinutes: 480 },
@@ -55,13 +67,45 @@ const staffDetail: RequestDetail = {
 };
 
 const comments: RequestComment[] = [
-  { id: 1, authorId: 7, authorName: 'Sam Assignee', authorRole: 'Assignee', body: 'Which dock is it?', isInternal: false, createdAt: '2026-12-08T15:00:00Z' },
-  { id: 2, authorId: 7, authorName: 'Sam Assignee', authorRole: 'Assignee', body: 'Probably the firmware.', isInternal: true, createdAt: '2026-12-08T15:05:00Z' },
+  {
+    id: 1,
+    authorId: 7,
+    authorName: 'Sam Assignee',
+    authorRole: 'Assignee',
+    body: 'Which dock is it?',
+    isInternal: false,
+    createdAt: '2026-12-08T15:00:00Z',
+  },
+  {
+    id: 2,
+    authorId: 7,
+    authorName: 'Sam Assignee',
+    authorRole: 'Assignee',
+    body: 'Probably the firmware.',
+    isInternal: true,
+    createdAt: '2026-12-08T15:05:00Z',
+  },
 ];
 
 const history: HistoryEntry[] = [
-  { id: 1, eventType: 'Created', oldValue: null, newValue: 'New', reason: null, actorName: 'Ravi Requester', createdAt: '2026-12-08T14:30:00Z' },
-  { id: 2, eventType: 'StatusChanged', oldValue: 'New', newValue: 'InProgress', reason: null, actorName: 'Sam Assignee', createdAt: '2026-12-08T14:42:00Z' },
+  {
+    id: 1,
+    eventType: 'Created',
+    oldValue: null,
+    newValue: 'New',
+    reason: null,
+    actorName: 'Ravi Requester',
+    createdAt: '2026-12-08T14:30:00Z',
+  },
+  {
+    id: 2,
+    eventType: 'StatusChanged',
+    oldValue: 'New',
+    newValue: 'InProgress',
+    reason: null,
+    actorName: 'Sam Assignee',
+    createdAt: '2026-12-08T14:42:00Z',
+  },
 ];
 
 let lastFixture: ComponentFixture<RequestDetailPage>;
@@ -72,7 +116,10 @@ async function render(service: Partial<RequestsService>, role = 'Requester') {
     providers: [
       provideRouter([]),
       { provide: RequestsService, useValue: { getComments: () => of([]), ...service } },
-      { provide: AuthService, useValue: { user: () => ({ role }), landingPath: () => '/my-requests' } },
+      {
+        provide: AuthService,
+        useValue: { user: () => ({ role }), landingPath: () => '/my-requests' },
+      },
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map([['id', '12']]) } } },
     ],
   }).compileComponents();
@@ -93,12 +140,16 @@ describe('RequestDetailPage', () => {
 
     expect(find(element, 'request-detail-reference-text')?.textContent).toContain('IT-000012');
     expect(find(element, 'request-detail-title-text')?.textContent).toContain('Docking station');
-    expect(find(element, 'request-detail-sla-target-text')?.textContent?.trim()).toBe('24h (Medium)');
+    expect(find(element, 'request-detail-sla-target-text')?.textContent?.trim()).toBe(
+      '24h (Medium)',
+    );
     expect(find(element, 'request-detail-assignee-text')?.textContent?.trim()).toBe('Unassigned');
     expect(find(element, 'request-detail-hold-notice')).not.toBeNull();
     expect(find(element, 'request-detail-back-link')?.textContent).toContain('Back to My Requests');
 
-    const items = Array.from(element.querySelectorAll('[data-testid="request-history-item"]')).map((item) => item.textContent ?? '');
+    const items = Array.from(element.querySelectorAll('[data-testid="request-history-item"]')).map(
+      (item) => item.textContent ?? '',
+    );
     expect(items).toHaveLength(2);
     expect(items[0]).toContain('Status changed: New to In Progress');
     expect(items[1]).toContain('Request IT-000012 created');
@@ -126,14 +177,20 @@ describe('RequestDetailPage', () => {
     };
     const element = await render({ getById: () => of(vpn), getHistory: () => of(history) });
 
-    expect(find(element, 'request-approval-decision-text')?.textContent).toContain('Waiting for a decision');
+    expect(find(element, 'request-approval-decision-text')?.textContent).toContain(
+      'Waiting for a decision',
+    );
     expect(find(element, 'request-approval-approver-text')?.textContent).toContain('Meera Manager');
-    expect(find(element, 'request-approval-approver-text')?.textContent).toContain('Reporting manager');
+    expect(find(element, 'request-approval-approver-text')?.textContent).toContain(
+      'Reporting manager',
+    );
     expect(find(element, 'request-detail-vpn-start-text')?.textContent).toContain('01 Dec 2026');
     expect(find(element, 'request-detail-vpn-duration-text')?.textContent?.trim()).toBe('3 months');
     expect(find(element, 'request-detail-vpn-end-text')?.textContent).toContain('28 Feb 2027');
     expect(element.textContent).toContain('Access ends (if approved)');
-    expect(find(element, 'request-detail-vpn-reason-text')?.textContent).toContain('Client project');
+    expect(find(element, 'request-detail-vpn-reason-text')?.textContent).toContain(
+      'Client project',
+    );
     expect(find(element, 'request-approval-ai-summary-text')).toBeNull();
   });
 
@@ -163,8 +220,12 @@ describe('RequestDetailPage', () => {
 
     expect(find(element, 'request-approval-decision-text')?.textContent).toContain('Approved');
     expect(find(element, 'request-approval-decided-by-text')?.textContent).toContain('Asha Admin');
-    expect(find(element, 'request-approval-reason-text')?.textContent).toContain('Fine for the project.');
-    expect(find(element, 'request-approval-ai-summary-text')?.textContent).toContain('AI-generated');
+    expect(find(element, 'request-approval-reason-text')?.textContent).toContain(
+      'Fine for the project.',
+    );
+    expect(find(element, 'request-approval-ai-summary-text')?.textContent).toContain(
+      'AI-generated',
+    );
     expect(element.textContent).not.toContain('(if approved)');
     expect(find(element, 'request-detail-vpn-end-text')?.textContent).toContain('28 Feb 2027');
   });
@@ -177,7 +238,11 @@ describe('RequestDetailPage', () => {
   });
 
   it('offers a requester no workflow buttons and no internal note', async () => {
-    const element = await render({ getById: () => of(detail), getHistory: () => of(history), getComments: () => of([comments[0]]) });
+    const element = await render({
+      getById: () => of(detail),
+      getHistory: () => of(history),
+      getComments: () => of([comments[0]]),
+    });
 
     expect(find(element, 'request-actions')?.children).toHaveLength(0);
     expect(find(element, 'priority-card')).toBeNull();
@@ -187,7 +252,14 @@ describe('RequestDetailPage', () => {
   });
 
   it('offers the assignee the actions the API allows, the priority card and internal notes', async () => {
-    const element = await render({ getById: () => of(staffDetail), getHistory: () => of(history), getComments: () => of(comments) }, 'Assignee');
+    const element = await render(
+      {
+        getById: () => of(staffDetail),
+        getHistory: () => of(history),
+        getComments: () => of(comments),
+      },
+      'Assignee',
+    );
 
     expect(find(element, 'request-hold-btn')).not.toBeNull();
     expect(find(element, 'request-resolve-btn')).not.toBeNull();
@@ -196,6 +268,43 @@ describe('RequestDetailPage', () => {
     expect(find(element, 'comment-internal-tab-btn')).not.toBeNull();
     expect(find(element, 'comment-internal-chip')?.textContent).toContain('Internal note');
     expect(find(element, 'request-sla-badge-text')?.textContent).toContain('On track');
+  });
+
+  it('lets an approver decide, but not reply', async () => {
+    const approverDetail: RequestDetail = { ...detail, actions: ['Approve', 'Reject'] };
+    const approve = vi.fn(() => of(approverDetail));
+    const element = await render(
+      { getById: () => of(approverDetail), getHistory: () => of(history), approve },
+      'Requester',
+    );
+
+    expect(find(element, 'request-approve-btn')).not.toBeNull();
+    expect(find(element, 'request-reject-btn')).not.toBeNull();
+    expect(find(element, 'post-comment-btn')).toBeNull();
+    expect(find(element, 'comment-readonly-text')).not.toBeNull();
+
+    (find(element, 'request-approve-btn') as HTMLButtonElement).click();
+    lastFixture.detectChanges();
+    (find(element, 'workflow-confirm-btn') as HTMLButtonElement).click();
+    lastFixture.detectChanges();
+
+    expect(approve).toHaveBeenCalledWith(12, null, 'AAAAAAAAB9E=');
+  });
+
+  it('asks for a reason before it rejects', async () => {
+    const approverDetail: RequestDetail = { ...detail, actions: ['Approve', 'Reject'] };
+    const reject = vi.fn(() => of(approverDetail));
+    const element = await render(
+      { getById: () => of(approverDetail), getHistory: () => of(history), reject },
+      'Requester',
+    );
+
+    (find(element, 'request-reject-btn') as HTMLButtonElement).click();
+    lastFixture.detectChanges();
+    (find(element, 'workflow-confirm-btn') as HTMLButtonElement).click();
+    lastFixture.detectChanges();
+
+    expect(reject).not.toHaveBeenCalled();
   });
 
   it('offers an Admin the assign card with the Assignees and their workload', async () => {
@@ -209,7 +318,10 @@ describe('RequestDetailPage', () => {
         { id: 5, fullName: 'Omar Assignee', openRequests: 1, isAvailable: false, isCurrent: false },
       ],
     };
-    const element = await render({ getById: () => of(adminDetail), getHistory: () => of(history) }, 'Admin');
+    const element = await render(
+      { getById: () => of(adminDetail), getHistory: () => of(history) },
+      'Admin',
+    );
 
     const card = find(element, 'assign-card');
     expect(card?.textContent).toContain('Reassign request');
@@ -221,7 +333,10 @@ describe('RequestDetailPage', () => {
 
   it('opens the resolve panel and asks for the resolution before sending', async () => {
     const changeStatus = vi.fn(() => of(staffDetail));
-    const element = await render({ getById: () => of(staffDetail), getHistory: () => of(history), changeStatus }, 'Assignee');
+    const element = await render(
+      { getById: () => of(staffDetail), getHistory: () => of(history), changeStatus },
+      'Assignee',
+    );
 
     (find(element, 'request-resolve-btn') as HTMLButtonElement).click();
     lastFixture.detectChanges();
@@ -235,14 +350,22 @@ describe('RequestDetailPage', () => {
   });
 
   it('says the request was not found on a 404', async () => {
-    const notFound = throwError(() => new HttpErrorResponse({ status: 404, error: { status: 404, title: 'Not found' } }));
+    const notFound = throwError(
+      () => new HttpErrorResponse({ status: 404, error: { status: 404, title: 'Not found' } }),
+    );
     const element = await render({ getById: () => notFound, getHistory: () => notFound });
 
     expect(find(element, 'request-detail-not-found-text')?.textContent).toContain('not found');
   });
 
   it('shows an error with a retry button when the load fails', async () => {
-    const failure = throwError(() => new HttpErrorResponse({ status: 500, error: { status: 500, title: 'Boom', detail: 'Database is down' } }));
+    const failure = throwError(
+      () =>
+        new HttpErrorResponse({
+          status: 500,
+          error: { status: 500, title: 'Boom', detail: 'Database is down' },
+        }),
+    );
     const element = await render({ getById: () => failure, getHistory: () => failure });
 
     expect(find(element, 'request-detail-error-text')?.textContent).toContain('Database is down');
