@@ -131,11 +131,11 @@ test.describe('the status workflow', () => {
   test('the detail offers only the actions the viewer may take', async ({ request }) => {
     const s = await raiseAssigned(request, '10.80.7');
 
-    expect((await getRequest(request, s.assignee, s.id)).actions).toEqual(['Start', 'ChangePriority', 'AddInternalNote', 'Comment']);
-    expect((await getRequest(request, s.requester, s.id)).actions).toEqual(['Comment']);
+    expect((await getRequest(request, s.assignee, s.id)).actions).toEqual(['Start', 'ChangePriority', 'AddInternalNote', 'Comment', 'Attach']);
+    expect((await getRequest(request, s.requester, s.id)).actions).toEqual(['Comment', 'Attach']);
 
     await changeStatus(request, s.assignee, s.id, { toStatus: 'InProgress' });
-    expect((await getRequest(request, s.assignee, s.id)).actions).toEqual(['Hold', 'Resolve', 'ChangePriority', 'AddInternalNote', 'Comment']);
+    expect((await getRequest(request, s.assignee, s.id)).actions).toEqual(['Hold', 'Resolve', 'ChangePriority', 'AddInternalNote', 'Comment', 'Attach']);
 
     await changeStatus(request, s.assignee, s.id, { toStatus: 'Resolved', comment: 'Done.' });
     expect((await getRequest(request, s.requester, s.id)).actions).toEqual(['Reopen', 'Comment']);
