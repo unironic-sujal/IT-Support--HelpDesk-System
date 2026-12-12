@@ -1,4 +1,5 @@
 using HelpDesk.Api.Domain.Entities;
+using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using Microsoft.EntityFrameworkCore;
 
@@ -50,6 +51,15 @@ public static class RequestListQueryExtensions
 
         return source;
     }
+
+    /// <summary>The Admin quick views of US-6.3. Like every filter it only narrows the query.</summary>
+    public static IQueryable<Request> ApplyQuickView(this IQueryable<Request> source, AdminQuickView view, DateTimeOffset now) => view switch
+    {
+        AdminQuickView.Unassigned => source.Where(request => request.AssigneeId == null && request.Status != RequestStatus.Resolved),
+        AdminQuickView.WaitingForApproval => source.Where(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Approval),
+        AdminQuickView.Overdue => source.Where(request => request.Status != RequestStatus.Resolved && request.SlaDueAt != null && request.SlaDueAt < now),
+        _ => source,
+    };
 
     /// <summary>Orders by the chosen column. The id is always the last key so paging is stable.</summary>
     public static IOrderedQueryable<Request> ApplySort(this IQueryable<Request> source, RequestListQuery query) =>

@@ -48,6 +48,18 @@ public sealed class RequestsController(
     public async Task<ActionResult<AssignedSummaryDto>> GetAssignedSummary(CancellationToken cancellationToken) =>
         Ok(await requests.GetAssignedSummaryAsync(currentUser.Id, cancellationToken));
 
+    [HttpGet("all")]
+    [Authorize(Roles = Roles.Admin)]
+    [ProducesResponseType<PagedResult<AllRequestItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<AllRequestItemDto>>> GetAll([FromQuery] AllRequestsQuery query, CancellationToken cancellationToken) =>
+        Ok(await requests.GetAllAsync(query, cancellationToken));
+
+    [HttpGet("all/summary")]
+    [Authorize(Roles = Roles.Admin)]
+    [ProducesResponseType<AllRequestsSummaryDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AllRequestsSummaryDto>> GetAllSummary(CancellationToken cancellationToken) =>
+        Ok(await requests.GetAllSummaryAsync(cancellationToken));
+
     [HttpGet("{id:int}")]
     [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<RequestDetailDto>> GetById(int id, CancellationToken cancellationToken) =>

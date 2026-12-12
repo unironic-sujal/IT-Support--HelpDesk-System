@@ -22,6 +22,10 @@ public interface IRequestService
 
     Task<AssignedSummaryDto> GetAssignedSummaryAsync(int assigneeId, CancellationToken cancellationToken);
 
+    Task<PagedResult<AllRequestItemDto>> GetAllAsync(AllRequestsQuery query, CancellationToken cancellationToken);
+
+    Task<AllRequestsSummaryDto> GetAllSummaryAsync(CancellationToken cancellationToken);
+
     Task<RequestDetailDto> GetByIdAsync(int userId, string role, int id, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<HistoryEntryDto>> GetHistoryAsync(int userId, string role, int id, CancellationToken cancellationToken);
@@ -245,6 +249,60 @@ public sealed class RequestService(
         return counts is null
             ? new AssignedSummaryDto(0, 0, 0, 0)
             : new AssignedSummaryDto(counts.Open, counts.AtRisk, counts.OnHold, counts.Resolved);
+    }
+
+    public async Task<PagedResult<AllRequestItemDto>> GetAllAsync(AllRequestsQuery query, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var all = db.Requests
+            .AsNoTracking()
+            .ApplyFilters(query)
+            .ApplyQuickView(query.View, now);
+
+        if (query.AssigneeId is { } assigneeId)
+        {
+            all = all.Where(request => request.AssigneeId == assigneeId);
+        }
+
+        var totalCount = await all.CountAsync(cancellationToken);
+        var items = await all
+            .ApplySort(query)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(request => new AllRequestItemDto(
+                request.Id,
+                request.Reference,
+                request.Title,
+                request.SubCategory!.Name,
+                request.Requester!.FullName,
+                request.Priority,
+                request.Status,
+                request.HoldReason,
+                request.AssigneeId,
+                request.Assignee != null ? request.Assignee.FullName : null,
+                request.Status != RequestStatus.Resolved && request.SlaDueAt != null && request.SlaDueAt < now,
+                request.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<AllRequestItemDto>(items, query.Page, query.PageSize, totalCount);
+    }
+
+    public async Task<AllRequestsSummaryDto> GetAllSummaryAsync(CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var counts = await db.Requests
+            .AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(group => new
+            {
+                All = group.Count(),
+                Unassigned = group.Count(request => request.AssigneeId == null && request.Status != RequestStatus.Resolved),
+                Waiting = group.Count(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Approval),
+                Overdue = group.Count(request => request.Status != RequestStatus.Resolved && request.SlaDueAt != null && request.SlaDueAt < now),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return counts is null ? new AllRequestsSummaryDto(0, 0, 0, 0) : new AllRequestsSummaryDto(counts.All, counts.Unassigned, counts.Waiting, counts.Overdue);
     }
 
     public async Task<RequestDetailDto> GetByIdAsync(int userId, string role, int id, CancellationToken cancellationToken)
