@@ -35,6 +35,7 @@ public sealed class RequestService(
     AppDbContext db,
     ISettingsService settings,
     IAssignmentService assignment,
+    IApprovalService approvals,
     TimeProvider clock,
     IRequestNotifier notifier) : IRequestService
 {
@@ -57,11 +58,17 @@ public sealed class RequestService(
             AssetTag = subCategory.AssetTagRule == FieldRule.Hidden ? null : Clean(dto.AssetTag),
             DeviceType = subCategory.DeviceTypeRule == FieldRule.Hidden ? null : dto.DeviceType,
             TargetSystem = subCategory.RequiresTargetSystem ? Clean(dto.TargetSystem) : null,
+            VpnStartDate = subCategory.RequiresVpnDetails ? dto.VpnStartDate : null,
+            VpnDurationMonths = subCategory.RequiresVpnDetails ? (byte?)dto.VpnDurationMonths : null,
+            VpnReason = subCategory.RequiresVpnDetails ? Clean(dto.VpnReason) : null,
             SlaTargetMinutes = settings.GetSlaTargetMinutes(subCategory.DefaultPriority),
             CreatedAt = now,
             UpdatedAt = now,
         };
-        SlaCalculator.Start(request, now, settings.GetInt(SettingKeys.SlaAtRiskPercent));
+        if (!subCategory.RequiresApproval)
+        {
+            SlaCalculator.Start(request, now, settings.GetInt(SettingKeys.SlaAtRiskPercent));
+        }
 
         db.Requests.Add(request);
         db.RequestHistories.Add(new RequestHistory
@@ -73,9 +80,10 @@ public sealed class RequestService(
             CreatedAt = now,
         });
 
-        // A request that needs approval is assigned after the approval (US-8.1 AC4), not now.
+        // A request that needs approval waits for a decision and is assigned after it (US-9.1, US-8.1 AC4).
         if (subCategory.RequiresApproval)
         {
+            await approvals.StartAsync(request, now, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }
         else
@@ -341,7 +349,8 @@ public sealed class RequestService(
             .Select(request => new { request.RequesterId, request.AssigneeId })
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (owner is null || !RequestPermissions.CanView(owner.RequesterId, owner.AssigneeId, userId, role))
+        if (owner is null
+            || !RequestPermissions.CanView(owner.RequesterId, owner.AssigneeId, userId, role, await db.IsApproverAsync(id, userId, cancellationToken)))
         {
             throw new NotFoundException("Request not found.");
         }
@@ -365,9 +374,10 @@ public sealed class RequestService(
             ?? throw new NotFoundException("Request not found.");
 
         var request = row.Entity;
+        var isApprover = await db.IsApproverAsync(request.Id, userId, cancellationToken);
         var now = clock.GetUtcNow();
         var sla = SlaCalculator.Evaluate(request, now, settings.GetInt(SettingKeys.SlaAtRiskPercent));
-        var state = new RequestState(request.Status, request.HoldReason, request.ResolutionType, request.RequesterId, request.AssigneeId, request.Priority);
+        var state = new RequestState(request.Status, request.HoldReason, request.ResolutionType, request.RequesterId, request.AssigneeId, request.Priority, isApprover);
         var actions = RequestPermissions.ActionsFor(state, userId, role);
         var priorityOptions = actions.Contains(RequestAction.ChangePriority)
             ? Enum.GetValues<Priority>()
@@ -379,6 +389,8 @@ public sealed class RequestService(
         var assigneeOptions = actions.Contains(RequestAction.Assign)
             ? await LoadAssigneeOptionsAsync(request.AssigneeId, cancellationToken)
             : [];
+
+        var approval = await LoadApprovalAsync(request.Id, cancellationToken);
 
         return new RequestDetailDto(
             request.Id,
@@ -395,6 +407,11 @@ public sealed class RequestService(
             request.AssetTag,
             request.DeviceType,
             request.TargetSystem,
+            request.VpnStartDate,
+            request.VpnDurationMonths,
+            request.VpnReason,
+            request.VpnExpiryDate,
+            approval,
             request.SlaTargetMinutes,
             request.CreatedAt,
             request.UpdatedAt,
@@ -407,6 +424,27 @@ public sealed class RequestService(
             assigneeOptions,
             Convert.ToBase64String(request.RowVersion));
     }
+
+    /// <summary>The pending approval of the request, or else the latest one that was decided.</summary>
+    private async Task<ApprovalDto?> LoadApprovalAsync(int requestId, CancellationToken cancellationToken) =>
+        await db.RequestApprovals
+            .AsNoTracking()
+            .Where(approval => approval.RequestId == requestId)
+            .OrderBy(approval => approval.Decision == ApprovalDecision.Pending ? 0 : 1)
+            .ThenByDescending(approval => approval.RequestedAt)
+            .ThenByDescending(approval => approval.Id)
+            .Select(approval => new ApprovalDto(
+                approval.Id,
+                approval.Kind,
+                approval.Approver!.FullName,
+                approval.ApproverType,
+                approval.RequestedAt,
+                approval.Decision,
+                approval.DecidedBy != null ? approval.DecidedBy.FullName : null,
+                approval.DecidedAt,
+                approval.DecisionReason,
+                approval.AiSummary))
+            .FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>Every active Assignee with their open requests, for the Admin's assign list (US-8.4).</summary>
     private async Task<IReadOnlyList<AssigneeOptionDto>> LoadAssigneeOptionsAsync(int? currentAssigneeId, CancellationToken cancellationToken)
