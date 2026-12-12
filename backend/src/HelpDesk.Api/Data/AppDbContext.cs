@@ -22,6 +22,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<RequestComment> RequestComments => Set<RequestComment>();
 
+    public DbSet<RequestApproval> RequestApprovals => Set<RequestApproval>();
+
+    public DbSet<Attachment> Attachments => Set<Attachment>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

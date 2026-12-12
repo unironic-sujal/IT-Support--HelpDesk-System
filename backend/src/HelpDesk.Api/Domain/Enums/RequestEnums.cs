@@ -44,3 +44,29 @@ public enum HistoryEventType : byte
     ReminderSent = 9,
     VpnExpirySet = 10,
 }
+
+public enum ApprovalKind : byte
+{
+    /// <summary>The sub-category needs approval before any work starts (Account &amp; Access, VPN Access).</summary>
+    SubCategoryApproval = 1,
+
+    /// <summary>An Assignee put the request on hold to get an Admin's authorisation (US-9.7).</summary>
+    AssigneeHold = 2,
+}
+
+public enum ApproverType : byte
+{
+    ReportingManager = 1,
+
+    /// <summary>The requester has no reporting manager, so an Admin approves (DD-12).</summary>
+    AdminFallback = 2,
+
+    Admin = 3,
+}
+
+public enum ApprovalDecision : byte
+{
+    Pending = 0,
+    Approved = 1,
+    Rejected = 2,
+}

@@ -305,6 +305,58 @@ namespace HelpDesk.Api.Data.Migrations
                     b.ToTable("AssigneeSubCategories", (string)null);
                 });
 
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.Attachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<int>("RequestId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoredFileName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("UploadedById")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestId")
+                        .HasDatabaseName("IX_Attachments_Request");
+
+                    b.HasIndex("StoredFileName")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Attachments_StoredFileName");
+
+                    b.HasIndex("UploadedById");
+
+                    b.ToTable("Attachments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Attachments_Size", "[SizeBytes] > 0");
+                        });
+                });
+
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -518,6 +570,87 @@ namespace HelpDesk.Api.Data.Migrations
                             t.HasCheckConstraint("CK_Requests_VpnDuration", "[VpnDurationMonths] IS NULL OR [VpnDurationMonths] BETWEEN 1 AND 3");
 
                             t.HasCheckConstraint("CK_Requests_VpnFields", "([VpnStartDate] IS NULL AND [VpnDurationMonths] IS NULL AND [VpnReason] IS NULL) OR ([VpnStartDate] IS NOT NULL AND [VpnDurationMonths] IS NOT NULL AND [VpnReason] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestApproval", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AiSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("ApproverId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("ApproverType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("DecidedById")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Decision")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTimeOffset?>("ReminderSentAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("RequestId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DecidedById");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_RequestApprovals_OnePending")
+                        .HasFilter("[Decision] = 0");
+
+                    b.HasIndex("RequestedAt")
+                        .HasDatabaseName("IX_RequestApprovals_Reminder")
+                        .HasFilter("[Decision] = 0");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("RequestedAt"), new[] { "ReminderSentAt", "ApproverId" });
+
+                    b.HasIndex("ApproverId", "Decision")
+                        .HasDatabaseName("IX_RequestApprovals_Approver");
+
+                    b.ToTable("RequestApprovals", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RequestApprovals_ApproverType", "[ApproverType] BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("CK_RequestApprovals_DecidedAt", "([Decision] = 0 AND [DecidedAt] IS NULL) OR ([Decision] <> 0 AND [DecidedAt] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_RequestApprovals_Decision", "[Decision] BETWEEN 0 AND 2");
+
+                            t.HasCheckConstraint("CK_RequestApprovals_Kind", "[Kind] BETWEEN 1 AND 2");
+
+                            t.HasCheckConstraint("CK_RequestApprovals_RejectionReason", "[Decision] <> 2 OR [DecisionReason] IS NOT NULL");
                         });
                 });
 
@@ -1020,6 +1153,25 @@ namespace HelpDesk.Api.Data.Migrations
                     b.Navigation("SubCategory");
                 });
 
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.Attachment", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.Request", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "UploadedBy")
+                        .WithMany()
+                        .HasForeignKey("UploadedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Request");
+
+                    b.Navigation("UploadedBy");
+                });
+
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.Request", b =>
                 {
                     b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "Assignee")
@@ -1044,6 +1196,32 @@ namespace HelpDesk.Api.Data.Migrations
                     b.Navigation("Requester");
 
                     b.Navigation("SubCategory");
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestApproval", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "Approver")
+                        .WithMany()
+                        .HasForeignKey("ApproverId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "DecidedBy")
+                        .WithMany()
+                        .HasForeignKey("DecidedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.Request", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Approver");
+
+                    b.Navigation("DecidedBy");
+
+                    b.Navigation("Request");
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestComment", b =>
