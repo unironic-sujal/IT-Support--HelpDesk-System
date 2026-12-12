@@ -24,3 +24,13 @@ public sealed class RequestListQueryValidator : AbstractValidator<RequestListQue
             .When(query => query.CreatedFrom.HasValue && query.CreatedTo.HasValue);
     }
 }
+
+public sealed class AllRequestsQueryValidator : AbstractValidator<AllRequestsQuery>
+{
+    public AllRequestsQueryValidator()
+    {
+        Include(new RequestListQueryValidator());
+        RuleFor(query => query.View).IsInEnum().WithMessage("View is not valid.");
+        RuleFor(query => query.AssigneeId!.Value).GreaterThan(0).WithMessage("Assignee is not valid.").When(query => query.AssigneeId.HasValue);
+    }
+}

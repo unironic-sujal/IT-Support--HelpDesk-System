@@ -82,6 +82,47 @@ public sealed record AssignedRequestItemDto(
     SlaDto Sla,
     DateTimeOffset CreatedAt);
 
+/// <summary>The quick views of the Admin's All Requests list (US-6.3).</summary>
+public enum AdminQuickView
+{
+    All,
+
+    /// <summary>Open requests nobody has been given.</summary>
+    Unassigned,
+
+    /// <summary>Blocked / Waiting with the reason Approval.</summary>
+    WaitingForApproval,
+
+    /// <summary>Open requests whose SLA target has passed.</summary>
+    Overdue,
+}
+
+/// <summary>The filters only an Admin has (US-6.4 AC2), on top of the shared ones.</summary>
+public sealed class AllRequestsQuery : RequestListQuery
+{
+    public AdminQuickView View { get; set; } = AdminQuickView.All;
+
+    public int? AssigneeId { get; set; }
+}
+
+/// <summary>A row of the Admin's All Requests list.</summary>
+public sealed record AllRequestItemDto(
+    int Id,
+    string Reference,
+    string Title,
+    string SubCategory,
+    string RequesterName,
+    Priority Priority,
+    RequestStatus Status,
+    HoldReason? HoldReason,
+    int? AssigneeId,
+    string? AssigneeName,
+    bool IsOverdue,
+    DateTimeOffset CreatedAt);
+
+/// <summary>The counts on the quick-view tabs. They ignore the other filters.</summary>
+public sealed record AllRequestsSummaryDto(int All, int Unassigned, int WaitingForApproval, int Overdue);
+
 /// <summary>The numbers shown above the Assigned Requests list.</summary>
 public sealed record AssignedSummaryDto(int Open, int AtRisk, int OnHold, int ResolvedThisWeek);
 
@@ -100,7 +141,7 @@ public enum RequestSortField
 }
 
 /// <summary>Filters, search, sort and paging shared by every request list (US-6.4).</summary>
-public sealed class RequestListQuery
+public class RequestListQuery
 {
     public int Page { get; set; } = 1;
 
