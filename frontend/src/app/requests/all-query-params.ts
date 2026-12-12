@@ -2,7 +2,7 @@ import { ParamMap } from '@angular/router';
 import { AdminQuickView, AllRequestsFilters, DEFAULT_ALL_FILTERS } from '../core/api/requests.models';
 import { filtersFromParams, hasActiveFilters, paramsFromFilters } from './list-query-params';
 
-const VIEWS: AdminQuickView[] = ['All', 'Unassigned', 'WaitingForApproval', 'Overdue'];
+const VIEWS: AdminQuickView[] = ['All', 'Open', 'Unassigned', 'WaitingForApproval', 'ApprovalWaitingTooLong', 'AtRisk', 'Overdue', 'Reopened'];
 
 /** The URL of the Admin's All Requests list: the shared filters plus the quick view and the assignee. */
 export function allFiltersFromParams(params: ParamMap): AllRequestsFilters {

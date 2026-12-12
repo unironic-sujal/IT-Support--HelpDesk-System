@@ -5,7 +5,7 @@
     titleTestId="all-requests-title-text"
   >
     <div class="inline-flex flex-wrap items-center gap-1 rounded-md border border-outline-variant bg-surface-container-low p-1" role="tablist" aria-label="Quick views" data-testid="all-requests-tabs">
-      @for (tab of tabs; track tab.view) {
+      @for (tab of tabs(); track tab.view) {
         <button
           type="button"
           role="tab"
