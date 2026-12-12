@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { CatalogService } from '../core/api/catalog.service';
@@ -44,7 +44,7 @@ async function render() {
       provideRouter([]),
       {
         provide: RequestsService,
-        useValue: { getAll, getAllSummary: () => of({ all: 28, unassigned: 1, waitingForApproval: 2, overdue: 1 }) },
+        useValue: { getAll, getAllSummary: () => of({ all: 28, open: 20, unassigned: 1, waitingForApproval: 2, approvalWaitingTooLong: 1, atRisk: 3, overdue: 1, reopened: 0, resolved: 8 }) },
       },
       { provide: CatalogService, useValue: { getSubCategories: () => of([]) } },
       {
@@ -93,6 +93,15 @@ describe('AllRequestsPage', () => {
 
     expect(getAll).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'Overdue', page: 1 }));
     expect(all(element, 'all-requests-tab-overdue-btn')[0].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('shows a tab for a view the Dashboard links to, only while that view is selected', async () => {
+    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { queryParamMap: convertToParamMap({ view: 'AtRisk' }) } } });
+    const { element } = await render();
+
+    expect(all(element, 'all-requests-tab-at-risk-btn')[0].textContent).toContain('At risk (3)');
+    expect(all(element, 'all-requests-tab-at-risk-btn')[0].getAttribute('aria-selected')).toBe('true');
+    expect(all(element, 'all-requests-tab-reopened-btn')).toHaveLength(0);
   });
 
   it('"Unassigned only" in the assignee filter selects the Unassigned view, and a person clears it', async () => {

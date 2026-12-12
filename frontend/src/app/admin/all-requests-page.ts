@@ -42,11 +42,19 @@ interface QuickViewTab {
   testId: string;
 }
 
-const TABS: QuickViewTab[] = [
+const PRIMARY_TABS: QuickViewTab[] = [
   { view: 'All', label: 'All', count: (s) => s.all, testId: 'all-requests-tab-all-btn' },
   { view: 'Unassigned', label: 'Unassigned', count: (s) => s.unassigned, testId: 'all-requests-tab-unassigned-btn' },
   { view: 'WaitingForApproval', label: 'Waiting for Approval', count: (s) => s.waitingForApproval, testId: 'all-requests-tab-waiting-btn' },
   { view: 'Overdue', label: 'Overdue', count: (s) => s.overdue, testId: 'all-requests-tab-overdue-btn' },
+];
+
+/** Views the Dashboard links to. Their tab shows only while one of them is selected. */
+const EXTRA_TABS: QuickViewTab[] = [
+  { view: 'Open', label: 'Open', count: (s) => s.open, testId: 'all-requests-tab-open-btn' },
+  { view: 'AtRisk', label: 'At risk', count: (s) => s.atRisk, testId: 'all-requests-tab-at-risk-btn' },
+  { view: 'Reopened', label: 'Reopened', count: (s) => s.reopened, testId: 'all-requests-tab-reopened-btn' },
+  { view: 'ApprovalWaitingTooLong', label: 'Approval waiting too long', count: (s) => s.approvalWaitingTooLong, testId: 'all-requests-tab-approval-late-btn' },
 ];
 
 /** Every request in the help desk with quick views, filters and a way into each one (US-6.3, US-6.4 AC2). */
@@ -65,7 +73,6 @@ export class AllRequestsPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly load$ = new Subject<AllRequestsFilters>();
 
-  protected readonly tabs = TABS;
   protected readonly filters = signal<AllRequestsFilters>(allFiltersFromParams(this.route.snapshot.queryParamMap));
   protected readonly loading = signal(true);
   protected readonly errorMessage = signal<string | null>(null);
@@ -73,6 +80,11 @@ export class AllRequestsPage {
   protected readonly summary = signal<AllRequestsSummary | null>(null);
   protected readonly subCategories = signal<SubCategory[]>([]);
   protected readonly assignees = signal<RoutingAssignee[]>([]);
+  protected readonly tabs = computed(() => {
+    const extra = EXTRA_TABS.find((tab) => tab.view === this.filters().view);
+    return extra ? [...PRIMARY_TABS, extra] : PRIMARY_TABS;
+  });
+
   protected readonly filtered = computed(() => hasActiveAllFilters(this.filters()));
 
   /** The value of the assignee dropdown: a person, "unassigned" or nothing. */

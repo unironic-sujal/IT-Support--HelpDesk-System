@@ -198,7 +198,15 @@ export interface AssignedRequestItem {
   createdAt: string;
 }
 
-export type AdminQuickView = 'All' | 'Unassigned' | 'WaitingForApproval' | 'Overdue';
+export type AdminQuickView =
+  | 'All'
+  | 'Open'
+  | 'Unassigned'
+  | 'WaitingForApproval'
+  | 'ApprovalWaitingTooLong'
+  | 'AtRisk'
+  | 'Overdue'
+  | 'Reopened';
 
 /** The shared list filters plus the ones only an Admin has. */
 export interface AllRequestsFilters extends RequestListFilters {
@@ -225,9 +233,14 @@ export interface AllRequestItem {
 
 export interface AllRequestsSummary {
   all: number;
+  open: number;
   unassigned: number;
   waitingForApproval: number;
+  approvalWaitingTooLong: number;
+  atRisk: number;
   overdue: number;
+  reopened: number;
+  resolved: number;
 }
 
 export interface AssignedSummary {
