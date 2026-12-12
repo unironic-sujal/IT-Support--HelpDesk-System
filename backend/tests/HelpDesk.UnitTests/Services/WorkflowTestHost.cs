@@ -65,6 +65,7 @@ public sealed class WorkflowTestHost
         Workflow = new RequestWorkflowService(db, Requests, approvalService, settings, clock, notifier);
         Approvals = new ApprovalDecisionService(db, Requests, assignment, settings, clock, notifier);
         Comments = new CommentService(db, clock);
+        Reports = new ReportService(db, settings, clock);
         Storage = new InMemoryStorage();
         Attachments = new AttachmentService(db, Storage, settings, clock, NullLogger<AttachmentService>.Instance);
         Reminders = new ApprovalReminderService(db, settings, clock, notifier, NullLogger<ApprovalReminderService>.Instance);
@@ -86,6 +87,8 @@ public sealed class WorkflowTestHost
     public CommentService Comments { get; }
 
     public ApprovalReminderService Reminders { get; }
+
+    public ReportService Reports { get; }
 
     public InMemoryStorage Storage { get; }
 
@@ -122,6 +125,7 @@ public sealed class WorkflowTestHost
         var settings = new Mock<ISettingsService>();
         settings.Setup(s => s.GetInt(SettingKeys.SlaAtRiskPercent)).Returns(80);
         settings.Setup(s => s.GetInt(SettingKeys.ApprovalReminderAfterWorkingDays)).Returns(2);
+        settings.Setup(s => s.GetInt(SettingKeys.ReportsVpnExpiringSoonDays)).Returns(14);
         settings.Setup(s => s.GetInt(SettingKeys.UploadMaxFileSizeBytes)).Returns(5 * 1024 * 1024);
         settings.Setup(s => s.GetInt(SettingKeys.UploadMaxFilesPerRequest)).Returns(5);
         settings.Setup(s => s.GetString(SettingKeys.UploadAllowedExtensions)).Returns("png,jpg,jpeg,pdf,txt,log");
