@@ -49,6 +49,7 @@ public sealed class ApprovalDecisionService(
             })
             .ToListAsync(cancellationToken);
 
+        var now = clock.GetUtcNow();
         return rows
             .Select(row =>
             {
@@ -71,7 +72,8 @@ public sealed class ApprovalDecisionService(
                     months,
                     request.VpnStartDate is { } start && months is { } count ? start.AddMonths(count).AddDays(-1) : null,
                     row.Approval.AiSummary,
-                    Convert.ToBase64String(request.RowVersion));
+                    Convert.ToBase64String(request.RowVersion),
+                    ApprovalReminderService.DueAt(row.Approval.RequestedAt, settings) <= now);
             })
             .ToList();
     }

@@ -43,6 +43,9 @@ public interface IRequestNotifier
     /// Assignee is told.
     /// </summary>
     Task ApprovalDecidedAsync(int requestId, int approvalId);
+
+    /// <summary>An approval waited 2 working days without a decision: the approver gets one reminder (US-9.6).</summary>
+    Task ApprovalReminderAsync(int requestId, int approvalId);
 }
 
 public sealed class RequestNotifier(
@@ -154,6 +157,34 @@ public sealed class RequestNotifier(
 
     public Task ApprovalRequestedAsync(int requestId) =>
         RunAsync("ApprovalRequested", requestId, request => SendApprovalRequestedAsync(request, includeRequester: false));
+
+    public Task ApprovalReminderAsync(int requestId, int approvalId) =>
+        RunAsync("ApprovalReminder", requestId, async request =>
+        {
+            var approval = await db.RequestApprovals
+                .AsNoTracking()
+                .Include(item => item.Approver)
+                .FirstOrDefaultAsync(item => item.Id == approvalId && item.Decision == ApprovalDecision.Pending);
+            if (approval is null)
+            {
+                return;
+            }
+
+            var waiting = approval.RequestedAt.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+            var content = new EmailContent(
+                $"[{request.Reference}] Reminder: approval needed for {request.Requester!.FullName}",
+                "A request is still waiting for your decision",
+                $"{request.Requester.FullName}'s {request.SubCategory!.Name} request has waited for a decision since {waiting}. Nothing starts until it is approved or rejected.",
+                Facts(request, ApproverFacts(request, approval).ToArray()),
+                "Review request",
+                Link(request),
+                ReasonQuote(request));
+
+            foreach (var approver in await ApproversAsync(approval, request))
+            {
+                Send("ApprovalReminder", request, approver, content);
+            }
+        });
 
     public Task ApprovalDecidedAsync(int requestId, int approvalId) =>
         RunAsync("ApprovalDecided", requestId, async request =>

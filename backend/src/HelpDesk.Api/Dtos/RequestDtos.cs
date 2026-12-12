@@ -91,7 +91,8 @@ public sealed record PendingApprovalDto(
     int? VpnDurationMonths,
     DateOnly? VpnEndDate,
     string? AiSummary,
-    string RowVersion);
+    string RowVersion,
+    bool IsOverdue = false);
 
 /// <summary>What the Pending Approvals screen and the menu need: whether to show it, and how many wait.</summary>
 public sealed record ApprovalSummaryDto(bool CanApprove, int PendingCount, int ReminderAfterWorkingDays);
