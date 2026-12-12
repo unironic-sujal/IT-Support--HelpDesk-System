@@ -35,6 +35,11 @@ Files can be attached on the request form and later on the request page (up to 5
 TXT or LOG). The type is checked from the contents in the browser and again on the server, a file name is cleaned of
 path characters, and the bytes are stored outside the web root under a random name in the `uploads` volume, so they
 survive a restart. There is no public link: a download goes through the API, which checks access to the request.
+Sprint 4 has started with the Admin Operations Dashboard (the Admin's landing page): click-through counts for open,
+unassigned, overdue, at risk, reopened, resolved and "approval waiting too long" requests (each equals the total of the
+list it opens), counts by status and priority, a red strip for every open outage with its Assignee and SLA, the
+workload per Assignee, VPN access that ends within 14 days, the average time to resolve over the last 30 days, and a
+request volume report per day or week for any range up to a year, with a completion rate per sub-category.
 
 ## Architecture
 
@@ -181,7 +186,7 @@ The 80% service-layer coverage target is tracked, not enforced.
 
 ## Known issues
 
-- The "waiting too long" flag will also appear on the Admin Dashboard in Sprint 4. Files are not scanned for malware yet (Sprint 4 hardening).
+- Files are not scanned for malware yet (Sprint 4 hardening).
 - `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
 - No Content-Security-Policy yet (Sprint 4 hardening).
 - There is no Admin unlock screen yet; unlock a locked user in the database (Sprint 4, US-2.3).
