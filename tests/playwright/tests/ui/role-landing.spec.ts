@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { users } from '../support/env';
 
 const cases = [
-  { name: 'Admin', user: users.admin, landing: 'Dashboard' },
+  { name: 'Admin', user: users.admin, landing: 'Operations Dashboard' },
 ];
 
 for (const item of cases) {
@@ -12,10 +12,10 @@ for (const item of cases) {
     await page.getByTestId('login-password-input').fill(item.user.password);
     await page.getByTestId('login-submit-btn').click();
 
-    await expect(page.getByTestId('landing-title-text')).toHaveText(item.landing);
+    await expect(page.getByTestId('dashboard-title-text')).toHaveText(item.landing);
 
     await page.goto('/my-requests');
-    await expect(page.getByTestId('landing-title-text')).toHaveText(item.landing);
+    await expect(page.getByTestId('dashboard-title-text')).toHaveText(item.landing);
   });
 }
 

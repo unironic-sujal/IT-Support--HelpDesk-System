@@ -83,10 +83,19 @@ test.describe('Admin all requests', () => {
 
   test('every quick view returns only what it promises and matches the summary', async ({ request }) => {
     const summary = await (await request.get(`${apiUrl}/api/requests/all/summary`, { headers: admin })).json();
-    expect(Object.keys(summary).sort()).toEqual(['all', 'overdue', 'unassigned', 'waitingForApproval']);
+    expect(Object.keys(summary).sort()).toEqual(['all', 'approvalWaitingTooLong', 'atRisk', 'open', 'overdue', 'reopened', 'resolved', 'unassigned', 'waitingForApproval']);
     expect(summary.all).toBeGreaterThanOrEqual(2);
 
-    const counts: Record<string, string> = { All: 'all', Unassigned: 'unassigned', WaitingForApproval: 'waitingForApproval', Overdue: 'overdue' };
+    const counts: Record<string, string> = {
+      All: 'all',
+      Open: 'open',
+      Unassigned: 'unassigned',
+      WaitingForApproval: 'waitingForApproval',
+      ApprovalWaitingTooLong: 'approvalWaitingTooLong',
+      AtRisk: 'atRisk',
+      Overdue: 'overdue',
+      Reopened: 'reopened',
+    };
     for (const [view, key] of Object.entries(counts)) {
       const page = await (await request.get(`${apiUrl}/api/requests/all?view=${view}&pageSize=50`, { headers: admin })).json();
       expect(page.totalCount, view).toBe(summary[key]);
@@ -99,6 +108,12 @@ test.describe('Admin all requests', () => {
         if (view === 'WaitingForApproval') {
           expect(item.status).toBe('Blocked');
           expect(item.holdReason).toBe('Approval');
+        }
+        if (view === 'Open' || view === 'AtRisk') {
+          expect(item.status).not.toBe('Resolved');
+        }
+        if (view === 'AtRisk') {
+          expect(item.isOverdue).toBe(false);
         }
         if (view === 'Overdue') {
           expect(item.isOverdue).toBe(true);
