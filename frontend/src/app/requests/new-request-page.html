@@ -35,15 +35,6 @@
           </select>
         </app-field>
 
-        @if (plan().blocked) {
-          <div role="alert" class="flex items-start gap-gutter-sm rounded-sm border border-warning/30 bg-warning-container px-gutter-md py-gutter-sm">
-            <app-icon name="info" [size]="18" class="mt-0.5 text-on-warning-container" />
-            <span class="font-body text-body-sm text-on-warning-container" data-testid="new-request-vpn-blocked-text">
-              VPN Access requests are not available yet. They arrive in a later sprint.
-            </span>
-          </div>
-        }
-
         <app-field
           label="Request title"
           [error]="visibleError(form.controls.title, 'Title')"
@@ -127,11 +118,62 @@
             </app-field>
           </div>
         }
+
+        @if (plan().vpn) {
+          <div class="flex flex-col gap-gutter-md border-t border-outline-variant pt-gutter-md" data-testid="new-request-vpn-fields">
+            <div class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2">
+              <app-field label="VPN start date" requirement="Required" [error]="visibleError(form.controls.vpnStartDate, 'Start date')">
+                <input
+                  class="field-control font-mono text-mono-md"
+                  type="date"
+                  formControlName="vpnStartDate"
+                  [min]="minStartDate()"
+                  data-testid="new-request-vpn-start-input"
+                />
+              </app-field>
+
+              <app-field label="Duration" requirement="1–3 months" [error]="visibleError(form.controls.vpnDurationMonths, 'Duration')">
+                <select class="field-control" formControlName="vpnDurationMonths" data-testid="new-request-vpn-duration-select">
+                  @for (months of vpnMonthChoices; track months) {
+                    <option [ngValue]="months">{{ months === 1 ? '1 month' : months + ' months' }}{{ months === vpnMaxMonths ? ' (max)' : '' }}</option>
+                  }
+                </select>
+              </app-field>
+            </div>
+
+            <app-field
+              label="Business justification"
+              requirement="Required"
+              [error]="visibleError(form.controls.vpnReason, 'Reason')"
+              [counter]="counter(form.controls.vpnReason.value, 500)"
+              hint="10 to 500 characters. Your reporting manager reads this to decide."
+            >
+              <textarea
+                class="field-control"
+                rows="3"
+                formControlName="vpnReason"
+                maxlength="500"
+                placeholder="Explain why VPN access is needed"
+                data-testid="new-request-vpn-reason-input"
+              ></textarea>
+            </app-field>
+
+            <div class="flex items-start gap-gutter-sm rounded-sm bg-surface-container-low px-gutter-md py-gutter-sm">
+              <app-icon name="info" [size]="18" class="mt-0.5 text-primary" />
+              <p class="font-body text-body-sm text-on-surface-variant" data-testid="new-request-vpn-note-text">
+                VPN access is limited to {{ vpnMaxMonths }} months under the security policy.
+                @if (vpnEnd(); as end) {
+                  If it is approved, access ends on <strong class="font-label text-on-surface">{{ end | date: 'd MMM yyyy' }}</strong>.
+                }
+              </p>
+            </div>
+          </div>
+        }
       </article>
 
       <div class="flex items-center justify-end gap-gutter-md">
         <a routerLink="/my-requests" class="btn-secondary" data-testid="new-request-cancel-link">Cancel</a>
-        <button type="submit" class="btn-primary" [disabled]="submitting() || plan().blocked" data-testid="new-request-submit-btn">
+        <button type="submit" class="btn-primary" [disabled]="submitting()" data-testid="new-request-submit-btn">
           <span>{{ submitting() ? 'Submitting…' : 'Submit request' }}</span>
           <app-icon name="send" [size]="18" class="icon-nudge" />
         </button>

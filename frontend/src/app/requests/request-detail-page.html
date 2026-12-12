@@ -114,6 +114,57 @@
           </div>
         }
 
+        @if (request.approval; as approval) {
+          <article class="card flex flex-col gap-gutter-sm p-gutter-lg" data-testid="request-approval-card">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-outline-variant pb-gutter-sm">
+              <h2 class="font-title text-title-lg text-on-surface">Approval</h2>
+              <span
+                class="rounded-full px-gutter-sm py-0.5 font-label text-label-md"
+                [class.bg-warning-container]="approval.decision === 'Pending'"
+                [class.text-on-warning-container]="approval.decision === 'Pending'"
+                [class.bg-success-container]="approval.decision === 'Approved'"
+                [class.text-on-success-container]="approval.decision === 'Approved'"
+                [class.bg-error-container]="approval.decision === 'Rejected'"
+                [class.text-on-error-container]="approval.decision === 'Rejected'"
+                data-testid="request-approval-decision-text"
+                >{{ approval.decision === 'Pending' ? 'Waiting for a decision' : approval.decision }}</span
+              >
+            </header>
+            <dl class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2">
+              <div class="flex flex-col gap-0.5">
+                <dt class="font-label text-label-md text-on-surface-variant">{{ approval.decision === 'Pending' ? 'Waiting for' : 'Approver' }}</dt>
+                <dd class="font-body text-body-md text-on-surface" data-testid="request-approval-approver-text">
+                  {{ approval.approverName }}
+                  <span class="text-on-surface-variant">· {{ approverRole(approval.approverType) }}</span>
+                </dd>
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <dt class="font-label text-label-md text-on-surface-variant">Asked</dt>
+                <dd class="font-body text-body-md text-on-surface tabular-nums">{{ approval.requestedAt | date: 'dd MMM yyyy, HH:mm' }}</dd>
+              </div>
+              @if (approval.decidedAt) {
+                <div class="flex flex-col gap-0.5">
+                  <dt class="font-label text-label-md text-on-surface-variant">Decided by</dt>
+                  <dd class="font-body text-body-md text-on-surface" data-testid="request-approval-decided-by-text">{{ approval.decidedByName }}</dd>
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <dt class="font-label text-label-md text-on-surface-variant">Decided</dt>
+                  <dd class="font-body text-body-md text-on-surface tabular-nums">{{ approval.decidedAt | date: 'dd MMM yyyy, HH:mm' }}</dd>
+                </div>
+              }
+            </dl>
+            @if (approval.decisionReason) {
+              <p class="whitespace-pre-line border-t border-outline-variant pt-gutter-sm font-body text-body-md text-on-surface" data-testid="request-approval-reason-text">{{ approval.decisionReason }}</p>
+            }
+            @if (approval.aiSummary) {
+              <p class="flex items-start gap-gutter-xs border-t border-outline-variant pt-gutter-sm font-body text-body-sm text-on-surface-variant" data-testid="request-approval-ai-summary-text">
+                <span class="shrink-0 rounded-sm bg-surface-container-high px-gutter-xs font-label text-label-md">AI-generated</span>
+                <span>{{ approval.aiSummary }}</span>
+              </p>
+            }
+          </article>
+        }
+
         <article class="card flex flex-col gap-gutter-md p-gutter-xl">
           <header class="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
             <h2 class="font-title text-title-lg text-on-surface">Request details</h2>
@@ -152,7 +203,31 @@
                 <dd class="font-body text-body-md text-on-surface" data-testid="request-detail-target-system-text">{{ request.targetSystem }}</dd>
               </div>
             }
+            @if (request.vpnStartDate) {
+              <div class="flex flex-col gap-0.5">
+                <dt class="font-label text-label-md text-on-surface-variant">VPN start date</dt>
+                <dd class="font-body text-body-md text-on-surface tabular-nums" data-testid="request-detail-vpn-start-text">{{ request.vpnStartDate | date: 'dd MMM yyyy' }}</dd>
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <dt class="font-label text-label-md text-on-surface-variant">Duration</dt>
+                <dd class="font-body text-body-md text-on-surface" data-testid="request-detail-vpn-duration-text">
+                  {{ request.vpnDurationMonths === 1 ? '1 month' : request.vpnDurationMonths + ' months' }}
+                </dd>
+              </div>
+              @if (vpnEnd(request); as end) {
+                <div class="flex flex-col gap-0.5">
+                  <dt class="font-label text-label-md text-on-surface-variant">{{ end.planned ? 'Access ends (if approved)' : 'Access ends' }}</dt>
+                  <dd class="font-body text-body-md text-on-surface tabular-nums" data-testid="request-detail-vpn-end-text">{{ end.date | date: 'dd MMM yyyy' }}</dd>
+                </div>
+              }
+            }
           </dl>
+          @if (request.vpnReason) {
+            <div class="flex flex-col gap-0.5 border-t border-outline-variant pt-gutter-md">
+              <span class="font-label text-label-md text-on-surface-variant">Business justification</span>
+              <p class="max-w-prose whitespace-pre-line font-body text-body-md text-on-surface" data-testid="request-detail-vpn-reason-text">{{ request.vpnReason }}</p>
+            </div>
+          }
         </article>
 
         <app-conversation-panel [request]="request" [refreshKey]="conversationKey()" />

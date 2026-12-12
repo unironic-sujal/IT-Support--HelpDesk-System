@@ -19,6 +19,12 @@ export function errorText(control: AbstractControl, label: string): string | nul
   if (errors['maxlength']) {
     return `${label} is too long.`;
   }
+  if (errors['past']) {
+    return `${label} cannot be in the past.`;
+  }
+  if (errors['min'] || errors['max']) {
+    return `${label} is out of range.`;
+  }
   if (errors['pattern']) {
     return `${label} is not in the expected format.`;
   }
