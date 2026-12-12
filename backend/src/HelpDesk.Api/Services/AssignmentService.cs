@@ -15,10 +15,40 @@ public interface IAssignmentService
     /// nobody is available and the request stays New and unassigned (US-8.3).
     /// </summary>
     Task<string?> AssignAsync(Request request, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Counts each candidate's open requests, picks one and saves everything pending (the request and the caller's other
+    /// changes) inside one transaction, behind a database lock, so two requests decided or created at the same moment
+    /// cannot both pick the same Assignee (US-8.1 AC5). <paramref name="afterAssign"/> runs once the Assignee is known
+    /// (or is null) and before the save, so the caller can set the status that depends on it.
+    /// </summary>
+    Task<string?> SaveWithAssignmentAsync(Request request, DateTimeOffset now, Action<string?>? afterAssign, CancellationToken cancellationToken);
 }
 
 public sealed class AssignmentService(AppDbContext db) : IAssignmentService
 {
+    public async Task<string?> SaveWithAssignmentAsync(Request request, DateTimeOffset now, Action<string?>? afterAssign, CancellationToken cancellationToken)
+    {
+        if (!db.Database.IsRelational())
+        {
+            var name = await AssignAsync(request, now, cancellationToken);
+            afterAssign?.Invoke(name);
+            await db.SaveChangesAsync(cancellationToken);
+            return name;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlRawAsync(
+            "EXEC sp_getapplock @Resource = 'HelpDesk.AutoAssign', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;",
+            cancellationToken);
+
+        var assigned = await AssignAsync(request, now, cancellationToken);
+        afterAssign?.Invoke(assigned);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return assigned;
+    }
+
     public async Task<string?> AssignAsync(Request request, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var subCategoryId = request.SubCategoryId;

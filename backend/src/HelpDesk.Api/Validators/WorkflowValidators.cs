@@ -34,11 +34,6 @@ public sealed class ChangeStatusDtoValidator : AbstractValidator<ChangeStatusDto
             .IsInEnum().When(dto => dto.HoldReason is not null)
             .WithMessage("Choose a valid hold reason.");
 
-        // TEMPORARY (removed in Sprint 3, US-9.7): approval holds come from the approval flow, not from this form.
-        RuleFor(dto => dto.HoldReason)
-            .NotEqual(HoldReason.Approval)
-            .WithMessage("An approval hold is raised by the approval flow, which arrives later.");
-
         RuleFor(dto => dto.Comment)
             .NotEmpty().When(dto => dto.ToStatus == RequestStatus.Resolved)
             .WithMessage("Describe how the request was resolved.");
@@ -99,5 +94,27 @@ public sealed class AddCommentDtoValidator : AbstractValidator<AddCommentDto>
             .Cascade(CascadeMode.Stop)
             .NotEmpty().WithMessage("Write a comment first.")
             .MaximumLength(2000).WithMessage("A comment can be at most 2,000 characters.");
+    }
+}
+
+public sealed class ApproveRequestDtoValidator : AbstractValidator<ApproveRequestDto>
+{
+    public ApproveRequestDtoValidator()
+    {
+        RuleFor(dto => dto.Reason).MaximumLength(1000).WithMessage("The reason can be at most 1,000 characters.");
+        RuleFor(dto => dto.RowVersion).BeARowVersion();
+    }
+}
+
+public sealed class RejectRequestDtoValidator : AbstractValidator<RejectRequestDto>
+{
+    public RejectRequestDtoValidator()
+    {
+        RuleFor(dto => dto.Reason)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("Say why you are rejecting the request.")
+            .MaximumLength(1000).WithMessage("The reason can be at most 1,000 characters.");
+
+        RuleFor(dto => dto.RowVersion).BeARowVersion();
     }
 }

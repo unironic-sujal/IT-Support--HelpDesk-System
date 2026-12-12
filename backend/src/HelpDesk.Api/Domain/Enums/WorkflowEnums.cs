@@ -30,4 +30,12 @@ public enum RequestAction
 
     /// <summary>An Admin can assign or reassign the request (US-8.4).</summary>
     Assign,
+
+    /// <summary>The viewer is the approver (or an Admin) and the request waits for their decision (US-9.2).</summary>
+    Approve,
+
+    Reject,
+
+    /// <summary>Write a public reply: the requester and support staff, not an approver reading someone else's request.</summary>
+    Comment,
 }

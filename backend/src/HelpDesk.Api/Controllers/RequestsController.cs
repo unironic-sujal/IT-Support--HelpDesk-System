@@ -13,6 +13,7 @@ public sealed class RequestsController(
     IRequestService requests,
     IRequestWorkflowService workflow,
     ICommentService comments,
+    IApprovalDecisionService approvals,
     ICurrentUser currentUser) : ControllerBase
 {
     [HttpPost]
@@ -89,6 +90,16 @@ public sealed class RequestsController(
     [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<RequestDetailDto>> Assign(int id, [FromBody] AssignRequestDto dto, CancellationToken cancellationToken) =>
         Ok(await workflow.AssignAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
+
+    [HttpPost("{id:int}/approve")]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestDetailDto>> Approve(int id, [FromBody] ApproveRequestDto dto, CancellationToken cancellationToken) =>
+        Ok(await approvals.ApproveAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
+
+    [HttpPost("{id:int}/reject")]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestDetailDto>> Reject(int id, [FromBody] RejectRequestDto dto, CancellationToken cancellationToken) =>
+        Ok(await approvals.RejectAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
 
     [HttpGet("{id:int}/comments")]
     [ProducesResponseType<IReadOnlyList<CommentDto>>(StatusCodes.Status200OK)]

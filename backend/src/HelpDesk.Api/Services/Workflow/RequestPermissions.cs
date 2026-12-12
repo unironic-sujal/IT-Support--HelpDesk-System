@@ -11,7 +11,8 @@ public readonly record struct RequestState(
     int RequesterId,
     int? AssigneeId,
     Priority Priority,
-    bool IsApprover = false);
+    bool IsApprover = false,
+    bool CanDecide = false);
 
 /// <summary>Visibility (404 outside it) and the actions a user may take inside it (permission matrix 4.4).</summary>
 public static class RequestPermissions
@@ -72,7 +73,10 @@ public static class RequestPermissions
             actions.Add(RequestAction.Resolve);
         }
 
+        // Only the requester reopens their own request. An approver who can read it is not the requester.
+        var ownRequest = role != Roles.Requester || state.RequesterId == userId;
         if (state.Status == RequestStatus.Resolved
+            && ownRequest
             && state.ResolutionType != ResolutionType.RejectedByApprover
             && StatusTransitions.IsAllowed(RequestStatus.Resolved, RequestStatus.InProgress, actor))
         {
@@ -87,6 +91,17 @@ public static class RequestPermissions
         if (staff)
         {
             actions.Add(RequestAction.AddInternalNote);
+        }
+
+        if (staff || state.RequesterId == userId)
+        {
+            actions.Add(RequestAction.Comment);
+        }
+
+        if (state.CanDecide)
+        {
+            actions.Add(RequestAction.Approve);
+            actions.Add(RequestAction.Reject);
         }
 
         if (role == Roles.Admin && state.Status != RequestStatus.Resolved)

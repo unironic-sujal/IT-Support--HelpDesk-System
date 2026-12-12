@@ -33,6 +33,16 @@ public interface IRequestNotifier
 
     /// <summary>An Admin assigned or reassigned the request: the new Assignee and the Requester are told.</summary>
     Task AssignedAsync(int requestId);
+
+    /// <summary>An Assignee put the request on hold for approval: the Admin who decides is asked (US-9.7). The Requester already gets the status email.</summary>
+    Task ApprovalRequestedAsync(int requestId);
+
+    /// <summary>
+    /// An approval was decided (US-13.3). The Requester is told the outcome with the reason. After an approval the new
+    /// Assignee is told, or, when nobody was available, the Admins are alerted. After a decision on an Assignee's hold the
+    /// Assignee is told.
+    /// </summary>
+    Task ApprovalDecidedAsync(int requestId, int approvalId);
 }
 
 public sealed class RequestNotifier(
@@ -142,7 +152,77 @@ public sealed class RequestNotifier(
             Link(request),
             quote);
 
-    private async Task SendApprovalRequestedAsync(Request request)
+    public Task ApprovalRequestedAsync(int requestId) =>
+        RunAsync("ApprovalRequested", requestId, request => SendApprovalRequestedAsync(request, includeRequester: false));
+
+    public Task ApprovalDecidedAsync(int requestId, int approvalId) =>
+        RunAsync("ApprovalDecided", requestId, async request =>
+        {
+            var approval = await db.RequestApprovals
+                .AsNoTracking()
+                .Include(item => item.DecidedBy)
+                .FirstOrDefaultAsync(item => item.Id == approvalId);
+            if (approval is null)
+            {
+                return;
+            }
+
+            var by = approval.DecidedBy?.FullName ?? "the approver";
+            var reason = string.IsNullOrWhiteSpace(approval.DecisionReason) ? ((string, string)?)null : ("Reason", approval.DecisionReason.Trim());
+
+            if (approval.Decision == ApprovalDecision.Rejected)
+            {
+                var content = new EmailContent(
+                    $"[{request.Reference}] Your request was rejected",
+                    "Your request was rejected",
+                    $"{by} rejected this request, so it is closed. A rejected request cannot be reopened. If you still need it, raise a new request.",
+                    Facts(request, ("Decided by", by)),
+                    "View request",
+                    Link(request),
+                    reason);
+                Send("Rejected", request, request.Requester, content);
+                if (approval.Kind == ApprovalKind.AssigneeHold)
+                {
+                    Send("Rejected", request, request.Assignee, content);
+                }
+
+                return;
+            }
+
+            var assignedLine = request.Assignee is null
+                ? "It is waiting for an Assignee, and the Admins were told."
+                : $"{request.Assignee.FullName} will handle it.";
+            Send("Approved", request, request.Requester, new EmailContent(
+                $"[{request.Reference}] Your request was approved",
+                "Your request was approved",
+                $"{by} approved this request. {assignedLine}",
+                Facts(request, ("Decided by", by)),
+                "View request",
+                Link(request),
+                reason));
+
+            if (approval.Kind == ApprovalKind.AssigneeHold)
+            {
+                Send("Approved", request, request.Assignee, new EmailContent(
+                    $"[{request.Reference}] The approval you asked for was granted",
+                    "The approval was granted",
+                    $"{by} approved the request, so it is back in progress and the SLA clock is running again.",
+                    Facts(request, ("Decided by", by)),
+                    "Open request",
+                    Link(request),
+                    reason));
+            }
+            else if (request.Assignee is not null)
+            {
+                SendAssignedToAssignee(request);
+            }
+            else
+            {
+                await NotifyAdminsAsync(request);
+            }
+        });
+
+    private async Task SendApprovalRequestedAsync(Request request, bool includeRequester = true)
     {
         var approval = await db.RequestApprovals
             .AsNoTracking()
@@ -155,18 +235,24 @@ public sealed class RequestNotifier(
         }
 
         var approverName = approval.ApproverType == ApproverType.ReportingManager ? approval.Approver!.FullName : "an Admin";
-        Send("SentForApproval", request, request.Requester, new EmailContent(
-            $"[{request.Reference}] Your request was sent for approval",
-            "Your request was sent for approval",
-            $"Your {request.SubCategory!.Name} request needs approval before any work starts. It was sent to {approverName}, and you will get an email with the decision.",
-            Facts(request, ApprovalFacts(request).ToArray()),
-            "View request",
-            Link(request)));
+        if (includeRequester)
+        {
+            Send("SentForApproval", request, request.Requester, new EmailContent(
+                $"[{request.Reference}] Your request was sent for approval",
+                "Your request was sent for approval",
+                $"Your {request.SubCategory!.Name} request needs approval before any work starts. It was sent to {approverName}, and you will get an email with the decision.",
+                Facts(request, ApprovalFacts(request).ToArray()),
+                "View request",
+                Link(request)));
+        }
 
+        var asked = approval.Kind == ApprovalKind.AssigneeHold
+            ? $"{request.Assignee?.FullName ?? "The Assignee"} put this {request.SubCategory!.Name} request on hold and asks for approval to continue. The SLA clock is paused until you decide."
+            : $"{request.Requester!.FullName} asked for {request.SubCategory!.Name}. Nothing starts until it is approved. Sign in to read the details and approve or reject it.";
         var content = new EmailContent(
             $"[{request.Reference}] Approval needed: {request.SubCategory.Name} for {request.Requester!.FullName}",
             "A request is waiting for your decision",
-            $"{request.Requester.FullName} asked for {request.SubCategory.Name}. Nothing starts until it is approved. Sign in to read the details and approve or reject it.",
+            asked,
             Facts(request, ApproverFacts(request, approval).ToArray()),
             "Review request",
             Link(request),
@@ -181,7 +267,7 @@ public sealed class RequestNotifier(
     /// <summary>The approver, or every Admin when the request has no reporting manager and any Admin may decide.</summary>
     private async Task<List<ApplicationUser>> ApproversAsync(RequestApproval approval, Request request)
     {
-        if (approval.ApproverType != ApproverType.AdminFallback)
+        if (approval.ApproverType == ApproverType.ReportingManager)
         {
             return [approval.Approver!];
         }
@@ -231,14 +317,8 @@ public sealed class RequestNotifier(
 
     private void SendAssigned(Request request)
     {
+        SendAssignedToAssignee(request);
         var assignee = request.Assignee!;
-        Send("Assigned", request, assignee, new EmailContent(
-            $"[{request.Reference}] A request was assigned to you",
-            "A request was assigned to you",
-            $"{request.Requester!.FullName} raised a {request.Priority} priority request in {request.SubCategory!.Name}.",
-            Facts(request),
-            "Open request",
-            Link(request)));
 
         Send("Assigned", request, request.Requester, new EmailContent(
             $"[{request.Reference}] Your request was assigned",
@@ -248,6 +328,15 @@ public sealed class RequestNotifier(
             "View request",
             Link(request)));
     }
+
+    private void SendAssignedToAssignee(Request request) =>
+        Send("Assigned", request, request.Assignee, new EmailContent(
+            $"[{request.Reference}] A request was assigned to you",
+            "A request was assigned to you",
+            $"{request.Requester!.FullName} raised a {request.Priority} priority request in {request.SubCategory!.Name}.",
+            Facts(request),
+            "Open request",
+            Link(request)));
 
     private async Task NotifyAdminsAsync(Request request)
     {

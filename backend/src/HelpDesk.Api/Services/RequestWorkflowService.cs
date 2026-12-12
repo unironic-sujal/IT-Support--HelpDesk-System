@@ -31,6 +31,7 @@ public interface IRequestWorkflowService
 public sealed class RequestWorkflowService(
     AppDbContext db,
     IRequestService requests,
+    IApprovalService approvals,
     ISettingsService settings,
     TimeProvider clock,
     IRequestNotifier notifier) : IRequestWorkflowService
@@ -79,6 +80,22 @@ public sealed class RequestWorkflowService(
                 break;
         }
 
+        var startedHold = to == RequestStatus.BlockedWaitingForApproval && holdReason == HoldReason.Approval;
+
+        if (to == RequestStatus.Resolved && request.VpnStartDate is { } start && request.VpnDurationMonths is { } months)
+        {
+            // The access ends the day before the same date a month count later (1 Dec for 3 months ends on 28 Feb), US-14.3.
+            request.VpnExpiryDate = start.AddMonths(months).AddDays(-1);
+            db.RequestHistories.Add(new RequestHistory
+            {
+                RequestId = request.Id,
+                EventType = HistoryEventType.VpnExpirySet,
+                NewValue = request.VpnExpiryDate.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                ActorUserId = actorId,
+                CreatedAt = now,
+            });
+        }
+
         db.RequestHistories.Add(new RequestHistory
         {
             RequestId = request.Id,
@@ -90,9 +107,18 @@ public sealed class RequestWorkflowService(
             CreatedAt = now,
         });
         AddComment(request.Id, actorId, dto.Comment, now);
+        if (startedHold)
+        {
+            await approvals.StartHoldAsync(request, actorId, now, cancellationToken);
+        }
 
         await SaveAsync(cancellationToken);
         await notifier.StatusChangedAsync(request.Id, from, dto.Comment);
+        if (startedHold)
+        {
+            await notifier.ApprovalRequestedAsync(request.Id);
+        }
+
         return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
     }
 
@@ -100,7 +126,7 @@ public sealed class RequestWorkflowService(
     {
         var request = await LoadAsync(actorId, role, id, dto.RowVersion, cancellationToken);
 
-        if (role is not (Roles.Requester or Roles.Admin))
+        if (role is not (Roles.Requester or Roles.Admin) || (role == Roles.Requester && request.RequesterId != actorId))
         {
             throw new ForbiddenException("Only the requester or an Admin can reopen a request.");
         }
@@ -219,12 +245,22 @@ public sealed class RequestWorkflowService(
             ? null
             : await db.Users.Where(user => user.Id == request.AssigneeId).Select(user => user.FullName).FirstOrDefaultAsync(cancellationToken);
 
-        // TEMPORARY (Sprint 3, US-8.4 AC3): an approved request waiting in New moves to In Progress when it is assigned.
         var now = clock.GetUtcNow();
         request.AssigneeId = assignee.Id;
         request.AssignedAt = now;
         request.UpdatedAt = now;
         assignee.LastAssignedAt = now;
+
+        // An approved request that waited in New because nobody was available starts as soon as it has an Assignee (US-8.4 AC3).
+        var startsNow = request.Status == RequestStatus.New
+            && await db.RequestApprovals.AnyAsync(
+                approval => approval.RequestId == request.Id && approval.Decision == ApprovalDecision.Approved,
+                cancellationToken);
+        if (startsNow)
+        {
+            request.Status = RequestStatus.InProgress;
+            SlaCalculator.Start(request, now, settings.GetInt(SettingKeys.SlaAtRiskPercent));
+        }
 
         db.RequestHistories.Add(new RequestHistory
         {
@@ -235,6 +271,20 @@ public sealed class RequestWorkflowService(
             ActorUserId = actorId,
             CreatedAt = now,
         });
+
+        if (startsNow)
+        {
+            db.RequestHistories.Add(new RequestHistory
+            {
+                RequestId = request.Id,
+                EventType = HistoryEventType.StatusChanged,
+                OldValue = nameof(RequestStatus.New),
+                NewValue = nameof(RequestStatus.InProgress),
+                Reason = "Approved request assigned",
+                ActorUserId = actorId,
+                CreatedAt = now,
+            });
+        }
 
         await SaveAsync(cancellationToken);
         await notifier.AssignedAsync(request.Id);
