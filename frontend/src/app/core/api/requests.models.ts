@@ -13,7 +13,8 @@ export type RequestAction =
   | 'Assign'
   | 'Approve'
   | 'Reject'
-  | 'Comment';
+  | 'Comment'
+  | 'Attach';
 export type FieldRule = 'Hidden' | 'Optional' | 'Required';
 export type DeviceType = 'Laptop' | 'Desktop' | 'Monitor' | 'Printer' | 'Mobile' | 'Other';
 
@@ -299,4 +300,14 @@ export interface ApprovalSummary {
   canApprove: boolean;
   pendingCount: number;
   reminderAfterWorkingDays: number;
+}
+
+/** A file on a request. The stored name stays on the server. */
+export interface Attachment {
+  id: number;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedByName: string;
+  createdAt: string;
 }

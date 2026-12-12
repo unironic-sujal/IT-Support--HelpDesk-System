@@ -171,6 +171,13 @@
         }
       </article>
 
+      <article class="card flex flex-col gap-gutter-lg p-gutter-xl" data-testid="new-request-attachments-card">
+        <header class="flex flex-col gap-gutter-xs border-b border-outline-variant pb-gutter-md">
+          <h2 class="font-title text-title-lg text-on-surface">2. Attachments (Optional)</h2>
+        </header>
+        <app-attachment-picker [(files)]="attachments" />
+      </article>
+
       <div class="flex items-center justify-end gap-gutter-md">
         <a routerLink="/my-requests" class="btn-secondary" data-testid="new-request-cancel-link">Cancel</a>
         <button type="submit" class="btn-primary" [disabled]="submitting()" data-testid="new-request-submit-btn">

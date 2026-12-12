@@ -15,6 +15,8 @@ import {
   SubCategory,
 } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
+import { AttachmentsService } from '../core/api/attachments.service';
+import { Notifier } from '../core/ui/notifier';
 import { visibleError } from '../core/forms/error-text';
 import { formatSlaTarget } from '../core/format/duration';
 import { PriorityBadge } from '../shared/badges/priority-badge';
@@ -22,11 +24,12 @@ import { Field } from '../shared/ui/field';
 import { Icon } from '../shared/ui/icon';
 import { PageHeader } from '../shared/ui/page-header';
 import { Now } from '../core/time/now';
+import { AttachmentPicker } from './attachments/attachment-picker';
 import { ASSET_TAG_PATTERN, VPN_MAX_MONTHS, VPN_MONTH_CHOICES, planFields, todayUtc, vpnEndDate } from './new-request-rules';
 
 @Component({
   selector: 'app-new-request-page',
-  imports: [DatePipe, Field, Icon, PageHeader, PriorityBadge, ReactiveFormsModule, RouterLink],
+  imports: [AttachmentPicker, DatePipe, Field, Icon, PageHeader, PriorityBadge, ReactiveFormsModule, RouterLink],
   templateUrl: './new-request-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -38,6 +41,8 @@ export class NewRequestPage {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly now = inject(Now);
+  private readonly attachmentsService = inject(AttachmentsService);
+  private readonly notifier = inject(Notifier);
 
   protected readonly visibleError = visibleError;
   protected readonly formatSlaTarget = formatSlaTarget;
@@ -48,6 +53,8 @@ export class NewRequestPage {
   protected readonly selected = signal<SubCategory | null>(null);
   protected readonly plan = computed(() => planFields(this.selected()));
   protected readonly submitting = signal(false);
+  /** Files that passed the check and are sent once the request exists. */
+  protected readonly attachments = signal<File[]>([]);
   protected readonly loadError = signal<string | null>(null);
   protected readonly formError = signal<string | null>(null);
   /** The earliest start date the server accepts: today, in UTC. */
@@ -145,11 +152,37 @@ export class NewRequestPage {
       .create(payload)
       .pipe(finalize(() => this.submitting.set(false)))
       .subscribe({
-        next: (created) => void this.router.navigate(['/requests', created.id]),
+        next: (created) => this.attachThenOpen(created.id),
         error: (error: unknown) => {
           const problem = toApiProblem(error);
           const unmatched = applyServerErrors(this.form, problem);
           this.formError.set(unmatched[0] ?? problem.detail ?? 'The request could not be saved.');
+        },
+      });
+  }
+
+  /**
+   * The request exists now. Send the files; if that fails the request is kept, the page says what went wrong, and the
+   * request page lets the Requester try again.
+   */
+  private attachThenOpen(id: number): void {
+    const files = this.attachments();
+    if (files.length === 0) {
+      void this.router.navigate(['/requests', id]);
+      return;
+    }
+
+    this.submitting.set(true);
+    this.attachmentsService
+      .upload(id, files)
+      .pipe(finalize(() => this.submitting.set(false)))
+      .subscribe({
+        next: () => void this.router.navigate(['/requests', id]),
+        error: (error: unknown) => {
+          const problem = toApiProblem(error);
+          const reason = problem.errors ? Object.values(problem.errors).flat().join(' ') : (problem.detail ?? 'Something went wrong.');
+          this.notifier.error(`The request was saved, but the files were not attached. ${reason} You can add them on the request page.`);
+          void this.router.navigate(['/requests', id]);
         },
       });
   }
