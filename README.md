@@ -19,6 +19,10 @@ Admins have an Assignee Routing screen (who handles which sub-category, who is a
 a request from its page. Sprint 3 has started with All Requests: every request in the system with quick views
 (Unassigned, Waiting for Approval, Overdue) and counts, filters for assignee, status, priority, sub-category and
 dates, and a shortcut to assign or reassign.
+VPN Access and Account & Access requests now wait for approval: the request form has the VPN fields (start date,
+1 to 3 months, business justification), the request is held as "Waiting for Approval" with no Assignee and a stopped
+SLA clock, the reporting manager (or an Admin when there is none) is recorded as the approver and emailed, and the
+Requester is told it was sent for approval.
 
 ## Architecture
 
@@ -166,7 +170,8 @@ The 80% service-layer coverage target is tracked, not enforced.
 ## Known issues
 
 - Approval emails come with approvals in Sprint 3. Attachments arrive in Sprint 3.
-- VPN Access requests are refused until Sprint 3 (US-14.1).
+- A request waiting for approval cannot be approved or rejected yet. The Pending Approvals screen and the decisions
+  come next in Sprint 3 (US-9.2 to US-9.5).
 - `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
 - No Content-Security-Policy yet (Sprint 4 hardening).
 - There is no Admin unlock screen yet; unlock a locked user in the database (Sprint 4, US-2.3).
