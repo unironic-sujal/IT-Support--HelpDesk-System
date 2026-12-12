@@ -41,7 +41,7 @@ public class RequestPermissionsTests
     {
         var actions = RequestPermissions.ActionsFor(State(RequestStatus.New), Sam, Roles.Assignee);
 
-        Assert.Equal(new[] { RequestAction.Start, RequestAction.ChangePriority, RequestAction.AddInternalNote }, actions);
+        Assert.Equal(new[] { RequestAction.Start, RequestAction.ChangePriority, RequestAction.AddInternalNote, RequestAction.Comment }, actions);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class RequestPermissionsTests
         var actions = RequestPermissions.ActionsFor(State(RequestStatus.InProgress), Sam, Roles.Assignee);
 
         Assert.Equal(
-            new[] { RequestAction.Hold, RequestAction.Resolve, RequestAction.ChangePriority, RequestAction.AddInternalNote },
+            new[] { RequestAction.Hold, RequestAction.Resolve, RequestAction.ChangePriority, RequestAction.AddInternalNote, RequestAction.Comment },
             actions);
     }
 
@@ -77,7 +77,7 @@ public class RequestPermissionsTests
     {
         var actions = RequestPermissions.ActionsFor(State(RequestStatus.Resolved, resolution: ResolutionType.Completed), Ravi, Roles.Requester);
 
-        Assert.Equal(new[] { RequestAction.Reopen }, actions);
+        Assert.Equal(new[] { RequestAction.Reopen, RequestAction.Comment }, actions);
     }
 
     [Fact]
@@ -94,13 +94,30 @@ public class RequestPermissionsTests
     {
         var actions = RequestPermissions.ActionsFor(State(RequestStatus.Resolved, resolution: ResolutionType.Completed), Sam, Roles.Assignee);
 
-        Assert.Equal(new[] { RequestAction.AddInternalNote }, actions);
+        Assert.Equal(new[] { RequestAction.AddInternalNote, RequestAction.Comment }, actions);
     }
 
     [Fact]
     public void A_requester_never_gets_workflow_actions_on_an_open_request()
     {
-        Assert.Empty(RequestPermissions.ActionsFor(State(RequestStatus.InProgress), Ravi, Roles.Requester));
+        Assert.Equal(new[] { RequestAction.Comment }, RequestPermissions.ActionsFor(State(RequestStatus.InProgress), Ravi, Roles.Requester));
+    }
+
+    [Fact]
+    public void An_approver_who_is_not_the_requester_can_read_and_decide_but_not_reopen_or_reply()
+    {
+        var waiting = State(RequestStatus.BlockedWaitingForApproval, HoldReason.Approval, assignee: null) with { IsApprover = true, CanDecide = true };
+        var done = State(RequestStatus.Resolved, resolution: ResolutionType.Completed, assignee: null) with { IsApprover = true };
+
+        Assert.Equal(new[] { RequestAction.Approve, RequestAction.Reject }, RequestPermissions.ActionsFor(waiting, Priya, Roles.Requester));
+        Assert.Empty(RequestPermissions.ActionsFor(done, Priya, Roles.Requester));
+    }
+
+    [Fact]
+    public void An_approver_can_see_the_request_whatever_their_role()
+    {
+        Assert.True(RequestPermissions.CanView(Ravi, null, Priya, Roles.Requester, isApprover: true));
+        Assert.False(RequestPermissions.CanView(Ravi, null, Priya, Roles.Requester));
     }
 
     [Fact]

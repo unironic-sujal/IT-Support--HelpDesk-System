@@ -41,8 +41,11 @@ public sealed class WorkflowTestHost
             Outbox,
             Options.Create(new NotificationOptions { PublicBaseUrl = "https://helpdesk.test" }),
             NullLogger<RequestNotifier>.Instance);
-        Requests = new RequestService(db, settings, new AssignmentService(db), new ApprovalService(db), clock, notifier);
-        Workflow = new RequestWorkflowService(db, Requests, settings, clock, notifier);
+        var approvalService = new ApprovalService(db);
+        var assignment = new AssignmentService(db);
+        Requests = new RequestService(db, settings, assignment, approvalService, clock, notifier);
+        Workflow = new RequestWorkflowService(db, Requests, approvalService, settings, clock, notifier);
+        Approvals = new ApprovalDecisionService(db, Requests, assignment, settings, clock, notifier);
         Comments = new CommentService(db, clock);
     }
 
@@ -56,6 +59,8 @@ public sealed class WorkflowTestHost
     public RequestService Requests { get; }
 
     public RequestWorkflowService Workflow { get; }
+
+    public ApprovalDecisionService Approvals { get; }
 
     public CommentService Comments { get; }
 
@@ -89,6 +94,7 @@ public sealed class WorkflowTestHost
 
         var settings = new Mock<ISettingsService>();
         settings.Setup(s => s.GetInt(SettingKeys.SlaAtRiskPercent)).Returns(80);
+        settings.Setup(s => s.GetInt(SettingKeys.ApprovalReminderAfterWorkingDays)).Returns(2);
         settings
             .Setup(s => s.GetSlaTargetMinutes(It.IsAny<Priority>()))
             .Returns((Priority priority) => priority switch
