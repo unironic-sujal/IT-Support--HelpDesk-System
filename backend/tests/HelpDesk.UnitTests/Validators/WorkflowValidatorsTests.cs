@@ -41,11 +41,22 @@ public class WorkflowValidatorsTests
     }
 
     [Fact]
-    public void An_approval_hold_cannot_be_set_by_hand_yet()
+    public void An_approval_hold_is_a_valid_choice_for_an_assignee()
     {
         var result = status.Validate(new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, HoldReason.Approval, null, null));
 
-        Assert.Contains(result.Errors, error => error.PropertyName == "HoldReason");
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void A_rejection_needs_a_reason_and_an_approval_does_not()
+    {
+        Assert.False(new RejectRequestDtoValidator().Validate(new RejectRequestDto("", null)).IsValid);
+        Assert.False(new RejectRequestDtoValidator().Validate(new RejectRequestDto("   ", null)).IsValid);
+        Assert.False(new RejectRequestDtoValidator().Validate(new RejectRequestDto(new string('a', 1001), null)).IsValid);
+        Assert.True(new RejectRequestDtoValidator().Validate(new RejectRequestDto("Not needed for this project.", null)).IsValid);
+        Assert.True(new ApproveRequestDtoValidator().Validate(new ApproveRequestDto(null, null)).IsValid);
+        Assert.False(new ApproveRequestDtoValidator().Validate(new ApproveRequestDto(new string('a', 1001), null)).IsValid);
     }
 
     [Fact]
