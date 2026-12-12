@@ -30,6 +30,7 @@ public sealed class WorkflowTestHost
     public const int Sam = 103;
     public const int Neha = 105;
     public const int Asha = 104;
+    public const int Meera = 106;
 
     private WorkflowTestHost(AppDbContext db, FakeTimeProvider clock, ISettingsService settings)
     {
@@ -40,7 +41,7 @@ public sealed class WorkflowTestHost
             Outbox,
             Options.Create(new NotificationOptions { PublicBaseUrl = "https://helpdesk.test" }),
             NullLogger<RequestNotifier>.Instance);
-        Requests = new RequestService(db, settings, new AssignmentService(db), clock, notifier);
+        Requests = new RequestService(db, settings, new AssignmentService(db), new ApprovalService(db), clock, notifier);
         Workflow = new RequestWorkflowService(db, Requests, settings, clock, notifier);
         Comments = new CommentService(db, clock);
     }
@@ -73,11 +74,13 @@ public sealed class WorkflowTestHost
             (Sam, "Sam Assignee", Roles.Assignee),
             (Neha, "Neha Assignee", Roles.Assignee),
             (Asha, "Asha Admin", Roles.Admin),
+            (Meera, "Meera Manager", Roles.Requester),
         };
 
+        // Ravi reports to Meera. Priya has no manager, so an Admin approves her requests (DD-12).
         foreach (var (id, name, role) in users)
         {
-            db.Users.Add(new ApplicationUser { Id = id, UserName = name, Email = $"{id}@helpdesk.local", FullName = name, CreatedAt = DateTimeOffset.UtcNow });
+            db.Users.Add(new ApplicationUser { Id = id, UserName = name, Email = $"{id}@helpdesk.local", FullName = name, CreatedAt = DateTimeOffset.UtcNow, ReportingManagerId = id == Ravi ? Meera : null });
             var roleId = await db.Roles.Where(item => item.Name == role).Select(item => item.Id).SingleAsync();
             db.UserRoles.Add(new IdentityUserRole<int> { UserId = id, RoleId = roleId });
         }
@@ -119,6 +122,22 @@ public sealed class WorkflowTestHost
             CancellationToken.None);
         return await AssignAsync(created.Id, assigneeId);
     }
+
+    /// <summary>A VPN Access request for three months from the first of next week, raised by the given user.</summary>
+    public Task<RequestDetailDto> RaiseVpnAsync(int requesterId = Ravi, decimal months = 3) =>
+        Requests.CreateAsync(
+            requesterId,
+            new CreateRequestDto(
+                "VPN access for a client project",
+                "I need to work from the client site.",
+                7,
+                null,
+                null,
+                null,
+                months,
+                new DateOnly(2026, 12, 7),
+                "Client project that needs the internal systems."),
+            CancellationToken.None);
 
     public Task<RequestDetailDto> StartAsync(int id, int actor = Sam, string role = Roles.Assignee) =>
         Workflow.ChangeStatusAsync(actor, role, id, new ChangeStatusDto(RequestStatus.InProgress, null, null, null), CancellationToken.None);
