@@ -14,6 +14,8 @@ public interface ISettingsService
 
     int GetInt(string key);
 
+    string GetString(string key);
+
     int GetSlaTargetMinutes(Priority priority);
 }
 
@@ -39,15 +41,12 @@ public sealed class SettingsService(IServiceScopeFactory scopeFactory) : ISettin
         }
     }
 
-    public int GetInt(string key)
+    public int GetInt(string key) => int.Parse(GetString(key), CultureInfo.InvariantCulture);
+
+    public string GetString(string key)
     {
         var current = values ?? throw new InvalidOperationException("Settings have not been loaded yet.");
-        if (!current.TryGetValue(key, out var raw))
-        {
-            throw new InvalidOperationException($"Setting {key} is missing.");
-        }
-
-        return int.Parse(raw, CultureInfo.InvariantCulture);
+        return current.TryGetValue(key, out var raw) ? raw : throw new InvalidOperationException($"Setting {key} is missing.");
     }
 
     public int GetSlaTargetMinutes(Priority priority) => GetInt(priority switch
