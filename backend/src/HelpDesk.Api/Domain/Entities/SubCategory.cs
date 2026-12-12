@@ -29,6 +29,9 @@ public class SubCategory
 
     public bool RequiresVpnDetails { get; set; }
 
+    /// <summary>Requests of this sub-category are outages: they show on the Admin Dashboard until resolved (US-14.6).</summary>
+    public bool IsOutage { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public int SortOrder { get; set; }
