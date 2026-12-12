@@ -16,7 +16,7 @@ Emails go out for a new request, an assignment, every status change, a resolutio
 a reopen, and to the Admins when no Assignee is available. They are sent in the background, so a mail problem is
 logged and never breaks the action. Open them in smtp4dev.
 Admins have an Assignee Routing screen (who handles which sub-category, who is available) and can assign or reassign
-a request from its page. Sprint 3 has started with All Requests: every request in the system with quick views
+a request from its page. Sprint 3 is complete. It added All Requests: every request in the system with quick views
 (Unassigned, Waiting for Approval, Overdue) and counts, filters for assignee, status, priority, sub-category and
 dates, and a shortcut to assign or reassign.
 VPN Access and Account & Access requests now wait for approval: the request form has the VPN fields (start date,
@@ -31,6 +31,10 @@ When an approved VPN request is resolved, its expiry date is set from the start 
 An approval nobody has decided after 2 working days (Monday to Friday, both settings in the database) gets one reminder
 email to the approver, sent by a background job that checks every 15 minutes and never sends it twice. The Pending
 Approvals card shows a "Waiting too long" flag from the same moment.
+Files can be attached on the request form and later on the request page (up to 5 files, 5 MB each; PNG, JPG, JPEG, PDF,
+TXT or LOG). The type is checked from the contents in the browser and again on the server, a file name is cleaned of
+path characters, and the bytes are stored outside the web root under a random name in the `uploads` volume, so they
+survive a restart. There is no public link: a download goes through the API, which checks access to the request.
 
 ## Architecture
 
@@ -177,7 +181,7 @@ The 80% service-layer coverage target is tracked, not enforced.
 
 ## Known issues
 
-- Attachments arrive later in Sprint 3. The "waiting too long" flag will also appear on the Admin Dashboard in Sprint 4.
+- The "waiting too long" flag will also appear on the Admin Dashboard in Sprint 4. Files are not scanned for malware yet (Sprint 4 hardening).
 - `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
 - No Content-Security-Policy yet (Sprint 4 hardening).
 - There is no Admin unlock screen yet; unlock a locked user in the database (Sprint 4, US-2.3).
