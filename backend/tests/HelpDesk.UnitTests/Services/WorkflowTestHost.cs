@@ -47,6 +47,7 @@ public sealed class WorkflowTestHost
         Workflow = new RequestWorkflowService(db, Requests, approvalService, settings, clock, notifier);
         Approvals = new ApprovalDecisionService(db, Requests, assignment, settings, clock, notifier);
         Comments = new CommentService(db, clock);
+        Reminders = new ApprovalReminderService(db, settings, clock, notifier, NullLogger<ApprovalReminderService>.Instance);
     }
 
     public AppDbContext Db { get; }
@@ -63,6 +64,8 @@ public sealed class WorkflowTestHost
     public ApprovalDecisionService Approvals { get; }
 
     public CommentService Comments { get; }
+
+    public ApprovalReminderService Reminders { get; }
 
     public static async Task<WorkflowTestHost> CreateAsync()
     {
@@ -95,6 +98,7 @@ public sealed class WorkflowTestHost
         var settings = new Mock<ISettingsService>();
         settings.Setup(s => s.GetInt(SettingKeys.SlaAtRiskPercent)).Returns(80);
         settings.Setup(s => s.GetInt(SettingKeys.ApprovalReminderAfterWorkingDays)).Returns(2);
+        settings.Setup(s => s.GetString(SettingKeys.CalendarWorkingDays)).Returns("Mon,Tue,Wed,Thu,Fri");
         settings
             .Setup(s => s.GetSlaTargetMinutes(It.IsAny<Priority>()))
             .Returns((Priority priority) => priority switch
