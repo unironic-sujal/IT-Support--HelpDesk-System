@@ -1,10 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { HistoryEntry, RequestComment, RequestDetail } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
+import { AttachmentsService } from '../core/api/attachments.service';
+import { DEFAULT_ATTACHMENT_RULES } from './attachments/attachment-rules';
 import { AuthService } from '../core/auth/auth.service';
 import { RequestDetailPage } from './request-detail-page';
 
@@ -116,6 +119,7 @@ async function render(service: Partial<RequestsService>, role = 'Requester') {
     providers: [
       provideRouter([]),
       { provide: RequestsService, useValue: { getComments: () => of([]), ...service } },
+      { provide: AttachmentsService, useValue: { rules: signal(DEFAULT_ATTACHMENT_RULES), loadRules: () => undefined, list: () => of([]) } },
       {
         provide: AuthService,
         useValue: { user: () => ({ role }), landingPath: () => '/my-requests' },
@@ -305,6 +309,17 @@ describe('RequestDetailPage', () => {
     lastFixture.detectChanges();
 
     expect(reject).not.toHaveBeenCalled();
+  });
+
+  it('shows the attachments card, with the picker only to someone who may attach', async () => {
+    const plain = await render({ getById: () => of(detail), getHistory: () => of(history) });
+    expect(find(plain, 'attachments-card')).not.toBeNull();
+    expect(find(plain, 'attachment-picker')).toBeNull();
+  });
+
+  it('offers the picker when the API allows Attach', async () => {
+    const element = await render({ getById: () => of({ ...detail, actions: ['Comment', 'Attach'] }), getHistory: () => of(history) });
+    expect(find(element, 'attachment-picker')).not.toBeNull();
   });
 
   it('offers an Admin the assign card with the Assignees and their workload', async () => {

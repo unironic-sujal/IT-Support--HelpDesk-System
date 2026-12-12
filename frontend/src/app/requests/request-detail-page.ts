@@ -17,6 +17,7 @@ import { EmptyState, ErrorState } from '../shared/ui/state-panels';
 import { SLA_TONE_TEXT } from '../shared/ui/sla-text';
 import { ApproverType, HoldReason, RequestStatus } from '../core/api/requests.models';
 import { AssignCard } from './detail/assign-card';
+import { AttachmentsCard } from './attachments/attachments-card';
 import { ConversationPanel } from './detail/conversation-panel';
 import { PriorityCard } from './detail/priority-card';
 import { WorkflowPanel, WorkflowPanelKind } from './detail/workflow-panel';
@@ -42,7 +43,7 @@ const APPROVER_ROLE: Record<ApproverType, string> = {
 
 @Component({
   selector: 'app-request-detail-page',
-  imports: [AssignCard, ConversationPanel, DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, PriorityCard, RouterLink, StatusBadge, WorkflowPanel],
+  imports: [AssignCard, AttachmentsCard, ConversationPanel, DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, PriorityCard, RouterLink, StatusBadge, WorkflowPanel],
   templateUrl: './request-detail-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
