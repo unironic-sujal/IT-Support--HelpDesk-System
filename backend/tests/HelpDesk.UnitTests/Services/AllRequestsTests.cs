@@ -124,7 +124,7 @@ public class AllRequestsTests
 
         var summary = await host.Requests.GetAllSummaryAsync(default);
 
-        Assert.Equal(new AllRequestsSummaryDto(3, 1, 0, 1), summary);
+        Assert.Equal(new AllRequestsSummaryDto(3, 2, 1, 0, 0, 0, 1, 0, 1), summary);
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public class AllRequestsTests
     {
         var host = await CreateAsync();
 
-        Assert.Equal(new AllRequestsSummaryDto(0, 0, 0, 0), await host.Requests.GetAllSummaryAsync(default));
+        Assert.Equal(new AllRequestsSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0), await host.Requests.GetAllSummaryAsync(default));
         Assert.Empty((await host.Requests.GetAllAsync(new AllRequestsQuery(), default)).Items);
     }
 
