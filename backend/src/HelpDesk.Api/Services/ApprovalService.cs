@@ -16,6 +16,12 @@ public interface IApprovalService
     /// saved: the caller saves it together with the request. The request has no Assignee and its SLA clock does not run.
     /// </summary>
     Task<RequestApproval> StartAsync(Request request, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// An Assignee (or Admin) put an In Progress request on hold for approval (US-9.7). An Admin decides. Adds the approval
+    /// and its history entry; the caller has already changed the status and saves everything together.
+    /// </summary>
+    Task<RequestApproval> StartHoldAsync(Request request, int actorId, DateTimeOffset now, CancellationToken cancellationToken);
 }
 
 public sealed class ApprovalService(AppDbContext db) : IApprovalService
@@ -61,6 +67,44 @@ public sealed class ApprovalService(AppDbContext db) : IApprovalService
         return approval;
     }
 
+    public async Task<RequestApproval> StartHoldAsync(Request request, int actorId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var admin = await FirstAdminAsync(request.RequesterId, cancellationToken)
+            ?? throw new ConflictException("No Admin is available to approve this request right now. Please try again later.");
+        var actorName = await db.Users.Where(user => user.Id == actorId).Select(user => user.FullName).FirstAsync(cancellationToken);
+
+        var approval = new RequestApproval
+        {
+            RequestId = request.Id,
+            Kind = ApprovalKind.AssigneeHold,
+            ApproverId = admin.Id,
+            ApproverType = ApproverType.Admin,
+            RequestedAt = now,
+        };
+        db.RequestApprovals.Add(approval);
+
+        db.RequestHistories.Add(new RequestHistory
+        {
+            RequestId = request.Id,
+            EventType = HistoryEventType.ApprovalRequested,
+            NewValue = admin.FullName,
+            Reason = $"Asked by {actorName}; an Admin decides",
+            ActorUserId = actorId,
+            CreatedAt = now,
+        });
+
+        return approval;
+    }
+
+    private Task<ApplicationUser?> FirstAdminAsync(int requesterId, CancellationToken cancellationToken) =>
+        db.Users
+            .Where(user => user.IsActive
+                && user.Id != requesterId
+                && db.UserRoles.Any(userRole => userRole.UserId == user.Id
+                    && db.Roles.Any(role => role.Id == userRole.RoleId && role.Name == Roles.Admin)))
+            .OrderBy(user => user.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
     private async Task<(ApplicationUser Approver, ApproverType Type)> ChooseApproverAsync(int requesterId, CancellationToken cancellationToken)
     {
         var managerId = await db.Users
@@ -77,13 +121,7 @@ public sealed class ApprovalService(AppDbContext db) : IApprovalService
             }
         }
 
-        var admin = await db.Users
-            .Where(user => user.IsActive
-                && user.Id != requesterId
-                && db.UserRoles.Any(userRole => userRole.UserId == user.Id
-                    && db.Roles.Any(role => role.Id == userRole.RoleId && role.Name == Roles.Admin)))
-            .OrderBy(user => user.Id)
-            .FirstOrDefaultAsync(cancellationToken);
+        var admin = await FirstAdminAsync(requesterId, cancellationToken);
 
         return admin is null
             ? throw new ConflictException("Nobody is available to approve this request right now. Please try again later or contact support.")

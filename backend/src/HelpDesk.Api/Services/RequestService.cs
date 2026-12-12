@@ -88,34 +88,11 @@ public sealed class RequestService(
         }
         else
         {
-            await SaveWithAssignmentAsync(request, now, cancellationToken);
+            await assignment.SaveWithAssignmentAsync(request, now, null, cancellationToken);
         }
 
         await notifier.RequestCreatedAsync(request.Id);
         return await LoadDetailAsync(requesterId, Roles.Requester, request.Id, cancellationToken);
-    }
-
-    /// <summary>
-    /// Counts each candidate's open requests, picks one and saves the new request inside one transaction, behind a
-    /// database lock, so two requests created at the same moment cannot both pick the same Assignee (US-8.1 AC5).
-    /// </summary>
-    private async Task SaveWithAssignmentAsync(Request request, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        if (!db.Database.IsRelational())
-        {
-            await assignment.AssignAsync(request, now, cancellationToken);
-            await db.SaveChangesAsync(cancellationToken);
-            return;
-        }
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await db.Database.ExecuteSqlRawAsync(
-            "EXEC sp_getapplock @Resource = 'HelpDesk.AutoAssign', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;",
-            cancellationToken);
-
-        await assignment.AssignAsync(request, now, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<PagedResult<RequestListItemDto>> GetMineAsync(int requesterId, RequestListQuery query, CancellationToken cancellationToken)
@@ -377,7 +354,15 @@ public sealed class RequestService(
         var isApprover = await db.IsApproverAsync(request.Id, userId, cancellationToken);
         var now = clock.GetUtcNow();
         var sla = SlaCalculator.Evaluate(request, now, settings.GetInt(SettingKeys.SlaAtRiskPercent));
-        var state = new RequestState(request.Status, request.HoldReason, request.ResolutionType, request.RequesterId, request.AssigneeId, request.Priority, isApprover);
+        var pendingApproverId = await db.RequestApprovals
+            .AsNoTracking()
+            .Where(approval => approval.RequestId == request.Id && approval.Decision == ApprovalDecision.Pending)
+            .Select(approval => (int?)approval.ApproverId)
+            .FirstOrDefaultAsync(cancellationToken);
+        var canDecide = pendingApproverId is not null
+            && userId != request.RequesterId
+            && (role == Roles.Admin || pendingApproverId == userId);
+        var state = new RequestState(request.Status, request.HoldReason, request.ResolutionType, request.RequesterId, request.AssigneeId, request.Priority, isApprover, canDecide);
         var actions = RequestPermissions.ActionsFor(state, userId, role);
         var priorityOptions = actions.Contains(RequestAction.ChangePriority)
             ? Enum.GetValues<Priority>()

@@ -73,6 +73,35 @@ public sealed record ApprovalDto(
     string? DecisionReason,
     string? AiSummary);
 
+/// <summary>A request waiting for the signed-in user's decision, with what they need to decide (US-9.2).</summary>
+public sealed record PendingApprovalDto(
+    int ApprovalId,
+    int RequestId,
+    string Reference,
+    string Title,
+    string SubCategory,
+    string RequesterName,
+    ApprovalKind Kind,
+    ApproverType ApproverType,
+    DateTimeOffset RequestedAt,
+    string? RequestedByAssigneeName,
+    string Justification,
+    string? TargetSystem,
+    DateOnly? VpnStartDate,
+    int? VpnDurationMonths,
+    DateOnly? VpnEndDate,
+    string? AiSummary,
+    string RowVersion);
+
+/// <summary>What the Pending Approvals screen and the menu need: whether to show it, and how many wait.</summary>
+public sealed record ApprovalSummaryDto(bool CanApprove, int PendingCount, int ReminderAfterWorkingDays);
+
+/// <summary>The approver approves. The reason is optional (US-9.4 AC1).</summary>
+public sealed record ApproveRequestDto(string? Reason, string? RowVersion);
+
+/// <summary>A rejection always carries the reason (US-9.5 AC1).</summary>
+public sealed record RejectRequestDto(string Reason, string? RowVersion);
+
 /// <summary>An Assignee an Admin can give the request to, with their current workload.</summary>
 public sealed record AssigneeOptionDto(int Id, string FullName, int OpenRequests, bool IsAvailable, bool IsCurrent);
 

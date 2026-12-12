@@ -20,7 +20,7 @@ public sealed class CommentService(AppDbContext db, TimeProvider clock) : IComme
 {
     public async Task<IReadOnlyList<CommentDto>> ListAsync(int userId, string role, int requestId, CancellationToken cancellationToken)
     {
-        await EnsureAccessAsync(userId, role, requestId, cancellationToken);
+        _ = await EnsureAccessAsync(userId, role, requestId, cancellationToken);
 
         var staffView = RequestPermissions.IsStaff(role);
 
@@ -30,7 +30,12 @@ public sealed class CommentService(AppDbContext db, TimeProvider clock) : IComme
 
     public async Task<CommentDto> AddAsync(int userId, string role, int requestId, AddCommentDto dto, CancellationToken cancellationToken)
     {
-        await EnsureAccessAsync(userId, role, requestId, cancellationToken);
+        var requesterId = await EnsureAccessAsync(userId, role, requestId, cancellationToken);
+
+        if (!RequestPermissions.IsStaff(role) && requesterId != userId)
+        {
+            throw new ForbiddenException("Only the requester or support staff can reply on a request.");
+        }
 
         if (dto.IsInternal && !RequestPermissions.IsStaff(role))
         {
@@ -66,7 +71,7 @@ public sealed class CommentService(AppDbContext db, TimeProvider clock) : IComme
             comment.IsInternal,
             comment.CreatedAt);
 
-    private async Task EnsureAccessAsync(int userId, string role, int requestId, CancellationToken cancellationToken)
+    private async Task<int> EnsureAccessAsync(int userId, string role, int requestId, CancellationToken cancellationToken)
     {
         var owner = await db.Requests
             .AsNoTracking()
@@ -79,5 +84,7 @@ public sealed class CommentService(AppDbContext db, TimeProvider clock) : IComme
         {
             throw new NotFoundException("Request not found.");
         }
+
+        return owner.RequesterId;
     }
 }
