@@ -158,6 +158,38 @@ export interface AssignedRequestItem {
   createdAt: string;
 }
 
+export type AdminQuickView = 'All' | 'Unassigned' | 'WaitingForApproval' | 'Overdue';
+
+/** The shared list filters plus the ones only an Admin has. */
+export interface AllRequestsFilters extends RequestListFilters {
+  view: AdminQuickView;
+  assigneeId: number | null;
+}
+
+export const DEFAULT_ALL_FILTERS: AllRequestsFilters = { ...DEFAULT_LIST_FILTERS, view: 'All', assigneeId: null };
+
+export interface AllRequestItem {
+  id: number;
+  reference: string;
+  title: string;
+  subCategory: string;
+  requesterName: string;
+  priority: Priority;
+  status: RequestStatus;
+  holdReason: HoldReason | null;
+  assigneeId: number | null;
+  assigneeName: string | null;
+  isOverdue: boolean;
+  createdAt: string;
+}
+
+export interface AllRequestsSummary {
+  all: number;
+  unassigned: number;
+  waitingForApproval: number;
+  overdue: number;
+}
+
 export interface AssignedSummary {
   open: number;
   atRisk: number;
