@@ -22,6 +22,24 @@ public sealed class RecordingOutbox : IEmailOutbox
     public void Enqueue(OutboundEmail email) => Sent.Add(email);
 }
 
+/// <summary>Keeps attachment bytes in memory, so tests can see what was stored and what was not.</summary>
+public sealed class InMemoryStorage : HelpDesk.Api.Services.Attachments.IAttachmentStorage
+{
+    public Dictionary<string, byte[]> Files { get; } = [];
+
+    public Task SaveAsync(string storedName, byte[] content, CancellationToken cancellationToken)
+    {
+        Files[storedName] = content;
+        return Task.CompletedTask;
+    }
+
+    public Stream? Open(string storedName) => Files.TryGetValue(storedName, out var bytes) ? new MemoryStream(bytes) : null;
+
+    public void Delete(string storedName) => Files.Remove(storedName);
+
+    public void Clear() => Files.Clear();
+}
+
 /// <summary>An in-memory database with one user per role, a fixed clock and the services under test.</summary>
 public sealed class WorkflowTestHost
 {
@@ -47,6 +65,8 @@ public sealed class WorkflowTestHost
         Workflow = new RequestWorkflowService(db, Requests, approvalService, settings, clock, notifier);
         Approvals = new ApprovalDecisionService(db, Requests, assignment, settings, clock, notifier);
         Comments = new CommentService(db, clock);
+        Storage = new InMemoryStorage();
+        Attachments = new AttachmentService(db, Storage, settings, clock, NullLogger<AttachmentService>.Instance);
         Reminders = new ApprovalReminderService(db, settings, clock, notifier, NullLogger<ApprovalReminderService>.Instance);
     }
 
@@ -66,6 +86,10 @@ public sealed class WorkflowTestHost
     public CommentService Comments { get; }
 
     public ApprovalReminderService Reminders { get; }
+
+    public InMemoryStorage Storage { get; }
+
+    public AttachmentService Attachments { get; }
 
     public static async Task<WorkflowTestHost> CreateAsync()
     {
@@ -98,6 +122,9 @@ public sealed class WorkflowTestHost
         var settings = new Mock<ISettingsService>();
         settings.Setup(s => s.GetInt(SettingKeys.SlaAtRiskPercent)).Returns(80);
         settings.Setup(s => s.GetInt(SettingKeys.ApprovalReminderAfterWorkingDays)).Returns(2);
+        settings.Setup(s => s.GetInt(SettingKeys.UploadMaxFileSizeBytes)).Returns(5 * 1024 * 1024);
+        settings.Setup(s => s.GetInt(SettingKeys.UploadMaxFilesPerRequest)).Returns(5);
+        settings.Setup(s => s.GetString(SettingKeys.UploadAllowedExtensions)).Returns("png,jpg,jpeg,pdf,txt,log");
         settings.Setup(s => s.GetString(SettingKeys.CalendarWorkingDays)).Returns("Mon,Tue,Wed,Thu,Fri");
         settings
             .Setup(s => s.GetSlaTargetMinutes(It.IsAny<Priority>()))

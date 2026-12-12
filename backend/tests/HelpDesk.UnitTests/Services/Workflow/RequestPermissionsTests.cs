@@ -41,7 +41,7 @@ public class RequestPermissionsTests
     {
         var actions = RequestPermissions.ActionsFor(State(RequestStatus.New), Sam, Roles.Assignee);
 
-        Assert.Equal(new[] { RequestAction.Start, RequestAction.ChangePriority, RequestAction.AddInternalNote, RequestAction.Comment }, actions);
+        Assert.Equal(new[] { RequestAction.Start, RequestAction.ChangePriority, RequestAction.AddInternalNote, RequestAction.Comment, RequestAction.Attach }, actions);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class RequestPermissionsTests
         var actions = RequestPermissions.ActionsFor(State(RequestStatus.InProgress), Sam, Roles.Assignee);
 
         Assert.Equal(
-            new[] { RequestAction.Hold, RequestAction.Resolve, RequestAction.ChangePriority, RequestAction.AddInternalNote, RequestAction.Comment },
+            new[] { RequestAction.Hold, RequestAction.Resolve, RequestAction.ChangePriority, RequestAction.AddInternalNote, RequestAction.Comment, RequestAction.Attach },
             actions);
     }
 
@@ -100,7 +100,7 @@ public class RequestPermissionsTests
     [Fact]
     public void A_requester_never_gets_workflow_actions_on_an_open_request()
     {
-        Assert.Equal(new[] { RequestAction.Comment }, RequestPermissions.ActionsFor(State(RequestStatus.InProgress), Ravi, Roles.Requester));
+        Assert.Equal(new[] { RequestAction.Comment, RequestAction.Attach }, RequestPermissions.ActionsFor(State(RequestStatus.InProgress), Ravi, Roles.Requester));
     }
 
     [Fact]
@@ -125,5 +125,29 @@ public class RequestPermissionsTests
     {
         Assert.Empty(RequestPermissions.ActionsFor(State(RequestStatus.InProgress), Neha, Roles.Assignee));
         Assert.Empty(RequestPermissions.ActionsFor(State(RequestStatus.Resolved, resolution: ResolutionType.Completed), Priya, Roles.Requester));
+    }
+
+    [Theory]
+    [InlineData(RequestStatus.New, Ravi, Roles.Requester, true)]
+    [InlineData(RequestStatus.InProgress, Ravi, Roles.Requester, true)]
+    [InlineData(RequestStatus.BlockedWaitingForApproval, Ravi, Roles.Requester, true)]
+    [InlineData(RequestStatus.Resolved, Ravi, Roles.Requester, false)]
+    [InlineData(RequestStatus.InProgress, Sam, Roles.Assignee, true)]
+    [InlineData(RequestStatus.Resolved, Sam, Roles.Assignee, false)]
+    [InlineData(RequestStatus.InProgress, Asha, Roles.Admin, true)]
+    [InlineData(RequestStatus.Resolved, Asha, Roles.Admin, false)]
+    [InlineData(RequestStatus.InProgress, Neha, Roles.Assignee, false)]
+    [InlineData(RequestStatus.InProgress, Priya, Roles.Requester, false)]
+    public void Files_can_be_added_by_the_requester_the_assignee_and_an_admin_while_the_request_is_open(RequestStatus status, int userId, string role, bool allowed)
+    {
+        Assert.Equal(allowed, RequestPermissions.CanAttach(status, Ravi, Sam, userId, role));
+    }
+
+    [Fact]
+    public void An_approver_reading_someone_elses_request_cannot_add_files()
+    {
+        var state = State(RequestStatus.BlockedWaitingForApproval) with { IsApprover = true, CanDecide = true };
+
+        Assert.DoesNotContain(RequestAction.Attach, RequestPermissions.ActionsFor(state, WorkflowTestHost.Meera, Roles.Requester));
     }
 }

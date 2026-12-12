@@ -324,7 +324,7 @@ public class RequestWorkflowServiceTests
         var asRequester = await host.Requests.GetByIdAsync(Ravi, Roles.Requester, id, default);
 
         Assert.Contains(RequestAction.Resolve, asAssignee.Actions);
-        Assert.Equal(new[] { RequestAction.Comment }, asRequester.Actions);
+        Assert.Equal(new[] { RequestAction.Comment, RequestAction.Attach }, asRequester.Actions);
     }
 
     [Fact]
