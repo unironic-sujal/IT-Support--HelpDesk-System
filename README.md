@@ -28,6 +28,9 @@ request page. Approving starts the work: the request goes to an available Assign
 Requester is emailed. Rejecting needs a reason, closes the request, tells the Requester, and a rejected request cannot be
 reopened. An Assignee can also hold a request for an Admin's approval; approving resumes it with the same Assignee.
 When an approved VPN request is resolved, its expiry date is set from the start date and the number of months.
+An approval nobody has decided after 2 working days (Monday to Friday, both settings in the database) gets one reminder
+email to the approver, sent by a background job that checks every 15 minutes and never sends it twice. The Pending
+Approvals card shows a "Waiting too long" flag from the same moment.
 
 ## Architecture
 
@@ -174,7 +177,7 @@ The 80% service-layer coverage target is tracked, not enforced.
 
 ## Known issues
 
-- The reminder for an approval nobody has decided and attachments arrive later in Sprint 3.
+- Attachments arrive later in Sprint 3. The "waiting too long" flag will also appear on the Admin Dashboard in Sprint 4.
 - `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
 - No Content-Security-Policy yet (Sprint 4 hardening).
 - There is no Admin unlock screen yet; unlock a locked user in the database (Sprint 4, US-2.3).
