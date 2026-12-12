@@ -239,10 +239,13 @@ public sealed class RequestService(
     public async Task<PagedResult<AllRequestItemDto>> GetAllAsync(AllRequestsQuery query, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
+        var tooLong = query.View == AdminQuickView.ApprovalWaitingTooLong
+            ? await AdminQueue.ApprovalsWaitingTooLongAsync(db, settings, now, cancellationToken)
+            : [];
         var all = db.Requests
             .AsNoTracking()
             .ApplyFilters(query)
-            .ApplyQuickView(query.View, now);
+            .ApplyQuickView(query.View, now, tooLong);
 
         if (query.AssigneeId is { } assigneeId)
         {
@@ -275,19 +278,8 @@ public sealed class RequestService(
     public async Task<AllRequestsSummaryDto> GetAllSummaryAsync(CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        var counts = await db.Requests
-            .AsNoTracking()
-            .GroupBy(_ => 1)
-            .Select(group => new
-            {
-                All = group.Count(),
-                Unassigned = group.Count(request => request.AssigneeId == null && request.Status != RequestStatus.Resolved),
-                Waiting = group.Count(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Approval),
-                Overdue = group.Count(request => request.Status != RequestStatus.Resolved && request.SlaDueAt != null && request.SlaDueAt < now),
-            })
-            .FirstOrDefaultAsync(cancellationToken);
-
-        return counts is null ? new AllRequestsSummaryDto(0, 0, 0, 0) : new AllRequestsSummaryDto(counts.All, counts.Unassigned, counts.Waiting, counts.Overdue);
+        var tooLong = await AdminQueue.ApprovalsWaitingTooLongAsync(db, settings, now, cancellationToken);
+        return await AdminQueue.CountAsync(db, now, tooLong, cancellationToken);
     }
 
     public async Task<RequestDetailDto> GetByIdAsync(int userId, string role, int id, CancellationToken cancellationToken)

@@ -1,0 +1,63 @@
+using HelpDesk.Api.Domain.Enums;
+
+namespace HelpDesk.Api.Dtos;
+
+public sealed record StatusCountDto(RequestStatus Status, int Count);
+
+public sealed record PriorityCountDto(Priority Priority, int Count);
+
+/// <summary>An open request of an outage sub-category, shown on the Dashboard strip (US-14.6).</summary>
+public sealed record OutageDto(int Id, string Reference, string Title, int SubCategoryId, Priority Priority, string? AssigneeName, SlaState SlaState, int RemainingMinutes);
+
+/// <summary>An Assignee's load: open and overdue requests and whether they can take work (US-15.3).</summary>
+public sealed record WorkloadDto(int AssigneeId, string FullName, bool IsAvailable, int Open, int Overdue);
+
+/// <summary>An approved VPN grant that ends soon (US-15.4 AC1).</summary>
+public sealed record ExpiringVpnDto(int RequestId, string Reference, string RequesterName, string Title, DateOnly ExpiryDate, int DaysLeft);
+
+/// <summary>Everything the Operations Dashboard shows (US-15.1 to 15.4, US-14.6).</summary>
+public sealed record DashboardDto(
+    DateTimeOffset GeneratedAt,
+    AllRequestsSummaryDto Counts,
+    IReadOnlyList<StatusCountDto> ByStatus,
+    IReadOnlyList<PriorityCountDto> OpenByPriority,
+    IReadOnlyList<OutageDto> OpenOutages,
+    int ResolvedOutages,
+    IReadOnlyList<WorkloadDto> Workload,
+    IReadOnlyList<ExpiringVpnDto> ExpiringVpn,
+    int VpnExpiringWithinDays,
+    int? AverageResolveMinutes,
+    int AverageResolveWindowDays,
+    int ApprovalReminderAfterWorkingDays);
+
+public enum ReportGranularity
+{
+    Day,
+    Week,
+}
+
+/// <summary>The range of the volume report. Missing dates mean the last 30 days.</summary>
+public sealed class VolumeReportQuery
+{
+    public DateOnly? From { get; set; }
+
+    public DateOnly? To { get; set; }
+
+    public ReportGranularity Granularity { get; set; } = ReportGranularity.Day;
+}
+
+public sealed record VolumePointDto(DateOnly PeriodStart, int Created, int Resolved);
+
+public sealed record SubCategoryVolumeDto(int SubCategoryId, string Name, int Created, int ResolvedOfCreated, int? CompletionPercent, int? AverageResolveMinutes);
+
+/// <summary>Requests created and resolved over a range, per day or week and per sub-category (US-15.2, US-15.4 AC3).</summary>
+public sealed record VolumeReportDto(
+    DateOnly From,
+    DateOnly To,
+    ReportGranularity Granularity,
+    int Created,
+    int Resolved,
+    int? CompletionPercent,
+    int? AverageResolveMinutes,
+    IReadOnlyList<VolumePointDto> Points,
+    IReadOnlyList<SubCategoryVolumeDto> BySubCategory);

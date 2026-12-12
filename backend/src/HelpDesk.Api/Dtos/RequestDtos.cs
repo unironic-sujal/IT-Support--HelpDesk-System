@@ -149,6 +149,18 @@ public enum AdminQuickView
 
     /// <summary>Open requests whose SLA target has passed.</summary>
     Overdue,
+
+    /// <summary>Everything not resolved yet.</summary>
+    Open,
+
+    /// <summary>Open requests that used 80% of their SLA target but are not overdue yet.</summary>
+    AtRisk,
+
+    /// <summary>Requests that were reopened at least once.</summary>
+    Reopened,
+
+    /// <summary>Waiting for an approval that has gone past the reminder time (US-15.1 AC2).</summary>
+    ApprovalWaitingTooLong,
 }
 
 /// <summary>The filters only an Admin has (US-6.4 AC2), on top of the shared ones.</summary>
@@ -175,7 +187,16 @@ public sealed record AllRequestItemDto(
     DateTimeOffset CreatedAt);
 
 /// <summary>The counts on the quick-view tabs. They ignore the other filters.</summary>
-public sealed record AllRequestsSummaryDto(int All, int Unassigned, int WaitingForApproval, int Overdue);
+public sealed record AllRequestsSummaryDto(
+    int All,
+    int Open,
+    int Unassigned,
+    int WaitingForApproval,
+    int ApprovalWaitingTooLong,
+    int AtRisk,
+    int Overdue,
+    int Reopened,
+    int Resolved);
 
 /// <summary>The numbers shown above the Assigned Requests list.</summary>
 public sealed record AssignedSummaryDto(int Open, int AtRisk, int OnHold, int ResolvedThisWeek);

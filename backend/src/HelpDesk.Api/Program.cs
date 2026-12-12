@@ -38,6 +38,7 @@ builder.Services.AddScoped<IAssignmentService, AssignmentService>();
 builder.Services.AddScoped<IApprovalService, ApprovalService>();
 builder.Services.AddScoped<IApprovalDecisionService, ApprovalDecisionService>();
 builder.Services.AddScoped<IApprovalReminderService, ApprovalReminderService>();
+builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddHostedService<ApprovalReminderWorker>();
 builder.Services.AddScoped<IRequestNotifier, RequestNotifier>();
 builder.Services.AddScoped<IRoutingService, RoutingService>();
