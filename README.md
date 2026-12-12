@@ -7,7 +7,7 @@ Built solo as a training project (Batch 2027).
 
 Sprint 1 (sign in, raise a request, see it) is complete: login with lockout and rate limiting, JWT, role-based
 routes, request creation with priority and history, and Playwright API and UI tests that run in CI.
-Sprint 2 is under way. The API now has the status workflow (valid transitions, 409 for the rest, concurrent-edit
+Sprint 2 is complete. The API has the status workflow (valid transitions, 409 for the rest, concurrent-edit
 protection), reopen, priority changes with a reason, an SLA clock that pauses while a request is on hold,
 comments and internal notes, and automatic assignment to the least busy Assignee. The screens are in place too:
 the Assigned Requests queue (most urgent first, with live SLA text) and the request workbench with start, hold,
@@ -16,7 +16,9 @@ Emails go out for a new request, an assignment, every status change, a resolutio
 a reopen, and to the Admins when no Assignee is available. They are sent in the background, so a mail problem is
 logged and never breaks the action. Open them in smtp4dev.
 Admins have an Assignee Routing screen (who handles which sub-category, who is available) and can assign or reassign
-a request from its page.
+a request from its page. Sprint 3 has started with All Requests: every request in the system with quick views
+(Unassigned, Waiting for Approval, Overdue) and counts, filters for assignee, status, priority, sub-category and
+dates, and a shortcut to assign or reassign.
 
 ## Architecture
 
@@ -163,8 +165,7 @@ The 80% service-layer coverage target is tracked, not enforced.
 
 ## Known issues
 
-- Admins reach a request through its link (for example from the "no Assignee available" email) until the All Requests
-  screen arrives in Sprint 3. Approval emails come with approvals in Sprint 3. Attachments arrive in Sprint 3.
+- Approval emails come with approvals in Sprint 3. Attachments arrive in Sprint 3.
 - VPN Access requests are refused until Sprint 3 (US-14.1).
 - `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
 - No Content-Security-Policy yet (Sprint 4 hardening).
