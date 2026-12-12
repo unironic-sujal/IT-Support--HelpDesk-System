@@ -41,6 +41,12 @@ export const routes: Routes = [
         loadComponent: () => import('./requests/request-detail-page').then((m) => m.RequestDetailPage),
       },
       {
+        path: 'approvals',
+        title: 'Pending Approvals',
+        canActivate: [roleGuard('Requester', 'Admin')],
+        loadComponent: () => import('./approvals/pending-approvals-page').then((m) => m.PendingApprovalsPage),
+      },
+      {
         path: 'assigned',
         title: 'Assigned Requests',
         canActivate: [roleGuard('Assignee')],

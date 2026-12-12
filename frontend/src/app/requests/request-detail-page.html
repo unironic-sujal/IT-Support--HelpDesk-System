@@ -51,6 +51,18 @@
               Resolve request
             </button>
           }
+          @if (can('Approve')) {
+            <button type="button" class="btn-primary" [class.ring-2]="panel() === 'approve'" (click)="openPanel('approve')" data-testid="request-approve-btn">
+              <app-icon name="check" [size]="16" />
+              Approve &amp; auto-assign
+            </button>
+          }
+          @if (can('Reject')) {
+            <button type="button" class="btn-danger" (click)="openPanel('reject')" data-testid="request-reject-btn">
+              <app-icon name="close" [size]="16" />
+              Reject
+            </button>
+          }
           @if (can('Reopen')) {
             <button type="button" class="btn-secondary" (click)="openPanel('reopen')" data-testid="request-reopen-btn">
               <app-icon name="refresh" [size]="16" />

@@ -6,6 +6,8 @@ export interface NavItem {
   path: string;
   testId: string;
   icon?: IconName;
+  /** A count shown beside the label, for example the requests waiting for a decision. */
+  badge?: number;
 }
 
 /** The top navigation of each role. A link is added here when its screen exists. */
@@ -21,3 +23,6 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Assignee Routing', path: '/admin/routing', testId: 'nav-assignee-routing-link' },
   ],
 };
+
+/** The link to the approvals a person decides, shown only to people who decide any (managers and Admins). */
+export const APPROVALS_NAV_ITEM: NavItem = { label: 'Pending Approvals', path: '/approvals', testId: 'nav-pending-approvals-link' };

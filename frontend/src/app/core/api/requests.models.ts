@@ -2,7 +2,18 @@ export type Priority = 'Critical' | 'High' | 'Medium' | 'Low';
 export type RequestStatus = 'New' | 'InProgress' | 'BlockedWaitingForApproval' | 'Resolved';
 export type HoldReason = 'Approval' | 'Information' | 'ThirdParty';
 export type SlaState = 'OnTrack' | 'AtRisk' | 'Overdue' | 'Paused' | 'Met' | 'Breached';
-export type RequestAction = 'Start' | 'Hold' | 'Resume' | 'Resolve' | 'Reopen' | 'ChangePriority' | 'AddInternalNote' | 'Assign';
+export type RequestAction =
+  | 'Start'
+  | 'Hold'
+  | 'Resume'
+  | 'Resolve'
+  | 'Reopen'
+  | 'ChangePriority'
+  | 'AddInternalNote'
+  | 'Assign'
+  | 'Approve'
+  | 'Reject'
+  | 'Comment';
 export type FieldRule = 'Hidden' | 'Optional' | 'Required';
 export type DeviceType = 'Laptop' | 'Desktop' | 'Monitor' | 'Printer' | 'Mobile' | 'Other';
 
@@ -254,4 +265,36 @@ export interface MyRequestsSummary {
   active: number;
   waitingForResponse: number;
   resolvedLast30Days: number;
+}
+
+export type ApprovalKind = 'SubCategoryApproval' | 'AssigneeHold';
+
+/** A request waiting for the signed-in user's decision, with what they need to decide. */
+export interface PendingApproval {
+  approvalId: number;
+  requestId: number;
+  reference: string;
+  title: string;
+  subCategory: string;
+  requesterName: string;
+  kind: ApprovalKind;
+  approverType: ApproverType;
+  requestedAt: string;
+  /** For an Assignee's hold: who asked. */
+  requestedByAssigneeName: string | null;
+  /** What the requester wrote: the VPN reason, or else the description. */
+  justification: string;
+  targetSystem: string | null;
+  vpnStartDate: string | null;
+  vpnDurationMonths: number | null;
+  vpnEndDate: string | null;
+  /** Plain text, shown with an "AI-generated" label. */
+  aiSummary: string | null;
+  rowVersion: string;
+}
+
+export interface ApprovalSummary {
+  canApprove: boolean;
+  pendingCount: number;
+  reminderAfterWorkingDays: number;
 }

@@ -69,6 +69,14 @@ export class RequestsService {
     return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/reopen`, { reason, rowVersion });
   }
 
+  approve(id: number, reason: string | null, rowVersion: string | null): Observable<RequestDetail> {
+    return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/approve`, { reason, rowVersion });
+  }
+
+  reject(id: number, reason: string, rowVersion: string | null): Observable<RequestDetail> {
+    return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/reject`, { reason, rowVersion });
+  }
+
   changePriority(id: number, payload: ChangePriorityPayload): Observable<RequestDetail> {
     return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/priority`, payload);
   }
