@@ -161,6 +161,47 @@
               ></textarea>
             </app-field>
 
+            <div class="flex flex-col gap-gutter-sm" data-testid="new-request-reason-check">
+              <div class="flex flex-wrap items-center gap-gutter-sm">
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  [disabled]="checkingReason() || !form.controls.vpnReason.value.trim()"
+                  (click)="checkReason()"
+                  data-testid="new-request-reason-check-btn"
+                >
+                  <app-icon name="auto_awesome" [size]="18" />
+                  {{ checkingReason() ? 'Checking...' : 'Check my reason' }}
+                </button>
+                <span class="font-body text-body-sm text-on-surface-variant">Optional. It only gives advice and never blocks your request.</span>
+              </div>
+
+              <div aria-live="polite">
+                @if (reasonCheck(); as check) {
+                  <div
+                    class="flex items-start gap-gutter-sm rounded-sm px-gutter-md py-gutter-sm"
+                    [class]="check.isClear ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container'"
+                    data-testid="new-request-reason-check-result"
+                  >
+                    <app-icon [name]="check.isClear ? 'check_circle' : 'warning'" [size]="18" class="mt-0.5" />
+                    <div class="flex flex-col gap-gutter-xs">
+                      <p class="font-label text-label-lg" data-testid="new-request-reason-check-verdict-text">
+                        {{ check.isClear ? 'Your reason looks clear' : 'Your reason could be clearer' }}
+                        <span class="ml-gutter-xs rounded-sm bg-surface/60 px-gutter-xs font-label text-label-md" data-testid="new-request-reason-check-label-text">{{ check.label }}</span>
+                      </p>
+                      <p class="font-body text-body-md" data-testid="new-request-reason-check-tip-text">{{ check.tip }}</p>
+                      @if (!check.isClear) {
+                        <p class="font-body text-body-sm" data-testid="new-request-reason-check-submit-text">Please improve it if you can. You can still submit your request as it is.</p>
+                      }
+                    </div>
+                  </div>
+                }
+                @if (reasonCheckNote(); as note) {
+                  <p class="font-body text-body-sm text-on-surface-variant" data-testid="new-request-reason-check-note-text">{{ note }}</p>
+                }
+              </div>
+            </div>
+
             <div class="flex items-start gap-gutter-sm rounded-sm bg-surface-container-low px-gutter-md py-gutter-sm">
               <app-icon name="info" [size]="18" class="mt-0.5 text-primary" />
               <p class="font-body text-body-sm text-on-surface-variant" data-testid="new-request-vpn-note-text">

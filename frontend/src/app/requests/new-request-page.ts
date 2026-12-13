@@ -3,9 +3,10 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize, startWith } from 'rxjs';
+import { Subject, finalize, startWith, takeUntil } from 'rxjs';
 import { toApiProblem } from '../core/api/api-problem';
 import { applyServerErrors } from '../core/api/apply-server-errors';
+import { AiService } from '../core/api/ai.service';
 import { CatalogService } from '../core/api/catalog.service';
 import {
   CategoryInfo,
@@ -13,6 +14,7 @@ import {
   DEVICE_TYPES,
   DeviceType,
   FieldRule,
+  ReasonCheck,
   SubCategory,
 } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
@@ -37,6 +39,7 @@ import { ASSET_TAG_PATTERN, VPN_MAX_MONTHS, VPN_MONTH_CHOICES, planFields, today
 export class NewRequestPage {
   private readonly formBuilder = inject(NonNullableFormBuilder);
   private readonly catalog = inject(CatalogService);
+  private readonly ai = inject(AiService);
   private readonly requestsService = inject(RequestsService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -55,6 +58,11 @@ export class NewRequestPage {
   protected readonly selected = signal<SubCategory | null>(null);
   protected readonly plan = computed(() => planFields(this.selected()));
   protected readonly submitting = signal(false);
+  /** The advice for the VPN reason. It never blocks the form: the fixed rules above are always checked by the code (US-11.3 AC2). */
+  protected readonly reasonCheck = signal<ReasonCheck | null>(null);
+  protected readonly checkingReason = signal(false);
+  protected readonly reasonCheckNote = signal<string | null>(null);
+  private readonly reasonChanged$ = new Subject<void>();
   /** Files that passed the check and are sent once the request exists. */
   protected readonly attachments = signal<File[]>([]);
   protected readonly loadError = signal<string | null>(null);
@@ -88,6 +96,10 @@ export class NewRequestPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((id) => this.onSubCategoryChange(id));
 
+    this.form.controls.vpnReason.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.resetReasonCheck());
+
     this.catalog.getCategory().subscribe({ next: (item) => this.category.set(item), error: () => undefined });
     this.catalog.getSubCategories().subscribe({
       next: (items) => {
@@ -118,6 +130,41 @@ export class NewRequestPage {
     }
 
     return notes.join(' ');
+  }
+
+  /** "Check my reason": asks the API, which asks the AI. A failure shows nothing and the form submits as usual (US-11.3 AC3). */
+  protected checkReason(): void {
+    const reason = this.form.controls.vpnReason.value.trim();
+    const subCategoryId = this.selected()?.id;
+    if (!reason || subCategoryId === undefined || this.checkingReason()) {
+      return;
+    }
+
+    this.reasonCheck.set(null);
+    this.reasonCheckNote.set(null);
+    this.checkingReason.set(true);
+    this.ai
+      .checkReason(reason, subCategoryId)
+      .pipe(
+        takeUntil(this.reasonChanged$),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.checkingReason.set(false)),
+      )
+      .subscribe({
+        next: (result) => this.reasonCheck.set(result.available && result.tip ? result : null),
+        error: (error: unknown) => {
+          if (toApiProblem(error).status === 429) {
+            this.reasonCheckNote.set('You have checked many times in a short while. Try again in a minute. You can submit your request as it is.');
+          }
+        },
+      });
+  }
+
+  private resetReasonCheck(): void {
+    this.reasonChanged$.next();
+    this.reasonCheck.set(null);
+    this.reasonCheckNote.set(null);
+    this.checkingReason.set(false);
   }
 
   protected counter(value: string, max: number): string {
@@ -193,6 +240,7 @@ export class NewRequestPage {
   private onSubCategoryChange(id: number | null): void {
     const subCategory = this.subCategories().find((item) => item.id === id) ?? null;
     this.selected.set(subCategory);
+    this.resetReasonCheck();
 
     const plan = planFields(subCategory);
     this.applyRule(this.form.controls.assetTag, plan.assetTag, [Validators.pattern(ASSET_TAG_PATTERN)]);
