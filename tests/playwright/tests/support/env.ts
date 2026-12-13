@@ -31,3 +31,7 @@ export function assigneeCredentials(fullName: string): Credentials {
   const first = fullName.split(' ')[0].toLowerCase();
   return { email: `${first}.assignee@helpdesk.local`, password: users.assignee.password };
 }
+
+
+/** Where the web app (nginx) is served. Its answers carry the page headers, and it forwards /api to the API. */
+export const webUrl = process.env['BASE_URL'] ?? 'http://localhost:8080';
