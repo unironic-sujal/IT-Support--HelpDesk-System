@@ -229,6 +229,27 @@ test.describe('Admin catalogue management', () => {
     expect((await raise(request, item.id)).status()).toBe(201);
   });
 
+  test('a deactivated sub-category stays in the list filter options, marked inactive, while the pick list drops it', async ({ request }) => {
+    const item = await create(request);
+    await raise(request, item.id);
+    expect((await edit(request, item, { isActive: false })).status()).toBe(200);
+
+    for (const headers of [admin, requester]) {
+      const response = await request.get(`${apiUrl}/api/subcategories/filter-options`, { headers });
+      expect(response.status()).toBe(200);
+      const options = (await response.json()) as { id: number; name: string; isActive: boolean }[];
+      expect(options.find((entry) => entry.id === item.id)).toEqual({ id: item.id, name: item.name, isActive: false });
+      expect(options.find((entry) => entry.id === SubCategory.Hardware)).toMatchObject({ name: 'Hardware', isActive: true });
+    }
+
+    expect(await publicNames(request)).not.toContain(item.name);
+    expect((await request.get(`${apiUrl}/api/subcategories/filter-options`)).status()).toBe(401);
+
+    const filtered = await request.get(`${apiUrl}/api/requests/all?subCategoryId=${item.id}`, { headers: admin });
+    expect(filtered.status()).toBe(200);
+    expect(((await filtered.json()) as { totalCount: number }).totalCount).toBe(1);
+  });
+
   test('deleting a sub-category that requests use deactivates it instead; one nobody used is removed', async ({ request }) => {
     const used = await create(request);
     await raise(request, used.id);

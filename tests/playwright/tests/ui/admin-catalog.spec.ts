@@ -226,6 +226,31 @@ test.describe('Admin catalogue screen', () => {
     await expect(page.getByTestId('new-request-subcategory-select').locator('option', { hasText: item.name })).toHaveCount(0);
   });
 
+  test('the Admin can still filter All Requests by a deactivated sub-category', async ({ page, request }) => {
+    const item = await makeSubCategory(request);
+    await raiseAgainst(request, item.id);
+    await raiseAgainst(request, item.id);
+    await signInAs(page, users.admin, '10.103.28.1');
+    await page.goto('/admin/sub-categories');
+    await page.getByTestId('subcats-row').filter({ hasText: item.name }).getByTestId('subcats-toggle-btn').click();
+    await expect(page.getByTestId('toast-text').filter({ hasText: `${item.name} was deactivated.` })).toBeVisible();
+
+    await page.goto('/admin/requests');
+    const filter = page.getByTestId('filter-subcategory-select');
+    await expect(filter.locator('option', { hasText: `${item.name} (inactive)` })).toHaveCount(1);
+    await filter.selectOption({ label: `${item.name} (inactive)` });
+    await expect(page).toHaveURL(new RegExp(`subCategoryId=${item.id}`));
+    await expect(page.getByTestId('all-requests-row')).toHaveCount(2);
+
+    // Active ones carry no suffix, and Requesters still cannot raise a new request in it.
+    await expect(filter.locator('option', { hasText: /^Hardware$/ })).toHaveCount(1);
+    await signInAs(page, users.requester, '10.103.28.2');
+    await page.goto('/requests/new');
+    await expect(page.getByTestId('new-request-subcategory-select').locator('option', { hasText: item.name })).toHaveCount(0);
+    await page.goto('/my-requests');
+    await expect(page.getByTestId('filter-subcategory-select').locator('option', { hasText: `${item.name} (inactive)` })).toHaveCount(1);
+  });
+
   test('edits the category, and the Requester sees the new name and description; it cannot be deactivated yet', async ({ page, request }) => {
     const name = `IT Services ${run}`;
     try {
