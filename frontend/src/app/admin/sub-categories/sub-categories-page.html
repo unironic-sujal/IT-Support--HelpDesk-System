@@ -1,0 +1,157 @@
+<div class="flex flex-col gap-gutter-lg animate-enter">
+  <app-system-header titleTestId="subcats-title-text">
+    <button type="button" class="btn-primary" (click)="openCreate()" data-testid="subcats-create-btn">
+      <app-icon name="add" [size]="18" />
+      Add sub-category
+    </button>
+  </app-system-header>
+
+  @if (category(); as current) {
+    <section class="card flex flex-wrap items-center justify-between gap-gutter-md p-gutter-md" aria-label="Category" data-testid="subcats-category-card">
+      <div class="flex min-w-0 flex-1 flex-col gap-gutter-xs">
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <span class="font-label text-label-md uppercase tracking-wide text-on-surface-variant">Category</span>
+          <h2 class="font-title text-title-lg text-on-surface" data-testid="subcats-category-name-text">{{ current.name }}</h2>
+          <span [class]="statusClass(current.isActive)" data-testid="subcats-category-status-text">{{ current.isActive ? 'Active' : 'Inactive' }}</span>
+        </div>
+        <p class="font-body text-body-md text-on-surface-variant" data-testid="subcats-category-description-text">{{ current.description }}</p>
+        <p class="font-body text-body-sm text-on-surface-variant" data-testid="subcats-category-count-text">
+          {{ current.activeSubCategoryCount }} of {{ current.subCategoryCount }} sub-categories active. Requesters see this name and description when they raise a request.
+        </p>
+      </div>
+      <button type="button" class="btn-secondary" (click)="openCategory()" data-testid="subcats-category-edit-btn">
+        <app-icon name="edit" [size]="18" />
+        Edit category
+      </button>
+    </section>
+  }
+
+  <section class="card flex flex-wrap items-center justify-between gap-gutter-md p-gutter-md" aria-label="Filter sub-categories">
+    <div class="relative flex min-w-[260px] max-w-md flex-1 items-center">
+      <app-icon name="search" [size]="18" class="pointer-events-none absolute left-3 text-on-surface-variant" />
+      <input
+        type="search"
+        class="field-control pl-10"
+        placeholder="Search sub-categories..."
+        aria-label="Search sub-categories"
+        [value]="search()"
+        (input)="onSearch($event)"
+        data-testid="subcats-search-input"
+      />
+    </div>
+    <div class="flex flex-wrap items-center gap-gutter-sm">
+      <select class="field-control w-auto min-w-44 shrink-0" aria-label="Filter by status" (change)="setStatus($event)" data-testid="subcats-status-select">
+        <option value="" [selected]="status() === ''">Any status ({{ items()?.length ?? 0 }})</option>
+        <option value="active" [selected]="status() === 'active'">Active ({{ activeCount() }})</option>
+        <option value="inactive" [selected]="status() === 'inactive'">Inactive ({{ inactiveCount() }})</option>
+      </select>
+      @if (filtered()) {
+        <button type="button" class="btn-ghost" (click)="clear()" data-testid="subcats-clear-btn">Clear filters</button>
+      }
+    </div>
+  </section>
+
+  <div class="card overflow-hidden" data-testid="subcats-table">
+    @if (errorMessage(); as message) {
+      <app-error-state heading="The sub-categories could not be loaded" [message]="message" (retry)="load()" data-testid="subcats-error" />
+    } @else if (loading() && !items()) {
+      <app-table-skeleton />
+    } @else if (items()) {
+      @if (visible().length === 0) {
+        <app-empty-state icon="search_off" heading="No sub-categories match" message="Try a different search, or clear the filters." data-testid="subcats-empty-card">
+          <button type="button" class="btn-secondary" (click)="clear()" data-testid="subcats-empty-clear-btn">Clear filters</button>
+        </app-empty-state>
+      } @else {
+        <div class="overflow-x-auto transition-opacity duration-state-change" [class.opacity-60]="loading()" [attr.aria-busy]="loading()">
+          <table class="w-full border-collapse text-left">
+            <thead class="table-head">
+              <tr>
+                <th scope="col" class="table-th">Sub-category</th>
+                <th scope="col" class="table-th">Default / Min Priority</th>
+                <th scope="col" class="table-th">Approval</th>
+                <th scope="col" class="table-th">Dynamic Field Rules</th>
+                <th scope="col" class="table-th">Status</th>
+                <th scope="col" class="table-th text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-outline-variant">
+              @for (item of visible(); track item.id) {
+                <tr class="table-row" [class.opacity-70]="!item.isActive" data-testid="subcats-row">
+                  <td class="table-td">
+                    <div class="flex flex-col">
+                      <span class="font-body text-title-md text-on-surface" data-testid="subcats-name-text">{{ item.name }}</span>
+                      <span class="font-body text-body-sm text-on-surface-variant" data-testid="subcats-usage-text">
+                        {{ item.requestCount }} {{ item.requestCount === 1 ? 'request' : 'requests' }}@if (item.openRequestCount > 0) { ({{ item.openRequestCount }} open) }
+                      </span>
+                    </div>
+                  </td>
+                  <td class="table-td whitespace-nowrap">
+                    <span class="font-body text-body-md" [class]="item.isOutage ? 'text-error' : 'text-on-surface'" data-testid="subcats-priority-text">{{ priorityText(item) }}</span>
+                  </td>
+                  <td class="table-td whitespace-nowrap">
+                    <span class="font-body text-body-md" [class]="item.requiresApproval ? 'font-semibold text-primary' : 'text-on-surface-variant'" data-testid="subcats-approval-text">{{ item.requiresApproval ? 'Yes' : 'No' }}</span>
+                  </td>
+                  <td class="table-td">
+                    <span class="font-body text-body-sm text-on-surface-variant" data-testid="subcats-rules-text">{{ rules(item) }}</span>
+                  </td>
+                  <td class="table-td whitespace-nowrap"><span [class]="statusClass(item.isActive)" data-testid="subcats-status-text">{{ item.isActive ? 'Active' : 'Inactive' }}</span></td>
+                  <td class="table-td whitespace-nowrap text-right">
+                    <div class="inline-flex items-center gap-gutter-sm">
+                      <button type="button" class="btn-secondary py-1.5" (click)="openEdit(item)" [attr.aria-label]="'Edit ' + item.name" data-testid="subcats-edit-btn">Edit</button>
+                      <button
+                        type="button"
+                        class="btn-ghost"
+                        (click)="toggleActive(item)"
+                        [disabled]="working() === item.id"
+                        [attr.aria-label]="(item.isActive ? 'Deactivate ' : 'Activate ') + item.name"
+                        data-testid="subcats-toggle-btn"
+                      >
+                        {{ item.isActive ? 'Deactivate' : 'Activate' }}
+                      </button>
+                      <button type="button" class="btn-ghost text-error" (click)="openDelete(item)" [attr.aria-label]="'Delete ' + item.name" data-testid="subcats-delete-btn">
+                        <app-icon name="delete" [size]="18" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  </div>
+
+  <section class="card flex flex-col gap-gutter-sm p-gutter-md" aria-label="Recent changes" data-testid="subcats-audit">
+    <h2 class="font-title text-title-md text-on-surface">Recent changes</h2>
+    @if (audit().length === 0) {
+      <p class="font-body text-body-sm text-on-surface-variant" data-testid="subcats-audit-empty-text">Nobody has changed the catalogue yet.</p>
+    } @else {
+      <ul class="flex max-h-72 flex-col gap-1 overflow-y-auto pr-gutter-sm">
+        @for (entry of audit(); track entry.id) {
+          <li class="font-body text-body-sm text-on-surface-variant" data-testid="subcats-audit-row">
+            <span class="text-on-surface">{{ actionLabel(entry) }}</span>
+            by {{ entry.actorName ?? 'the system' }}, {{ entry.createdAt | date: 'd MMM y, HH:mm' }}@if (entry.detail) {
+              <span> · {{ entry.detail }}</span>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</div>
+
+<!-- Outside the animated wrapper: a transform there would turn the full-screen backdrop into a box inside the page. -->
+@if (dialog(); as state) {
+  @switch (state.kind) {
+    @case ('form') {
+      <app-sub-category-form-dialog [subCategory]="state.subCategory" (saved)="onSaved($event, state.subCategory === null)" (closed)="closeDialog()" />
+    }
+    @case ('category') {
+      <app-category-dialog [category]="state.category" (saved)="onCategorySaved()" (closed)="closeDialog()" />
+    }
+    @case ('delete') {
+      <app-sub-category-delete-dialog [subCategory]="state.subCategory" (done)="onRemoved($event, state.subCategory.name)" (closed)="closeDialog()" />
+    }
+  }
+}

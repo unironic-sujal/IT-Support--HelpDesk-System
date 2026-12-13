@@ -8,6 +8,8 @@ export interface NavItem {
   icon?: IconName;
   /** A count shown beside the label, for example the requests waiting for a decision. */
   badge?: number;
+  /** Other paths that belong to this link, so it stays highlighted on them (the tabs of System Management). */
+  alsoActiveFor?: string[];
 }
 
 /** The top navigation of each role. A link is added here when its screen exists. */
@@ -21,7 +23,7 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Dashboard', path: '/dashboard', testId: 'nav-dashboard-link' },
     { label: 'All Requests', path: '/admin/requests', testId: 'nav-all-requests-link' },
     { label: 'Assignee Routing', path: '/admin/routing', testId: 'nav-assignee-routing-link' },
-    { label: 'Users', path: '/admin/users', testId: 'nav-users-link' },
+    { label: 'System', path: '/admin/users', testId: 'nav-users-link', alsoActiveFor: ['/admin/sub-categories'] },
   ],
 };
 

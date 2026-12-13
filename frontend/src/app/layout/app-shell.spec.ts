@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppShell } from './app-shell';
 import { SESSION_STORAGE_KEY } from '../core/auth/auth.service';
@@ -17,6 +18,9 @@ async function render(): Promise<HTMLElement> {
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }
+
+@Component({ template: '' })
+class BlankPage {}
 
 describe('AppShell', () => {
   beforeEach(() => sessionStorage.clear());
@@ -111,5 +115,52 @@ describe('AppShell', () => {
     TestBed.tick();
 
     expect(element.querySelector('[data-testid="nav-pending-approvals-link"]')).toBeNull();
+  });
+
+  it('keeps the System link highlighted on both System Management tabs, and only there', async () => {
+    sessionStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        accessToken: 'jwt-token',
+        expiresAtUtc: '2099-01-01T00:00:00Z',
+        user: { id: 1, email: 'admin@helpdesk.local', fullName: 'Asha Admin', role: 'Admin' },
+      }),
+    );
+    await TestBed.configureTestingModule({
+      imports: [AppShell],
+      providers: [
+        provideRouter([
+          { path: 'admin/users', component: BlankPage },
+          { path: 'admin/sub-categories', component: BlankPage },
+          { path: 'dashboard', component: BlankPage },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(AppShell);
+    const element = fixture.nativeElement as HTMLElement;
+    const system = () => element.querySelector('[data-testid="nav-users-link"]')!;
+
+    await router.navigateByUrl('/admin/sub-categories');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(system().getAttribute('aria-current')).toBe('page');
+    expect(system().classList).toContain('text-primary');
+
+    await router.navigateByUrl('/admin/users');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(system().getAttribute('aria-current')).toBe('page');
+
+    await router.navigateByUrl('/dashboard');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(system().getAttribute('aria-current')).toBeNull();
+    expect(system().classList).not.toContain('text-primary');
   });
 });

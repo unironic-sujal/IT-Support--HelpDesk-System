@@ -1,14 +1,10 @@
 <div class="flex flex-col gap-gutter-lg animate-enter">
-  <app-page-header
-    heading="User Management"
-    subheading="Manage user accounts, single-role assignments and reporting managers. Nobody is ever deleted: an inactive account just cannot sign in."
-    titleTestId="users-title-text"
-  >
+  <app-system-header titleTestId="users-title-text">
     <button type="button" class="btn-primary" (click)="openCreate()" data-testid="users-create-btn">
       <app-icon name="person_add" [size]="18" />
       Create user
     </button>
-  </app-page-header>
+  </app-system-header>
 
   @if (summary(); as counts) {
     <section aria-label="Account counts" class="flex flex-wrap gap-gutter-sm" data-testid="users-summary">

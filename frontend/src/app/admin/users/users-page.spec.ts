@@ -1,8 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { ManagementCounts } from '../../core/api/management-counts';
 import { PagedResult } from '../../core/api/requests.models';
 import { UserFilters, UserRecord } from '../../core/api/users.models';
 import { UsersService } from '../../core/api/users.service';
@@ -48,18 +50,21 @@ function setup(overrides: Partial<Record<keyof UsersService, unknown>> = {}, ite
     audit: vi.fn(() => of([])),
   };
   const service = { ...base, ...overrides } as typeof base;
+  const counts = { userCount: signal<number | null>(null), subCategoryCount: signal<number | null>(9), ensureLoaded: vi.fn() };
 
   TestBed.configureTestingModule({
     imports: [UsersPage],
     providers: [
+      provideRouter([]),
       { provide: UsersService, useValue: service },
+      { provide: ManagementCounts, useValue: counts },
       { provide: AuthService, useValue: { user: signal({ id: 10, email: 'admin@helpdesk.local', fullName: 'Asha Admin', role: 'Admin' }) } },
     ],
   });
 
   const fixture = TestBed.createComponent(UsersPage);
   fixture.detectChanges();
-  return { fixture, element: fixture.nativeElement as HTMLElement, service };
+  return { fixture, element: fixture.nativeElement as HTMLElement, service, counts };
 }
 
 const find = (root: ParentNode, id: string) => root.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -88,6 +93,18 @@ describe('UsersPage', () => {
     expect(all(element, 'users-status-text').map((item) => item.textContent)).toEqual(['Active', 'Active', 'Locked (5/5 failed)', 'Inactive']);
     expect(text(element, 'users-total-text')).toBe('4');
     expect(text(element, 'users-locked-text')).toBe('1');
+  });
+
+  it('sits under the System Management title and its tabs, and tells the tabs how many users there are', async () => {
+    const { fixture, element, counts } = setup();
+    await settle(fixture);
+
+    expect(text(element, 'users-title-text')).toBe('System Management');
+    expect(find(element, 'system-tab-users-link')?.getAttribute('href')).toBe('/admin/users');
+    expect(find(element, 'system-tab-subcategories-link')?.getAttribute('href')).toBe('/admin/sub-categories');
+    expect(text(element, 'system-tab-subcategories-count-text')).toBe('9');
+    expect(counts.userCount()).toBe(4);
+    expect(counts.ensureLoaded).toHaveBeenCalled();
   });
 
   it('offers "Unlock & reset" only on a locked, active account', async () => {
