@@ -380,12 +380,22 @@ namespace HelpDesk.Api.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<int?>("SubjectId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SubjectType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<int?>("TargetUserId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ActorId");
+
+                    b.HasIndex("SubjectType", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_AuditEntries_Subject");
 
                     b.HasIndex("TargetUserId", "CreatedAt", "Id")
                         .HasDatabaseName("IX_AuditEntries_Target");

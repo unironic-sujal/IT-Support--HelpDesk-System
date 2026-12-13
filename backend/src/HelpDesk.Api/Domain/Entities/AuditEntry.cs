@@ -19,6 +19,11 @@ public class AuditEntry
 
     public ApplicationUser? TargetUser { get; set; }
 
+    /// <summary>What a catalogue change was about: <c>Category</c> or <c>SubCategory</c>. Empty for account entries.</summary>
+    public string? SubjectType { get; set; }
+
+    public int? SubjectId { get; set; }
+
     public string? Detail { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
@@ -32,4 +37,15 @@ public static class AuditActions
     public const string UserReactivated = "UserReactivated";
     public const string UserUnlocked = "UserUnlocked";
     public const string PasswordSet = "PasswordSet";
+    public const string SubCategoryCreated = "SubCategoryCreated";
+    public const string SubCategoryUpdated = "SubCategoryUpdated";
+    public const string SubCategoryDeactivated = "SubCategoryDeactivated";
+    public const string SubCategoryReactivated = "SubCategoryReactivated";
+    public const string SubCategoryDeleted = "SubCategoryDeleted";
+    public const string CategoryUpdated = "CategoryUpdated";
+    public const string CategoryDeactivated = "CategoryDeactivated";
+    public const string CategoryReactivated = "CategoryReactivated";
+
+    public const string SubCategorySubject = "SubCategory";
+    public const string CategorySubject = "Category";
 }
