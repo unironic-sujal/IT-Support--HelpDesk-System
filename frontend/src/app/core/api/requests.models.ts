@@ -28,6 +28,15 @@ export interface CategoryInfo {
   description: string;
 }
 
+/** The answer to "Check my reason". Available is false when the AI could not answer; then nothing is shown. */
+export interface ReasonCheck {
+  available: boolean;
+  isClear: boolean | null;
+  tip: string | null;
+  /** Always "AI suggestion": the result is advice, never a decision. */
+  label: string;
+}
+
 /** A sub-category as a list filter offers it; deactivated ones are included. */
 export interface SubCategoryFilterOption {
   id: number;
