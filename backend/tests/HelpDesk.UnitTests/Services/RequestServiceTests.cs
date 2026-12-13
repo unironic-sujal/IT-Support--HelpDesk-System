@@ -4,6 +4,7 @@ using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
+using HelpDesk.Api.Infrastructure.Ai;
 using HelpDesk.Api.Services;
 using HelpDesk.Api.Services.Notifications;
 using Microsoft.EntityFrameworkCore;
@@ -54,7 +55,15 @@ public class RequestServiceTests
             });
 
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
-        return (new RequestService(db, settings.Object, new AssignmentService(db), new ApprovalService(db), clock, new Mock<IRequestNotifier>().Object), db, clock);
+        return (new RequestService(db, settings.Object, new AssignmentService(db), new ApprovalService(db), new AiAssistService(db, UnavailableAi()), clock, new Mock<IRequestNotifier>().Object), db, clock);
+    }
+
+    private static IAiService UnavailableAi()
+    {
+        var ai = new Mock<IAiService>();
+        ai.Setup(item => item.SummarizeAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiResult<string>("unused", true, RuleBasedAiProvider.Name));
+        return ai.Object;
     }
 
     private static CreateRequestDto Hardware(string title = "Laptop will not boot") =>

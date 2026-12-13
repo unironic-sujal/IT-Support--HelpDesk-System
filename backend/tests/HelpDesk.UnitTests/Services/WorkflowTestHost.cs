@@ -3,6 +3,7 @@ using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
+using HelpDesk.Api.Infrastructure.Ai;
 using HelpDesk.Api.Infrastructure.Email;
 using HelpDesk.Api.Services;
 using HelpDesk.Api.Services.Notifications;
@@ -50,6 +51,9 @@ public sealed class WorkflowTestHost
     public const int Asha = 104;
     public const int Meera = 106;
 
+    /// <summary>The AI service the requests use. By default it is unavailable, so the fallback paths run.</summary>
+    public Mock<IAiService> Ai { get; } = new();
+
     private WorkflowTestHost(AppDbContext db, FakeTimeProvider clock, ISettingsService settings)
     {
         Db = db;
@@ -59,9 +63,15 @@ public sealed class WorkflowTestHost
             Outbox,
             Options.Create(new NotificationOptions { PublicBaseUrl = "https://helpdesk.test" }),
             NullLogger<RequestNotifier>.Instance);
+        Ai
+            .Setup(ai => ai.SummarizeAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiResult<string>("unused", true, RuleBasedAiProvider.Name));
+        Ai
+            .Setup(ai => ai.CheckReasonAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiResult<ReasonCheck>(new ReasonCheck(true, "unused"), true, RuleBasedAiProvider.Name));
         var approvalService = new ApprovalService(db);
         var assignment = new AssignmentService(db);
-        Requests = new RequestService(db, settings, assignment, approvalService, clock, notifier);
+        Requests = new RequestService(db, settings, assignment, approvalService, new AiAssistService(db, Ai.Object), clock, notifier);
         Workflow = new RequestWorkflowService(db, Requests, approvalService, settings, clock, notifier);
         Approvals = new ApprovalDecisionService(db, Requests, assignment, settings, clock, notifier);
         Comments = new CommentService(db, clock);
