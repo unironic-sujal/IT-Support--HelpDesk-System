@@ -57,6 +57,27 @@ already use it. The category's name and description can be edited, and Requester
 category cannot be deactivated while it has active sub-categories. Catalogue changes go to the same audit trail and are
 listed under "Recent changes". A new sub-category has no Assignees yet: link them in Assignee Routing.
 
+AI help is advice only and always sits behind a rule-based fallback. When a VPN request goes for approval, a summary of
+the reason (at most two lines) is made once, saved with the approval and shown, labelled "AI-generated", on the approval
+screen, in the manager's email and in the reminder, next to the original reason, which is never replaced. On the VPN form
+"Check my reason" tells the Requester whether the reason is clear, with a tip; it never blocks the request, and the fixed
+rules (10 to 500 characters, the three-month limit) stay in code. AI is called only from the API, never from the browser,
+and only sees the reason text and the sub-category: no names, emails, asset tags or other requests. The text is cleaned
+(control and invisible characters removed, length capped), kept apart from the instructions, and the answer is checked for
+length, line count and markup before it is used. A call that fails, times out (`Ai__TimeoutSeconds`) or answers badly uses
+the fallback; the failure is logged without the text, and no summary or advice is shown. The default provider is
+rule-based and needs no key. The checks per client per minute are limited by `Ai__CheckRateLimitPerMinute` (default 20).
+
+To use a real model, set `AI_PROVIDER=Gemini` and `AI_API_KEY` in your own `.env` (a free key comes from
+https://aistudio.google.com/apikey; the key is never committed or logged) and run `docker compose up -d api`. The model
+is `AI_MODEL` (default `gemini-3.5-flash-lite`; Google retires models, so change it if a call starts failing with 404).
+The adapter sends the instruction and the text as separate parts, forces the answer into a fixed JSON shape, retries once
+on a busy model (503), and never repeats a refused call. A free key allows only a few calls a minute, so a burst of 429
+answers is normal: the fallback covers it and the API log says "The Gemini API answered 429". Any other provider can be
+added as one more `IAiProvider` adapter with no change to the business logic. The Playwright tests that need an AI answer
+run in CI with the rule-based provider; against a live provider they are skipped unless `AI_LIVE_TESTS=1` is set (then run
+one file at a time with `--workers=1`).
+
 ## Architecture
 
 ```mermaid
@@ -133,13 +154,13 @@ Local secrets live in user-secrets, never in files:
 | `MSSQL_SA_PASSWORD` | SQL Server sa password (Compose) |
 | `SEED_ADMIN_PASSWORD`, `SEED_REQUESTER_PASSWORD`, `SEED_ASSIGNEE_PASSWORD` | Passwords for the seed users |
 | `BUILD_NUMBER` | Shown by `/health` and `/api/system/info` |
-| `AI_PROVIDER`, `AI_API_KEY` | AI provider name (default `RuleBased`) and key |
+| `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_ENDPOINT` | AI provider (`RuleBased` default, or `Gemini`), its key, and optionally the model and API address |
 | `ConnectionStrings__Default` | Database connection (set by Compose) |
 | `Database__MigrateOnStartup` | Apply migrations and seed on startup |
 | `Features__DevEndpoints` | Developer-only endpoints under `/api/dev` (never enable outside dev and test) |
 | `Smtp__Host`, `Smtp__Port`, `Smtp__User`, `Smtp__Password` | Mail server |
 | `Notifications__PublicBaseUrl` | Where the web app is served; emails link to it (default http://localhost:8080, use http://localhost:4200 with ng serve) |
-| `Ai__Provider`, `Ai__ApiKey`, `Ai__TimeoutSeconds` | AI service settings |
+| `Ai__Provider`, `Ai__ApiKey`, `Ai__TimeoutSeconds`, `Ai__CheckRateLimitPerMinute` | AI service settings (the rule-based default needs no key) |
 | `JWT_SIGNING_KEY` / `Jwt__SigningKey` | Secret that signs the login tokens (at least 32 characters, never committed) |
 | `Features__TestEndpoints` | Turns on `POST /api/test/reset` for the Playwright tests (never outside dev and test) |
 | `Security__HttpsRedirection` | `true` redirects HTTP to HTTPS and sends HSTS (set it where TLS is terminated) |
