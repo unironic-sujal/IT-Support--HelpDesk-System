@@ -34,6 +34,19 @@ test.describe('Admin Operations Dashboard', () => {
     await expect(page.getByTestId('all-requests-tab-open-btn')).toContainText(`(${open})`);
   });
 
+  test('the Open Outages card opens the Open view with the outage sub-category chosen in the filter', async ({ page, request }) => {
+    await raiseAssigned(request, '10.105.40', 'outage');
+    await signInAs(page, users.admin, '10.105.41.1');
+
+    await page.goto('/dashboard');
+    await page.getByTestId('dashboard-outages-card').click();
+
+    await expect(page).toHaveURL(/\/admin\/requests\?view=Open&subCategoryId=4/);
+    await expect(page.getByTestId('all-requests-tab-open-btn')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('filter-subcategory-select').locator('option:checked')).toHaveText('Server / Network Outage');
+    await expect(page.getByTestId('all-requests-row').first()).toBeVisible();
+  });
+
   test('Inspect outage opens the outage request', async ({ page, request }) => {
     const outage = await raiseAssigned(request, '10.101.22', 'outage');
     await signInAs(page, users.admin, '10.101.23.1');

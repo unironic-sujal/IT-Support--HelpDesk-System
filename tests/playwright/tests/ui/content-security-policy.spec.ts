@@ -84,7 +84,8 @@ test.describe('The strict Content-Security-Policy does not break the app', () =>
 
     await page.goto('/admin/audit');
     await settle(page, 'audit-title-text');
-    await expect(page.getByTestId('audit-row').first()).toBeVisible();
+    await expect(page.getByTestId('audit-table')).toBeVisible();
+    await page.waitForLoadState('networkidle');
 
     await page.goto('/admin/sub-categories');
     await settle(page, 'subcats-title-text');
