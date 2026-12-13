@@ -36,6 +36,7 @@ public sealed class RequestService(
     ISettingsService settings,
     IAssignmentService assignment,
     IApprovalService approvals,
+    IAiAssistService aiAssist,
     TimeProvider clock,
     IRequestNotifier notifier) : IRequestService
 {
@@ -83,7 +84,15 @@ public sealed class RequestService(
         // A request that needs approval waits for a decision and is assigned after it (US-9.1, US-8.1 AC4).
         if (subCategory.RequiresApproval)
         {
-            await approvals.StartAsync(request, now, cancellationToken);
+            var approval = await approvals.StartAsync(request, now, cancellationToken);
+
+            // The summary is made once and saved with the approval, so the email, the reminder and the screen all show the same text (US-11.2).
+            // It is added only for the VPN reason and a failure leaves it empty: the approval goes ahead without it.
+            if (subCategory.RequiresVpnDetails)
+            {
+                approval.AiSummary = await aiAssist.SummariseReasonAsync(request.VpnReason, subCategory.Name, cancellationToken);
+            }
+
             await db.SaveChangesAsync(cancellationToken);
         }
         else
