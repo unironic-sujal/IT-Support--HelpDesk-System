@@ -1,3 +1,4 @@
+using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Dtos;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,8 @@ namespace HelpDesk.Api.Services;
 public interface ICatalogService
 {
     Task<IReadOnlyList<SubCategoryDto>> GetSubCategoriesAsync(CancellationToken cancellationToken);
+
+    Task<CategoryInfoDto> GetCategoryAsync(CancellationToken cancellationToken);
 }
 
 public sealed class CatalogService(AppDbContext db, ISettingsService settings) : ICatalogService
@@ -33,5 +36,15 @@ public sealed class CatalogService(AppDbContext db, ISettingsService settings) :
                 subCategory.RequiresTargetSystem,
                 subCategory.RequiresVpnDetails))
             .ToList();
+    }
+
+    public async Task<CategoryInfoDto> GetCategoryAsync(CancellationToken cancellationToken)
+    {
+        var category = await db.Categories
+            .AsNoTracking()
+            .OrderBy(item => item.Id)
+            .Select(item => new CategoryInfoDto(item.Name, item.Description))
+            .FirstOrDefaultAsync(cancellationToken);
+        return category ?? throw new NotFoundException("The category was not found.");
     }
 }
