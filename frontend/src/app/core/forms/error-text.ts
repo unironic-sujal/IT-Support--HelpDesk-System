@@ -28,6 +28,9 @@ export function errorText(control: AbstractControl, label: string): string | nul
   if (errors['pattern']) {
     return `${label} is not in the expected format.`;
   }
+  if (typeof errors['password'] === 'string') {
+    return errors['password'];
+  }
   if (typeof errors['server'] === 'string') {
     return errors['server'];
   }
