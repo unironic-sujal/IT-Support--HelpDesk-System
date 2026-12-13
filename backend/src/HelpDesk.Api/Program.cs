@@ -92,13 +92,17 @@ if (app.Configuration.GetValue<bool>("Security:HttpsRedirection"))
     app.UseHttpsRedirection();
 }
 
-app.MapOpenApi().AllowAnonymous();
-app.UseSwaggerUI(options =>
+// The API description and Swagger UI list every endpoint, so they exist only where Features:ApiDocs is on (dev and the compose stack).
+if (app.Configuration.GetValue<bool>("Features:ApiDocs"))
 {
-    options.SwaggerEndpoint("/openapi/v1.json", "HelpDesk API v1");
-    options.RoutePrefix = "swagger";
-    options.DocumentTitle = "HelpDesk IT Support API";
-});
+    app.MapOpenApi().AllowAnonymous();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "HelpDesk API v1");
+        options.RoutePrefix = "swagger";
+        options.DocumentTitle = "HelpDesk IT Support API";
+    });
+}
 
 app.UseCors(SecurityServiceCollectionExtensions.CorsPolicyName);
 app.UseRateLimiter();

@@ -2,14 +2,17 @@ using HelpDesk.Api.Common.Dev;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Infrastructure.Ai;
 using HelpDesk.Api.Infrastructure.Email;
+using HelpDesk.Api.Infrastructure.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace HelpDesk.Api.Controllers;
 
 [AllowAnonymous]
 [ApiController]
 [DevEndpointsOnly]
+[EnableRateLimiting(SecurityServiceCollectionExtensions.AiRateLimitPolicy)]
 [Route("api/dev")]
 public sealed class DevToolsController(IEmailService email, IAiService ai, ILogger<DevToolsController> logger) : ControllerBase
 {
