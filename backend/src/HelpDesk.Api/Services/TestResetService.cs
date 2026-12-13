@@ -1,4 +1,5 @@
 using HelpDesk.Api.Data;
+using HelpDesk.Api.Data.Seed;
 using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Services.Attachments;
@@ -32,6 +33,7 @@ public sealed class TestResetService(
         storage.Clear();
 
         await RemoveUsersMadeInTestsAsync(cancellationToken);
+        await RestoreCatalogAsync(cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync(
             "UPDATE AspNetUsers SET AccessFailedCount = 0, LockoutEnd = NULL, LastAssignedAt = NULL, IsActive = 1, IsAvailable = 1;",
@@ -41,6 +43,44 @@ public sealed class TestResetService(
         await EnsureTestOnlyUsersAsync(cancellationToken);
 
         logger.LogWarning("Test data reset executed");
+    }
+
+    /// <summary>Sub-categories an Admin added and edits to the seeded category and sub-categories go back to the seed.</summary>
+    private async Task RestoreCatalogAsync(CancellationToken cancellationToken)
+    {
+        var seededIds = SeedData.SubCategories.Select(item => item.Id).ToList();
+        await db.AssigneeSubCategories.Where(link => !seededIds.Contains(link.SubCategoryId)).ExecuteDeleteAsync(cancellationToken);
+        await db.SubCategories.Where(item => !seededIds.Contains(item.Id)).ExecuteDeleteAsync(cancellationToken);
+
+        db.ChangeTracker.Clear();
+        foreach (var seed in SeedData.Categories)
+        {
+            var category = await db.Categories.FirstAsync(item => item.Id == seed.Id, cancellationToken);
+            category.Name = seed.Name;
+            category.Description = seed.Description;
+            category.IsActive = seed.IsActive;
+            category.UpdatedAt = null;
+        }
+
+        foreach (var seed in SeedData.SubCategories)
+        {
+            var subCategory = await db.SubCategories.FirstAsync(item => item.Id == seed.Id, cancellationToken);
+            subCategory.Name = seed.Name;
+            subCategory.Description = seed.Description;
+            subCategory.DefaultPriority = seed.DefaultPriority;
+            subCategory.MinimumPriority = seed.MinimumPriority;
+            subCategory.RequiresApproval = seed.RequiresApproval;
+            subCategory.AssetTagRule = seed.AssetTagRule;
+            subCategory.DeviceTypeRule = seed.DeviceTypeRule;
+            subCategory.RequiresTargetSystem = seed.RequiresTargetSystem;
+            subCategory.RequiresVpnDetails = seed.RequiresVpnDetails;
+            subCategory.IsOutage = seed.IsOutage;
+            subCategory.IsActive = seed.IsActive;
+            subCategory.SortOrder = seed.SortOrder;
+            subCategory.UpdatedAt = null;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private static readonly string[] TestOnlyEmails =
