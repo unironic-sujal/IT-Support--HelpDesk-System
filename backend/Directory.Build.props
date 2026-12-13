@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <!-- Check direct and transitive packages against the NuGet advisory list on every restore. -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <!-- A known high (NU1903) or critical (NU1904) advisory fails the build. Moderate and low stay warnings. -->
+    <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+</Project>
