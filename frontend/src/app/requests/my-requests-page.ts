@@ -12,6 +12,7 @@ import {
   RequestListItem,
   RequestSortField,
   SubCategory,
+  SubCategoryFilterOption,
 } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
 import { PriorityBadge } from '../shared/badges/priority-badge';
@@ -97,6 +98,7 @@ export class MyRequestsPage {
   protected readonly result = signal<PagedResult<RequestListItem> | null>(null);
   protected readonly summary = signal<MyRequestsSummary | null>(null);
   protected readonly subCategories = signal<SubCategory[]>([]);
+  protected readonly filterOptions = signal<SubCategoryFilterOption[]>([]);
   protected readonly filtered = computed(() => hasActiveFilters(this.filters()));
   protected readonly launchers = computed<Launcher[]>(() =>
     this.subCategories()
@@ -130,6 +132,10 @@ export class MyRequestsPage {
       .getSubCategories()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({ next: (items) => this.subCategories.set(items), error: () => undefined });
+    this.catalog
+      .getSubCategoryFilterOptions()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (items) => this.filterOptions.set(items), error: () => undefined });
     this.requestsService
       .getMineSummary()
       .pipe(takeUntilDestroyed(this.destroyRef))

@@ -11,7 +11,7 @@ import {
   PagedResult,
   RequestListFilters,
   RequestSortField,
-  SubCategory,
+  SubCategoryFilterOption,
 } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
 import { PriorityBadge } from '../shared/badges/priority-badge';
@@ -69,7 +69,7 @@ export class AssignedRequestsPage {
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly result = signal<PagedResult<AssignedRequestItem> | null>(null);
   protected readonly summary = signal<AssignedSummary | null>(null);
-  protected readonly subCategories = signal<SubCategory[]>([]);
+  protected readonly subCategories = signal<SubCategoryFilterOption[]>([]);
   protected readonly filtered = computed(() => hasActiveFilters(this.filters()));
   protected readonly chip = computed(() => {
     const counts = this.summary();
@@ -99,7 +99,7 @@ export class AssignedRequestsPage {
       .subscribe();
 
     this.catalog
-      .getSubCategories()
+      .getSubCategoryFilterOptions()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({ next: (items) => this.subCategories.set(items), error: () => undefined });
     this.requestsService

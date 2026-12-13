@@ -12,7 +12,7 @@ import {
   DEFAULT_ALL_FILTERS,
   PagedResult,
   RequestSortField,
-  SubCategory,
+  SubCategoryFilterOption,
 } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
 import { RoutingAssignee } from '../core/api/routing.models';
@@ -78,7 +78,7 @@ export class AllRequestsPage {
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly result = signal<PagedResult<AllRequestItem> | null>(null);
   protected readonly summary = signal<AllRequestsSummary | null>(null);
-  protected readonly subCategories = signal<SubCategory[]>([]);
+  protected readonly subCategories = signal<SubCategoryFilterOption[]>([]);
   protected readonly assignees = signal<RoutingAssignee[]>([]);
   protected readonly tabs = computed(() => {
     const extra = EXTRA_TABS.find((tab) => tab.view === this.filters().view);
@@ -115,7 +115,7 @@ export class AllRequestsPage {
       )
       .subscribe();
 
-    this.catalog.getSubCategories().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => this.subCategories.set(items), error: () => undefined });
+    this.catalog.getSubCategoryFilterOptions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => this.subCategories.set(items), error: () => undefined });
     this.routingService.get().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (routing) => this.assignees.set(routing.assignees), error: () => undefined });
     this.requestsService.getAllSummary().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (counts) => this.summary.set(counts), error: () => undefined });
 
