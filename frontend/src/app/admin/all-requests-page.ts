@@ -44,6 +44,7 @@ interface QuickViewTab {
 
 const PRIMARY_TABS: QuickViewTab[] = [
   { view: 'All', label: 'All', count: (s) => s.all, testId: 'all-requests-tab-all-btn' },
+  { view: 'Open', label: 'Open', count: (s) => s.open, testId: 'all-requests-tab-open-btn' },
   { view: 'Unassigned', label: 'Unassigned', count: (s) => s.unassigned, testId: 'all-requests-tab-unassigned-btn' },
   { view: 'WaitingForApproval', label: 'Waiting for Approval', count: (s) => s.waitingForApproval, testId: 'all-requests-tab-waiting-btn' },
   { view: 'Overdue', label: 'Overdue', count: (s) => s.overdue, testId: 'all-requests-tab-overdue-btn' },
@@ -51,7 +52,6 @@ const PRIMARY_TABS: QuickViewTab[] = [
 
 /** Views the Dashboard links to. Their tab shows only while one of them is selected. */
 const EXTRA_TABS: QuickViewTab[] = [
-  { view: 'Open', label: 'Open', count: (s) => s.open, testId: 'all-requests-tab-open-btn' },
   { view: 'AtRisk', label: 'At risk', count: (s) => s.atRisk, testId: 'all-requests-tab-at-risk-btn' },
   { view: 'Reopened', label: 'Reopened', count: (s) => s.reopened, testId: 'all-requests-tab-reopened-btn' },
   { view: 'ApprovalWaitingTooLong', label: 'Approval waiting too long', count: (s) => s.approvalWaitingTooLong, testId: 'all-requests-tab-approval-late-btn' },
