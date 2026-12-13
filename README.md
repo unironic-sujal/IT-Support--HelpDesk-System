@@ -91,7 +91,7 @@ flowchart LR
 
 ## Tooling
 
-Windows 11, PowerShell, .NET SDK 10.0.404 (net10.0), EF Core 10.0.14, Node 26.13.1, npm 11.20.0,
+Windows 11, PowerShell, .NET SDK 10.0.404 (net10.0), EF Core 10.0.16, Node 26.13.1, npm 11.20.0,
 Angular CLI 22.3.0 with Tailwind CSS 4 and Angular CDK, Docker 29.9.3 and Compose v5.7.1.
 
 ## Front-end UI
@@ -110,6 +110,26 @@ The screens follow the designs in `docs/designs` (Stitch exports and the design 
   `frontend/src/app/shared/ui`.
 - The sign-in page shows one-click demo accounts while `showDemoAccounts` is `true` in
   `frontend/src/environments/environment.ts`. Switch it off for a real deployment.
+
+## Security
+
+- **Access.** Every endpoint is deny-by-default: 401 without a token, 404 for a request outside your visibility, 403 for a
+  role that may not use the action. A unit test keeps a reviewed list of all endpoints and their access, so adding or
+  loosening one fails the build until the list is changed on purpose. The Playwright permission matrix runs every action
+  on a request as nobody, the owner, another Requester, the Assignee, another Assignee and an Admin.
+- **API headers.** Every answer carries `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a
+  `Permissions-Policy` that switches off camera, microphone, location, payment and USB, cross-origin opener and resource
+  policies, and `Cache-Control: no-store`. Answers from the API carry a Content-Security-Policy of `default-src 'none'`.
+- **Web app headers and CSP.** nginx sends a Content-Security-Policy with no `unsafe-inline` and no `unsafe-eval`:
+  scripts and styles come from the app's own files only. The one runtime style the Angular CDK adds is allowed with a
+  per-response nonce (nginx puts its request id into the `style-src` nonce and into `index.html`, and `ngCspNonce` hands
+  it to Angular). Hashed `.js`, `.css` and font files are cached for a year; `index.html` is never cached.
+- **Uploads.** nginx accepts 1 MB bodies everywhere except the attachment route, where it accepts 30 MB (5 files of 5 MB);
+  the API enforces the real limits.
+- **Packages.** The backend build fails on a high or critical advisory (`backend/Directory.Build.props`, NuGet audit).
+  Run `dotnet list package --vulnerable --include-transitive` and `npm audit` (in `frontend` and `tests/playwright`) to
+  check; all report nothing at the time of writing.
+- **API docs.** The OpenAPI document and Swagger UI are served only when `Features__ApiDocs` is `true`.
 
 ## Quick start (everything in Docker)
 
@@ -162,6 +182,7 @@ Local secrets live in user-secrets, never in files:
 | `Notifications__PublicBaseUrl` | Where the web app is served; emails link to it (default http://localhost:8080, use http://localhost:4200 with ng serve) |
 | `Ai__Provider`, `Ai__ApiKey`, `Ai__TimeoutSeconds`, `Ai__CheckRateLimitPerMinute` | AI service settings (the rule-based default needs no key) |
 | `JWT_SIGNING_KEY` / `Jwt__SigningKey` | Secret that signs the login tokens (at least 32 characters, never committed) |
+| `Features__ApiDocs` | Serves the OpenAPI document and Swagger UI (on in Development and in the Docker stack, off by default) |
 | `Features__TestEndpoints` | Turns on `POST /api/test/reset` for the Playwright tests (never outside dev and test) |
 | `Security__HttpsRedirection` | `true` redirects HTTP to HTTPS and sends HSTS (set it where TLS is terminated) |
 | `Cors__AllowedOrigins__0` | An origin that may call the API from a browser (defaults are in `appsettings.json`) |
@@ -199,13 +220,16 @@ cd backend
 dotnet test HelpDesk.sln --collect:"XPlat Code Coverage" --results-directory ./TestResults
 cd ../frontend
 npx ng test --no-watch
+```
+
 Playwright API and UI tests need the Docker stack running (`docker compose up --build -d`):
 
-    cd tests/playwright
-    npm ci
-    npx playwright install chromium
-    npm test
-    npm run report
+```powershell
+cd tests/playwright
+npm ci
+npx playwright install chromium
+npm test
+npm run report
 ```
 
 CI runs build, lint and tests on every pull request and uploads the backend coverage report as an artifact.
@@ -223,9 +247,18 @@ The 80% service-layer coverage target is tracked, not enforced.
 
 ## Known issues
 
-- Files are not scanned for malware yet (Sprint 4 hardening).
-- `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
-- No Content-Security-Policy yet (Sprint 4 hardening).
+- Files are not scanned for malware. Uploads are limited by type (checked from the contents), size and count, stored outside
+  the web root under a random name and only sent back through the API, but a real deployment should add a scanner
+  (for example ClamAV) before an attachment is made available.
+- The Docker stack is a demo set-up. It turns on `/api/dev`, `/api/test` and Swagger (`Features__DevEndpoints`,
+  `Features__TestEndpoints`, `Features__ApiDocs`) and the sign-in page's one-click demo accounts. Set them to `false` for
+  a real deployment (the `/api/dev` AI routes are rate limited, but open to anyone while they are on).
+- `showDemoAccounts` is `true` in `frontend/src/environments/environment.ts`, the file the production build uses; switch it
+  off before a real deployment.
+- nginx serves plain HTTP. Put TLS in front of it (a load balancer or reverse proxy), set `Security__HttpsRedirection` and
+  add a `Strict-Transport-Security` header where TLS ends.
+- `GET /api/system/info` answers without signing in (name, build number, environment name, the time and the number of sub-categories; no personal data).
+- Sessions are JWTs that live in the browser; there is no server-side token revocation other than deactivating the user.
 
 ## Documentation
 
