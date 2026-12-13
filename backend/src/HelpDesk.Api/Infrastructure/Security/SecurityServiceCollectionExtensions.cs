@@ -98,7 +98,29 @@ public static class SecurityServiceCollectionExtensions
             headers["X-Content-Type-Options"] = "nosniff";
             headers["X-Frame-Options"] = "DENY";
             headers["Referrer-Policy"] = "no-referrer";
-            headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+            headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+            headers["Cross-Origin-Opener-Policy"] = "same-origin";
+            headers["Cross-Origin-Resource-Policy"] = "same-site";
+
+            // The API only answers with data, so nothing it sends may load or run anything. Swagger UI is the exception
+            // and exists only when Features:ApiDocs is on.
+            if (!context.Request.Path.StartsWithSegments("/swagger"))
+            {
+                headers["Content-Security-Policy"] = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
+            }
+
+            // Answers hold personal data. Unless a response sets its own caching, no browser or proxy may keep a copy.
+            context.Response.OnStarting(() =>
+            {
+                if (!headers.ContainsKey("Cache-Control"))
+                {
+                    headers["Cache-Control"] = "no-store";
+                    headers["Pragma"] = "no-cache";
+                }
+
+                return Task.CompletedTask;
+            });
+
             await next();
         });
 }
