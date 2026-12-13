@@ -162,6 +162,8 @@ const roleRows: RoleRow[] = [
   { method: 'GET', path: '/api/requests/all/summary', allows: 'admin' },
   { method: 'GET', path: '/api/admin/reports/dashboard', allows: 'admin' },
   { method: 'GET', path: '/api/admin/reports/volumes', allows: 'admin' },
+  { method: 'GET', path: '/api/admin/audit', allows: 'admin' },
+  { method: 'GET', path: '/api/admin/audit/export', allows: 'admin' },
   { method: 'GET', path: '/api/admin/users', allows: 'admin' },
   { method: 'GET', path: '/api/admin/users/options', allows: 'admin' },
   { method: 'GET', path: '/api/admin/users/summary', allows: 'admin' },

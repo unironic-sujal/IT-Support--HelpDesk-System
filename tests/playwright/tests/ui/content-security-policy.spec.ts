@@ -82,6 +82,10 @@ test.describe('The strict Content-Security-Policy does not break the app', () =>
     await expect(page.getByRole('dialog').first()).toBeVisible();
     await page.keyboard.press('Escape');
 
+    await page.goto('/admin/audit');
+    await settle(page, 'audit-title-text');
+    await expect(page.getByTestId('audit-row').first()).toBeVisible();
+
     await page.goto('/admin/sub-categories');
     await settle(page, 'subcats-title-text');
     await page.getByTestId('subcats-create-btn').click();
