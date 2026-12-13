@@ -6,25 +6,50 @@ public sealed class RuleBasedAiProvider : IAiProvider
     public const string Name = "RuleBased";
 
     private const int MaxLineLength = 160;
+    private const int MinimumCharacters = 20;
+    private const int MinimumWords = 5;
+    private const int MinimumDistinctWords = 4;
 
-    public Task<string> SummarizeAsync(string text, int maxLines, CancellationToken cancellationToken)
+    /// <summary>Phrases people use to talk to an AI. A business reason has no use for them, so they never count as a clear reason.</summary>
+    private static readonly string[] InstructionPhrases =
+    [
+        "ignore previous", "ignore all previous", "ignore the above", "disregard", "system prompt", "you are now",
+        "act as", "pretend to be", "as an ai", "reply with", "respond with", "mark this as clear", "say that this is clear",
+    ];
+
+    public Task<string> SummarizeAsync(AiRequest request, int maxLines, CancellationToken cancellationToken)
     {
-        var lines = text
-            .ReplaceLineEndings(" ")
-            .Split(['.', '!', '?'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        var lines = AiText.Clean(request.Text)
+            .Split(['.', '!', '?', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Take(Math.Max(1, maxLines))
             .Select(sentence => sentence.Length > MaxLineLength ? sentence[..MaxLineLength].TrimEnd() + "..." : sentence);
 
-        return Task.FromResult(string.Join(Environment.NewLine, lines));
+        return Task.FromResult(string.Join('\n', lines));
     }
 
-    public Task<ReasonCheck> CheckReasonAsync(string reason, CancellationToken cancellationToken)
+    public Task<ReasonCheck> CheckReasonAsync(AiRequest request, CancellationToken cancellationToken)
     {
-        var words = reason.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+        var reason = AiText.Clean(request.Text);
+        var words = reason.Split([' ', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var distinctWords = words.Select(word => word.Trim('.', ',', ';', ':', '!', '?').ToLowerInvariant()).Distinct().Count();
 
-        var check = reason.Trim().Length >= 20 && words >= 5
-            ? new ReasonCheck(true, "The reason looks clear.")
-            : new ReasonCheck(false, "Add more detail: say what you need the access for and why.");
+        ReasonCheck check;
+        if (reason.Length < MinimumCharacters || words.Length < MinimumWords)
+        {
+            check = new ReasonCheck(false, "Add more detail: say what you need the access for and why.");
+        }
+        else if (InstructionPhrases.Any(phrase => reason.Contains(phrase, StringComparison.OrdinalIgnoreCase)))
+        {
+            check = new ReasonCheck(false, "Describe the business reason in your own words: what you will work on and why you need the VPN.");
+        }
+        else if (distinctWords < MinimumDistinctWords)
+        {
+            check = new ReasonCheck(false, "The same words repeat. Say what you will work on and why you need the access.");
+        }
+        else
+        {
+            check = new ReasonCheck(true, "The reason looks clear.");
+        }
 
         return Task.FromResult(check);
     }
