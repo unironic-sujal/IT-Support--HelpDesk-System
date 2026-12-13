@@ -10,22 +10,36 @@ public sealed class AiService(
 {
     private const int MaxSummaryLength = 500;
     private const int MaxTipLength = 300;
+    private const int MaxSubCategoryLength = 100;
 
-    public Task<AiResult<string>> SummarizeAsync(string text, int maxLines, CancellationToken cancellationToken = default) =>
-        RunAsync(
+    public Task<AiResult<string>> SummarizeAsync(string text, int maxLines, string? subCategory = null, CancellationToken cancellationToken = default)
+    {
+        var request = BuildRequest(text, subCategory);
+        var lines = Math.Max(1, maxLines);
+        return RunAsync(
             "Summarize",
-            (provider, token) => provider.SummarizeAsync(text, maxLines, token),
-            summary => IsSafeText(summary, MaxSummaryLength),
+            (provider, token) => provider.SummarizeAsync(request, lines, token),
+            summary => IsSafeText(summary, MaxSummaryLength) && LineCount(summary) <= lines,
             cancellationToken);
+    }
 
-    public Task<AiResult<ReasonCheck>> CheckReasonAsync(string reason, CancellationToken cancellationToken = default) =>
-        RunAsync(
+    public Task<AiResult<ReasonCheck>> CheckReasonAsync(string reason, string? subCategory = null, CancellationToken cancellationToken = default)
+    {
+        var request = BuildRequest(reason, subCategory);
+        return RunAsync(
             "CheckReason",
-            (provider, token) => provider.CheckReasonAsync(reason, token),
+            (provider, token) => provider.CheckReasonAsync(request, token),
             check => IsSafeText(check.Tip, MaxTipLength),
             cancellationToken);
+    }
 
-    private static bool IsSafeText(string value, int maxLength) =>
+    /// <summary>Only the cleaned text and the sub-category go to a provider, nothing else (US-11.1 AC6, AC7).</summary>
+    private static AiRequest BuildRequest(string text, string? subCategory) =>
+        new(AiText.Clean(text), string.IsNullOrWhiteSpace(subCategory) ? null : AiText.Clean(subCategory, MaxSubCategoryLength));
+
+    private static int LineCount(string value) => value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+
+    private static bool IsSafeText(string? value, int maxLength) =>
         !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength && !ContainsMarkup(value);
 
     private static bool ContainsMarkup(string value)
@@ -80,6 +94,15 @@ public sealed class AiService(
                 settings.Provider,
                 settings.TimeoutSeconds,
                 operation);
+        }
+        catch (AiProviderException exception)
+        {
+            // The message of this exception type is written by the adapter and never holds the text or the key.
+            logger.LogWarning(
+                "AI provider {Provider} failed for {Operation}: {Reason} Using the fallback.",
+                settings.Provider,
+                operation,
+                exception.Message);
         }
         catch (Exception exception)
         {

@@ -6,7 +6,7 @@ public sealed class AiOptions
 {
     public const string SectionName = "Ai";
 
-    /// <summary>Name of the registered IAiProvider to use. RuleBased needs no key.</summary>
+    /// <summary>Name of the registered IAiProvider to use: RuleBased (no key) or Gemini.</summary>
     [Required]
     public string Provider { get; set; } = RuleBasedAiProvider.Name;
 
@@ -14,9 +14,16 @@ public sealed class AiOptions
     public int TimeoutSeconds { get; set; } = 5;
 
     /// <summary>Set only through user-secrets or the Ai__ApiKey environment variable. Never in a file.</summary>
+    /// <summary>How many AI checks one client may ask for per minute. The browser-facing endpoint is limited because each call may reach a paid provider.</summary>
+    [Range(1, 600)]
+    public int CheckRateLimitPerMinute { get; set; } = 20;
+
     public string? ApiKey { get; set; }
 
+    /// <summary>Base address of the provider API. Empty means the provider default.</summary>
+    [RegularExpression(@"^$|^https?://\S+$", ErrorMessage = "Endpoint must be empty or an http or https address.")]
     public string? Endpoint { get; set; }
 
+    /// <summary>The model to ask. Empty means the adapter default (gemini-3.5-flash-lite for Gemini).</summary>
     public string? Model { get; set; }
 }
