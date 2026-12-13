@@ -9,6 +9,8 @@ public interface ICatalogService
 {
     Task<IReadOnlyList<SubCategoryDto>> GetSubCategoriesAsync(CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<SubCategoryFilterOptionDto>> GetFilterOptionsAsync(CancellationToken cancellationToken);
+
     Task<CategoryInfoDto> GetCategoryAsync(CancellationToken cancellationToken);
 }
 
@@ -37,6 +39,13 @@ public sealed class CatalogService(AppDbContext db, ISettingsService settings) :
                 subCategory.RequiresVpnDetails))
             .ToList();
     }
+
+    public async Task<IReadOnlyList<SubCategoryFilterOptionDto>> GetFilterOptionsAsync(CancellationToken cancellationToken) =>
+        await db.SubCategories
+            .AsNoTracking()
+            .OrderBy(subCategory => subCategory.SortOrder)
+            .Select(subCategory => new SubCategoryFilterOptionDto(subCategory.Id, subCategory.Name, subCategory.IsActive))
+            .ToListAsync(cancellationToken);
 
     public async Task<CategoryInfoDto> GetCategoryAsync(CancellationToken cancellationToken)
     {
