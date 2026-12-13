@@ -29,7 +29,7 @@ test.describe('Admin user management screen', () => {
     await page.getByTestId('nav-users-link').click();
 
     await expect(page).toHaveURL(/\/admin\/users/);
-    await expect(page.getByTestId('users-title-text')).toHaveText('User Management');
+    await expect(page.getByTestId('users-title-text')).toHaveText('System Management');
     await expect(page.getByTestId('users-row').filter({ hasText: 'admin@helpdesk.local' })).toBeVisible();
     await expect(page.getByTestId('users-total-text')).not.toHaveText('0');
 
@@ -230,7 +230,7 @@ test.describe('Admin user management screen', () => {
     await expect(page.getByTestId('users-role-select')).toHaveValue('');
   });
 
-  test('a Requester and an Assignee cannot open User Management', async ({ page }) => {
+  test('a Requester and an Assignee cannot open System Management', async ({ page }) => {
     await signInAs(page, users.assignee, '10.102.30.1');
     await page.goto('/admin/users');
     await expect(page.getByTestId('users-title-text')).toHaveCount(0);
