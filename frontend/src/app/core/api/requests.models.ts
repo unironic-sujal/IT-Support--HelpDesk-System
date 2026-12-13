@@ -23,6 +23,11 @@ export type ApproverType = 'ReportingManager' | 'AdminFallback' | 'Admin';
 
 export const DEVICE_TYPES: DeviceType[] = ['Laptop', 'Desktop', 'Monitor', 'Printer', 'Mobile', 'Other'];
 
+export interface CategoryInfo {
+  name: string;
+  description: string;
+}
+
 export interface SubCategory {
   id: number;
   name: string;
