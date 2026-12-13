@@ -46,6 +46,13 @@ public static class AuditActions
     public const string CategoryDeactivated = "CategoryDeactivated";
     public const string CategoryReactivated = "CategoryReactivated";
 
+    public static readonly IReadOnlyList<string> All =
+    [
+        UserCreated, UserUpdated, UserDeactivated, UserReactivated, UserUnlocked, PasswordSet,
+        SubCategoryCreated, SubCategoryUpdated, SubCategoryDeactivated, SubCategoryReactivated, SubCategoryDeleted,
+        CategoryUpdated, CategoryDeactivated, CategoryReactivated,
+    ];
+
     public const string SubCategorySubject = "SubCategory";
     public const string CategorySubject = "Category";
 }
