@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Infrastructure.Ai;
 using HelpDesk.Api.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace HelpDesk.Api.Infrastructure.Security;
 
@@ -12,6 +14,7 @@ public static class SecurityServiceCollectionExtensions
 {
     public const string CorsPolicyName = "frontend";
     public const string LoginRateLimitPolicy = "login";
+    public const string AiRateLimitPolicy = "ai";
 
     public static IServiceCollection AddHelpDeskSecurity(this IServiceCollection services, IConfiguration configuration)
     {
@@ -44,6 +47,19 @@ public static class SecurityServiceCollectionExtensions
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = settings.GetInt(SettingKeys.AuthLoginRateLimitPerMinute),
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    });
+            });
+
+            options.AddPolicy(AiRateLimitPolicy, httpContext =>
+            {
+                var limit = httpContext.RequestServices.GetRequiredService<IOptions<AiOptions>>().Value.CheckRateLimitPerMinute;
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = limit,
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                     });

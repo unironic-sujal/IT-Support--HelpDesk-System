@@ -40,9 +40,9 @@ public sealed class DevToolsController(IEmailService email, IAiService ai, ILogg
 
     [HttpPost("ai-summary")]
     public async Task<ActionResult<AiResult<string>>> Summarize([FromBody] AiTextRequest request, CancellationToken cancellationToken) =>
-        Ok(await ai.SummarizeAsync(request.Text, 2, cancellationToken));
+        Ok(await ai.SummarizeAsync(request.Text, 2, null, cancellationToken));
 
     [HttpPost("ai-check")]
     public async Task<ActionResult<AiResult<ReasonCheck>>> Check([FromBody] AiTextRequest request, CancellationToken cancellationToken) =>
-        Ok(await ai.CheckReasonAsync(request.Text, cancellationToken));
+        Ok(await ai.CheckReasonAsync(request.Text, null, cancellationToken));
 }
