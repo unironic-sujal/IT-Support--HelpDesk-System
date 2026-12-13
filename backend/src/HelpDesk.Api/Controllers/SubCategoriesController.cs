@@ -12,4 +12,10 @@ public sealed class SubCategoriesController(ICatalogService catalog) : Controlle
     [ProducesResponseType<IReadOnlyList<SubCategoryDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<SubCategoryDto>>> GetAll(CancellationToken cancellationToken) =>
         Ok(await catalog.GetSubCategoriesAsync(cancellationToken));
+
+    /// <summary>Every sub-category, deactivated ones included, for the request list filters.</summary>
+    [HttpGet("filter-options")]
+    [ProducesResponseType<IReadOnlyList<SubCategoryFilterOptionDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<SubCategoryFilterOptionDto>>> GetFilterOptions(CancellationToken cancellationToken) =>
+        Ok(await catalog.GetFilterOptionsAsync(cancellationToken));
 }

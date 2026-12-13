@@ -15,6 +15,9 @@ public sealed record SubCategoryDto(
     bool RequiresTargetSystem,
     bool RequiresVpnDetails);
 
+/// <summary>A sub-category as a list filter offers it. Deactivated ones stay so requests that use them can still be found.</summary>
+public sealed record SubCategoryFilterOptionDto(int Id, string Name, bool IsActive);
+
 /// <summary>The category shown to Requesters on the new request page (US-3.3 AC1).</summary>
 public sealed record CategoryInfoDto(string Name, string Description);
 
