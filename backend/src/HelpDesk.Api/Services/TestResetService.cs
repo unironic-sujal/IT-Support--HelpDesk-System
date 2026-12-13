@@ -26,10 +26,12 @@ public sealed class TestResetService(
     {
         // Children first. Add each new table here when a later sprint creates it.
         await db.Database.ExecuteSqlRawAsync(
-            "DELETE FROM Attachments; DELETE FROM RequestApprovals; DELETE FROM RequestComments; DELETE FROM RequestHistory; DELETE FROM Requests; ALTER SEQUENCE dbo.RequestNumberSeq RESTART WITH 1;",
+            "DELETE FROM AuditEntries; DELETE FROM Attachments; DELETE FROM RequestApprovals; DELETE FROM RequestComments; DELETE FROM RequestHistory; DELETE FROM Requests; ALTER SEQUENCE dbo.RequestNumberSeq RESTART WITH 1;",
             cancellationToken);
 
         storage.Clear();
+
+        await RemoveUsersMadeInTestsAsync(cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync(
             "UPDATE AspNetUsers SET AccessFailedCount = 0, LockoutEnd = NULL, LastAssignedAt = NULL, IsActive = 1, IsAvailable = 1;",
@@ -39,6 +41,34 @@ public sealed class TestResetService(
         await EnsureTestOnlyUsersAsync(cancellationToken);
 
         logger.LogWarning("Test data reset executed");
+    }
+
+    private static readonly string[] TestOnlyEmails =
+    [
+        "tara.nomanager@helpdesk.local",
+        "lock.user@helpdesk.local",
+        "lena.unavailable@helpdesk.local",
+    ];
+
+    /// <summary>Accounts an Admin created while a test ran go away, so the next run can use the same emails again.</summary>
+    private async Task RemoveUsersMadeInTestsAsync(CancellationToken cancellationToken)
+    {
+        var keep = DbSeeder.SeedEmails.Concat(TestOnlyEmails).Select(email => email.ToUpperInvariant()).ToArray();
+        var extra = await db.Users.Where(user => !keep.Contains(user.NormalizedEmail!)).ToListAsync(cancellationToken);
+        if (extra.Count == 0)
+        {
+            return;
+        }
+
+        var ids = extra.Select(user => user.Id).ToList();
+        await db.AssigneeSubCategories.Where(link => ids.Contains(link.AssigneeId)).ExecuteDeleteAsync(cancellationToken);
+        await db.Users.Where(user => user.ReportingManagerId != null && ids.Contains(user.ReportingManagerId.Value))
+            .ExecuteUpdateAsync(set => set.SetProperty(user => user.ReportingManagerId, (int?)null), cancellationToken);
+
+        foreach (var user in extra)
+        {
+            EnsureSucceeded(await users.DeleteAsync(user), $"remove test user {user.Email}");
+        }
     }
 
     private async Task EnsureTestOnlyUsersAsync(CancellationToken cancellationToken)
