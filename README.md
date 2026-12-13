@@ -40,6 +40,12 @@ unassigned, overdue, at risk, reopened, resolved and "approval waiting too long"
 list it opens), counts by status and priority, a red strip for every open outage with its Assignee and SLA, the
 workload per Assignee, VPN access that ends within 14 days, the average time to resolve over the last 30 days, and a
 request volume report per day or week for any range up to a year, with a completion rate per sub-category.
+Admins also manage people on the Users screen: create a user with a role, department, reporting manager and a first
+password (checked against the password rule, with a generator), edit them, deactivate or reactivate them, unlock a locked
+account and set a temporary password. Nobody is deleted: an inactive person cannot sign in, and a live session ends at
+once, but their requests and history stay. An Admin cannot deactivate or demote themselves, a person who still has open
+requests or an approval waiting for their decision cannot be deactivated or moved to another role, and manager loops are
+refused. Every change is written to an audit trail (who, what, when; never a password), shown in the edit dialog.
 
 ## Architecture
 
@@ -189,7 +195,6 @@ The 80% service-layer coverage target is tracked, not enforced.
 - Files are not scanned for malware yet (Sprint 4 hardening).
 - `/api/dev` and `/api/test` endpoints are enabled in the Docker stack for development only.
 - No Content-Security-Policy yet (Sprint 4 hardening).
-- There is no Admin unlock screen yet; unlock a locked user in the database (Sprint 4, US-2.3).
 
 ## Documentation
 
