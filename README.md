@@ -46,6 +46,16 @@ account and set a temporary password. Nobody is deleted: an inactive person cann
 once, but their requests and history stay. An Admin cannot deactivate or demote themselves, a person who still has open
 requests or an approval waiting for their decision cannot be deactivated or moved to another role, and manager loops are
 refused. Every change is written to an audit trail (who, what, when; never a password), shown in the edit dialog.
+Users and Sub-categories are the two tabs of System Management (menu link "System"). On the Sub-categories tab an Admin
+adds, edits and deactivates sub-categories: name (unique, any letter case), description, default priority (High, Medium or
+Low; Critical is never a default), minimum priority (a default lower than the minimum is refused with a clear message),
+whether approval is needed, and the request form's rules (asset tag and device type hidden, optional or required, the
+system or application, the VPN fields). An outage sub-category is locked to High and High. A changed default priority only
+reaches new requests, because every request keeps its own priority and SLA target. A sub-category that requests use is
+never deleted: "Delete" deactivates it, Requesters can no longer pick it, and it stays visible on the requests that
+already use it. The category's name and description can be edited, and Requesters see them on the request form; the
+category cannot be deactivated while it has active sub-categories. Catalogue changes go to the same audit trail and are
+listed under "Recent changes". A new sub-category has no Assignees yet: link them in Assignee Routing.
 
 ## Architecture
 
