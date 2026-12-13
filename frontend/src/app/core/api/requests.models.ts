@@ -28,6 +28,13 @@ export interface CategoryInfo {
   description: string;
 }
 
+/** A sub-category as a list filter offers it; deactivated ones are included. */
+export interface SubCategoryFilterOption {
+  id: number;
+  name: string;
+  isActive: boolean;
+}
+
 export interface SubCategory {
   id: number;
   name: string;

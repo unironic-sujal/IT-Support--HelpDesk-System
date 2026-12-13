@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, debounceTime } from 'rxjs';
-import { Priority, RequestListFilters, RequestStatus, SubCategory } from '../core/api/requests.models';
+import { Priority, RequestListFilters, RequestStatus, SubCategoryFilterOption } from '../core/api/requests.models';
 import { Icon } from '../shared/ui/icon';
 import { hasActiveFilters } from './list-query-params';
 
@@ -66,7 +66,7 @@ const SEARCH_DEBOUNCE_MS = 300;
             >
               <option value="" [selected]="!filters().subCategoryId">All sub-categories</option>
               @for (item of subCategories(); track item.id) {
-                <option [value]="item.id" [selected]="filters().subCategoryId === item.id">{{ item.name }}</option>
+                <option [value]="item.id" [selected]="filters().subCategoryId === item.id">{{ item.name }}{{ item.isActive ? '' : ' (inactive)' }}</option>
               }
             </select>
           }
@@ -124,7 +124,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 })
 export class RequestFilterBar {
   readonly filters = input.required<RequestListFilters>();
-  readonly subCategories = input<SubCategory[]>([]);
+  readonly subCategories = input<SubCategoryFilterOption[]>([]);
   readonly searchPlaceholder = input('Search by reference (IT-000012) or title...');
   readonly allStatusesLabel = input('All statuses');
 

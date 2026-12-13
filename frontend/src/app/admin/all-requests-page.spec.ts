@@ -46,7 +46,7 @@ async function render() {
         provide: RequestsService,
         useValue: { getAll, getAllSummary: () => of({ all: 28, open: 20, unassigned: 1, waitingForApproval: 2, approvalWaitingTooLong: 1, atRisk: 3, overdue: 1, reopened: 0, resolved: 8 }) },
       },
-      { provide: CatalogService, useValue: { getSubCategories: () => of([]) } },
+      { provide: CatalogService, useValue: { getSubCategoryFilterOptions: () => of([]) } },
       {
         provide: RoutingService,
         useValue: { get: () => of({ assignees: [{ id: 5, fullName: 'Neha Assignee' }], subCategories: [] }) },

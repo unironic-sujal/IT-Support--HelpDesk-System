@@ -41,7 +41,7 @@
 
   <app-request-filter-bar
     [filters]="filters()"
-    [subCategories]="subCategories()"
+    [subCategories]="filterOptions()"
     (filtersChange)="update($event)"
     (clear)="clear()"
   />
