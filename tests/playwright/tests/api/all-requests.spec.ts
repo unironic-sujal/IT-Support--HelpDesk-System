@@ -106,7 +106,7 @@ test.describe('Admin all requests', () => {
           expect(item.status).not.toBe('Resolved');
         }
         if (view === 'WaitingForApproval') {
-          expect(item.status).toBe('Blocked');
+          expect(item.status).toBe('BlockedWaitingForApproval');
           expect(item.holdReason).toBe('Approval');
         }
         if (view === 'Open' || view === 'AtRisk') {
