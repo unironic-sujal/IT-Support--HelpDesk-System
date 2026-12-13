@@ -5,6 +5,7 @@ using HelpDesk.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -29,6 +30,30 @@ public static class AuthServiceCollectionExtensions
             .AddEntityFrameworkStores<AppDbContext>();
 
         return services;
+    }
+
+    private static async Task RejectInactiveAccountAsync(TokenValidatedContext context)
+    {
+        var principal = context.Principal;
+        var subject = principal?.FindFirst(AppClaims.Subject)?.Value;
+        var role = principal?.FindFirst(AppClaims.Role)?.Value;
+        if (!int.TryParse(subject, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var userId) || role is null)
+        {
+            context.Fail("The token has no valid user.");
+            return;
+        }
+
+        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+        var valid = await db.Users.AsNoTracking().AnyAsync(
+            user => user.Id == userId
+                && user.IsActive
+                && db.UserRoles.Any(userRole => userRole.UserId == user.Id && db.Roles.Any(item => item.Id == userRole.RoleId && item.Name == role)),
+            context.HttpContext.RequestAborted);
+
+        if (!valid)
+        {
+            context.Fail("The account is no longer active.");
+        }
     }
 
     public static IServiceCollection AddHelpDeskAuth(this IServiceCollection services, IConfiguration configuration)
@@ -62,6 +87,9 @@ public static class AuthServiceCollectionExtensions
                     NameClaimType = AppClaims.Name,
                     RoleClaimType = AppClaims.Role,
                 };
+
+                // A token is only as good as the account behind it: deactivating a user or changing their role takes effect at once.
+                bearer.Events = new JwtBearerEvents { OnTokenValidated = RejectInactiveAccountAsync };
             });
 
         // Deny by default: every endpoint needs a signed-in user unless it is marked [AllowAnonymous].
