@@ -57,9 +57,15 @@ export const routes: Routes = [
       },
       {
         path: 'admin/users',
-        title: 'User Management',
+        title: 'System Management',
         canActivate: [roleGuard('Admin')],
         loadComponent: () => import('./admin/users/users-page').then((m) => m.UsersPage),
+      },
+      {
+        path: 'admin/sub-categories',
+        title: 'Sub-categories',
+        canActivate: [roleGuard('Admin')],
+        loadComponent: () => import('./admin/sub-categories/sub-categories-page').then((m) => m.SubCategoriesPage),
       },
       {
         path: 'admin/routing',

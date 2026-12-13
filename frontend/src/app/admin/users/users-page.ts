@@ -14,13 +14,14 @@ import {
   UserSummary,
 } from '../../core/api/users.models';
 import { UsersService } from '../../core/api/users.service';
+import { ManagementCounts } from '../../core/api/management-counts';
 import { AuthService } from '../../core/auth/auth.service';
 import { Notifier } from '../../core/ui/notifier';
 import { badgeClasses } from '../../shared/ui/badge';
 import { Icon } from '../../shared/ui/icon';
-import { PageHeader } from '../../shared/ui/page-header';
 import { Pagination } from '../../shared/ui/pagination';
 import { EmptyState, ErrorState, TableSkeleton } from '../../shared/ui/state-panels';
+import { SystemHeader } from '../system-header';
 import { UserFormDialog } from './user-form-dialog';
 import { UserPasswordDialog } from './user-password-dialog';
 
@@ -33,7 +34,7 @@ type DialogState =
 /** User management (US-2.1 to US-2.3): create and edit people, their role and manager, deactivate, unlock and set a password. */
 @Component({
   selector: 'app-users-page',
-  imports: [EmptyState, ErrorState, Icon, PageHeader, Pagination, TableSkeleton, UserFormDialog, UserPasswordDialog],
+  imports: [EmptyState, ErrorState, Icon, Pagination, SystemHeader, TableSkeleton, UserFormDialog, UserPasswordDialog],
   templateUrl: './users-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -41,6 +42,7 @@ export class UsersPage {
   private readonly usersService = inject(UsersService);
   private readonly auth = inject(AuthService);
   private readonly notifier = inject(Notifier);
+  private readonly counts = inject(ManagementCounts);
   private readonly destroyRef = inject(DestroyRef);
   private readonly load$ = new Subject<UserFilters>();
   private readonly search$ = new Subject<string>();
@@ -191,7 +193,11 @@ export class UsersPage {
 
   /** The counts and the manager choices change with every save. */
   private refreshSide(): void {
-    this.usersService.summary().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (value) => this.summary.set(value), error: () => undefined });
+    this.usersService.summary().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (value) => {
+          this.summary.set(value);
+          this.counts.userCount.set(value.total);
+        },
+        error: () => undefined });
     this.usersService.options().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (value) => this.managers.set(value), error: () => undefined });
   }
 }
