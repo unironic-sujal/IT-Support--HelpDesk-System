@@ -10,6 +10,7 @@ import {
   SubCategoryStatusFilter,
   fieldRuleSummary,
 } from '../../core/api/catalog-admin.models';
+import { auditActionLabel } from '../../core/api/audit.models';
 import { CatalogAdminService } from '../../core/api/catalog-admin.service';
 import { ManagementCounts } from '../../core/api/management-counts';
 import { Notifier } from '../../core/ui/notifier';
@@ -24,17 +25,6 @@ type DialogState =
   | { kind: 'form'; subCategory: AdminSubCategory | null }
   | { kind: 'category'; category: CategoryRecord }
   | { kind: 'delete'; subCategory: AdminSubCategory };
-
-const ACTION_LABELS: Record<string, string> = {
-  SubCategoryCreated: 'Sub-category added',
-  SubCategoryUpdated: 'Sub-category changed',
-  SubCategoryDeactivated: 'Sub-category deactivated',
-  SubCategoryReactivated: 'Sub-category activated',
-  SubCategoryDeleted: 'Sub-category deleted',
-  CategoryUpdated: 'Category changed',
-  CategoryDeactivated: 'Category deactivated',
-  CategoryReactivated: 'Category activated',
-};
 
 /** Sub-category and category management (US-3.2, US-3.3): the rules behind the request form, kept as data. */
 @Component({
@@ -204,7 +194,7 @@ export class SubCategoriesPage {
   }
 
   protected actionLabel(entry: CatalogAuditEntry): string {
-    return ACTION_LABELS[entry.action] ?? entry.action;
+    return auditActionLabel(entry.action);
   }
 
   protected statusClass(active: boolean): string {

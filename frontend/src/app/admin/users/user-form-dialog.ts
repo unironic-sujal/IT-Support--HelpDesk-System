@@ -7,20 +7,12 @@ import { finalize, startWith } from 'rxjs';
 import { toApiProblem } from '../../core/api/api-problem';
 import { applyServerErrors } from '../../core/api/apply-server-errors';
 import { AuditEntry, USER_ROLES, UserOption, UserRecord, UserRole } from '../../core/api/users.models';
+import { auditActionLabel } from '../../core/api/audit.models';
 import { UsersService } from '../../core/api/users.service';
 import { visibleError } from '../../core/forms/error-text';
 import { generatePassword, passwordChecklist, passwordRule } from '../../core/forms/password-rule';
 import { Field } from '../../shared/ui/field';
 import { Icon } from '../../shared/ui/icon';
-
-const ACTION_LABELS: Record<string, string> = {
-  UserCreated: 'Account created',
-  UserUpdated: 'Details changed',
-  UserDeactivated: 'Account deactivated',
-  UserReactivated: 'Account reactivated',
-  UserUnlocked: 'Account unlocked',
-  PasswordSet: 'Temporary password set',
-};
 
 /** Creates a user, or edits one (US-2.1, US-2.2). The role, manager, department and active status are all here. */
 @Component({
@@ -242,7 +234,7 @@ export class UserFormDialog implements OnInit {
   }
 
   protected label(entry: AuditEntry): string {
-    return ACTION_LABELS[entry.action] ?? entry.action;
+    return auditActionLabel(entry.action);
   }
 
   protected generate(): void {
