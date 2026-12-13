@@ -56,6 +56,12 @@ export const routes: Routes = [
         loadComponent: () => import('./admin/all-requests-page').then((m) => m.AllRequestsPage),
       },
       {
+        path: 'admin/users',
+        title: 'User Management',
+        canActivate: [roleGuard('Admin')],
+        loadComponent: () => import('./admin/users/users-page').then((m) => m.UsersPage),
+      },
+      {
         path: 'admin/routing',
         title: 'Assignee Routing',
         canActivate: [roleGuard('Admin')],
