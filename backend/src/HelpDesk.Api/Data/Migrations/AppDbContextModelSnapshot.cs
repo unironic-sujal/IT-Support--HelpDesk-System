@@ -357,6 +357,42 @@ namespace HelpDesk.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.AuditEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("ActorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("TargetUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("TargetUserId", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_AuditEntries_Target");
+
+                    b.ToTable("AuditEntries", (string)null);
+                });
+
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -1186,6 +1222,23 @@ namespace HelpDesk.Api.Data.Migrations
                     b.Navigation("Request");
 
                     b.Navigation("UploadedBy");
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.AuditEntry", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "Actor")
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "TargetUser")
+                        .WithMany()
+                        .HasForeignKey("TargetUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Actor");
+
+                    b.Navigation("TargetUser");
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.Request", b =>

@@ -49,6 +49,9 @@ public sealed class DbSeeder(
         [9] = [Sam, Omar],
     };
 
+    /// <summary>The emails of the seed users, so a test reset can tell them from users made through the screens.</summary>
+    public static IReadOnlyList<string> SeedEmails { get; } = SeedUsers.Select(seed => seed.Email).ToList();
+
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
         await CreateUsersAsync();
