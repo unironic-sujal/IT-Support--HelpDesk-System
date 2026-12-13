@@ -76,7 +76,7 @@ const APPROVER_TYPE: Record<ApproverType, string> = {
             <span class="font-label text-label-md text-primary">AI-generated summary</span>
           </div>
           <p
-            class="font-body text-body-md text-on-surface"
+            class="whitespace-pre-line font-body text-body-md text-on-surface"
             data-testid="approval-card-ai-summary-text"
           >
             {{ card.aiSummary }}
