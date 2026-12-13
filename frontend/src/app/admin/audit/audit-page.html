@@ -1,0 +1,112 @@
+<div class="flex flex-col gap-gutter-lg animate-enter">
+  <app-system-header titleTestId="audit-title-text">
+    <button type="button" class="btn-secondary" [disabled]="exporting() || !result()?.totalCount" (click)="exportCsv()" data-testid="audit-export-btn">
+      <app-icon name="download" [size]="18" />
+      {{ exporting() ? 'Preparing…' : 'Export CSV' }}
+    </button>
+  </app-system-header>
+
+  <section class="card flex flex-wrap items-end justify-between gap-gutter-md p-gutter-md" aria-label="Filter the audit log">
+    <div class="relative flex min-w-[260px] max-w-md flex-1 items-center">
+      <app-icon name="search" [size]="18" class="pointer-events-none absolute left-3 text-on-surface-variant" />
+      <input
+        type="search"
+        class="field-control pl-10"
+        placeholder="Search the details, who did it, or who it was done to..."
+        aria-label="Search the audit log"
+        [value]="filters().search"
+        (input)="onSearch($event)"
+        data-testid="audit-search-input"
+      />
+    </div>
+    <div class="flex flex-wrap items-end gap-gutter-sm">
+      <select class="field-control w-auto shrink-0" aria-label="Filter by area" (change)="setArea($event)" data-testid="audit-area-select">
+        <option value="" [selected]="filters().area === ''">Accounts and catalogue</option>
+        <option value="users" [selected]="filters().area === 'users'">Accounts</option>
+        <option value="catalog" [selected]="filters().area === 'catalog'">Catalogue</option>
+      </select>
+      <select class="field-control w-auto shrink-0" aria-label="Filter by action" (change)="setAction($event)" data-testid="audit-action-select">
+        <option value="" [selected]="filters().action === ''">Any action</option>
+        @for (choice of actionChoices(); track choice.code) {
+          <option [value]="choice.code" [selected]="filters().action === choice.code">{{ choice.label }}</option>
+        }
+      </select>
+      <label class="flex flex-col gap-1 font-label text-label-md text-on-surface-variant">
+        From
+        <input type="date" class="field-control w-auto" [value]="filters().from" [max]="filters().to || null" (change)="setFrom($event)" data-testid="audit-from-input" />
+      </label>
+      <label class="flex flex-col gap-1 font-label text-label-md text-on-surface-variant">
+        To
+        <input type="date" class="field-control w-auto" [value]="filters().to" [min]="filters().from || null" (change)="setTo($event)" data-testid="audit-to-input" />
+      </label>
+      @if (filtered()) {
+        <button type="button" class="btn-ghost" (click)="clear()" data-testid="audit-clear-btn">Clear filters</button>
+      }
+    </div>
+    @if (rangeInvalid()) {
+      <p class="basis-full font-body text-body-md text-error" role="alert" data-testid="audit-range-error-text">The end date must not be before the start date.</p>
+    }
+  </section>
+
+  <div class="card overflow-hidden" data-testid="audit-table">
+    @if (errorMessage(); as message) {
+      <app-error-state heading="The audit log could not be loaded" [message]="message" (retry)="load()" data-testid="audit-error" />
+    } @else if (loading() && !result()) {
+      <app-table-skeleton />
+    } @else if (result(); as data) {
+      @if (data.items.length === 0) {
+        <app-empty-state
+          [icon]="filtered() ? 'search_off' : 'inbox'"
+          [heading]="filtered() ? 'No changes match' : 'Nothing has been changed yet'"
+          [message]="filtered() ? 'Try a different search or dates, or clear the filters.' : 'Changes to accounts and to the catalogue appear here, with who made them and when.'"
+          data-testid="audit-empty-card"
+        >
+          @if (filtered()) {
+            <button type="button" class="btn-secondary" (click)="clear()" data-testid="audit-empty-clear-btn">Clear filters</button>
+          }
+        </app-empty-state>
+      } @else {
+        <div class="overflow-x-auto transition-opacity duration-state-change" [class.opacity-60]="loading()" [attr.aria-busy]="loading()">
+          <table class="w-full border-collapse text-left">
+            <thead class="table-head">
+              <tr>
+                <th scope="col" class="table-th">When</th>
+                <th scope="col" class="table-th">Change</th>
+                <th scope="col" class="table-th">Done by</th>
+                <th scope="col" class="table-th">Done to</th>
+                <th scope="col" class="table-th">Details</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-outline-variant">
+              @for (entry of data.items; track entry.id) {
+                <tr class="table-row align-top" data-testid="audit-row">
+                  <td class="table-td whitespace-nowrap">
+                    <time class="font-mono text-mono-sm text-on-surface-variant" [attr.datetime]="entry.createdAt" data-testid="audit-when-text">{{ entry.createdAt | date: 'd MMM y, HH:mm' }}</time>
+                  </td>
+                  <td class="table-td whitespace-nowrap">
+                    <div class="flex items-center gap-gutter-sm">
+                      <span class="font-body text-title-md text-on-surface" data-testid="audit-action-text">{{ label(entry) }}</span>
+                      <span [class]="areaBadge(entry)" data-testid="audit-area-text">{{ entry.area }}</span>
+                    </div>
+                  </td>
+                  <td class="table-td whitespace-nowrap font-body text-body-md" data-testid="audit-actor-text">{{ entry.actorName ?? 'The system' }}</td>
+                  <td class="table-td whitespace-nowrap font-body text-body-md" data-testid="audit-target-text">{{ target(entry) ?? '—' }}</td>
+                  <td class="table-td font-body text-body-md text-on-surface-variant" data-testid="audit-detail-text">{{ entry.detail ?? '' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <app-pagination
+          noun="changes"
+          [page]="data.page"
+          [pageSize]="data.pageSize"
+          [total]="data.totalCount"
+          (pageChange)="setPage($event)"
+          (pageSizeChange)="setPageSize($event)"
+        />
+      }
+    }
+  </div>
+</div>
