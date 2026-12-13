@@ -16,7 +16,10 @@
       <article class="card flex flex-col gap-gutter-lg p-gutter-xl" data-testid="new-request-card">
         <header class="flex flex-col gap-gutter-xs border-b border-outline-variant pb-gutter-md">
           <h2 class="font-title text-title-lg text-on-surface">1. Category &amp; Request Details</h2>
-          <p class="font-body text-body-sm text-on-surface-variant">Category: IT Support</p>
+          <p class="font-body text-body-sm text-on-surface-variant" data-testid="new-request-category-text">Category: {{ category().name }}</p>
+          @if (category().description) {
+            <p class="font-body text-body-sm text-on-surface-variant" data-testid="new-request-category-description-text">{{ category().description }}</p>
+          }
         </header>
 
         @if (formError(); as message) {

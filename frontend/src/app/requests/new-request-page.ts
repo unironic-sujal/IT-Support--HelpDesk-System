@@ -8,6 +8,7 @@ import { toApiProblem } from '../core/api/api-problem';
 import { applyServerErrors } from '../core/api/apply-server-errors';
 import { CatalogService } from '../core/api/catalog.service';
 import {
+  CategoryInfo,
   CreateRequestPayload,
   DEVICE_TYPES,
   DeviceType,
@@ -50,6 +51,7 @@ export class NewRequestPage {
   protected readonly vpnMonthChoices = VPN_MONTH_CHOICES;
   protected readonly vpnMaxMonths = VPN_MAX_MONTHS;
   protected readonly subCategories = signal<SubCategory[]>([]);
+  protected readonly category = signal<CategoryInfo>({ name: 'IT Support', description: '' });
   protected readonly selected = signal<SubCategory | null>(null);
   protected readonly plan = computed(() => planFields(this.selected()));
   protected readonly submitting = signal(false);
@@ -86,6 +88,7 @@ export class NewRequestPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((id) => this.onSubCategoryChange(id));
 
+    this.catalog.getCategory().subscribe({ next: (item) => this.category.set(item), error: () => undefined });
     this.catalog.getSubCategories().subscribe({
       next: (items) => {
         this.subCategories.set(items);
