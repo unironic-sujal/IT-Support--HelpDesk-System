@@ -68,12 +68,37 @@ describe('AllRequestsPage', () => {
     const { element } = await render();
 
     expect(all(element, 'all-requests-tab-all-btn')[0].textContent).toContain('All (28)');
+    expect(all(element, 'all-requests-tab-open-btn')[0].textContent).toContain('Open (20)');
     expect(all(element, 'all-requests-tab-unassigned-btn')[0].textContent).toContain('Unassigned (1)');
     expect(all(element, 'all-requests-tab-waiting-btn')[0].textContent).toContain('Waiting for Approval (2)');
     expect(all(element, 'all-requests-tab-overdue-btn')[0].textContent).toContain('Overdue (1)');
     expect(all(element, 'all-requests-row')).toHaveLength(4);
     expect(all(element, 'all-requests-assignee-text').map((item) => item.textContent?.trim())).toEqual(['Unassigned', 'Neha Assignee', 'Unassigned', 'Neha Assignee']);
     expect(all(element, 'all-requests-overdue-text')).toHaveLength(1);
+  });
+
+  it('always shows the quick views in order, with Open between All and Unassigned', async () => {
+    const { element } = await render();
+
+    const tabs = all(element, 'all-requests-tabs')[0].querySelectorAll('[role="tab"]');
+    expect(Array.from(tabs).map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'All (28)',
+      'Open (20)',
+      'Unassigned (1)',
+      'Waiting for Approval (2)',
+      'Overdue (1)',
+    ]);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[1].getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('selects the Open tab, once, when the Dashboard links to the Open view', async () => {
+    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { queryParamMap: convertToParamMap({ view: 'Open' }) } } });
+    const { element } = await render();
+
+    expect(all(element, 'all-requests-tab-open-btn')).toHaveLength(1);
+    expect(all(element, 'all-requests-tab-open-btn')[0].getAttribute('aria-selected')).toBe('true');
+    expect(all(element, 'all-requests-tab-all-btn')[0].getAttribute('aria-selected')).toBe('false');
   });
 
   it('offers Assign, Reassign, Inspect or Open depending on the request', async () => {
