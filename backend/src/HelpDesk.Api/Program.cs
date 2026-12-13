@@ -34,6 +34,7 @@ builder.Services.AddScoped<DbSeeder>();
 builder.Services.AddScoped<DbInitializer>();
 builder.Services.AddScoped<ISystemInfoService, SystemInfoService>();
 builder.Services.AddScoped<ICatalogService, CatalogService>();
+builder.Services.AddScoped<ICatalogAdminService, CatalogAdminService>();
 builder.Services.AddScoped<IAssignmentService, AssignmentService>();
 builder.Services.AddScoped<IApprovalService, ApprovalService>();
 builder.Services.AddScoped<IApprovalDecisionService, ApprovalDecisionService>();
