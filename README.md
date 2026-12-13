@@ -57,6 +57,13 @@ already use it. The category's name and description can be edited, and Requester
 category cannot be deactivated while it has active sub-categories. Catalogue changes go to the same audit trail and are
 listed under "Recent changes". A new sub-category has no Assignees yet: link them in Assignee Routing.
 
+The Audit log is the third tab of System Management. It lists every change an Admin made to an account or to the
+catalogue (who did it, what, to whom, when, newest first) and can be searched and filtered by area, action and dates
+(UTC days, both ends included). "Export CSV" saves the lines that match the filters (the newest 5,000 at most, and it says
+when more matched). Text in the file that starts like a spreadsheet formula is prefixed with an apostrophe so Excel shows
+it instead of running it. The log is read-only, never holds a password, and is for Admins only (`GET /api/admin/audit` and
+`/api/admin/audit/export`).
+
 AI help is advice only and always sits behind a rule-based fallback. When a VPN request goes for approval, a summary of
 the reason (at most two lines) is made once, saved with the approval and shown, labelled "AI-generated", on the approval
 screen, in the manager's email and in the reminder, next to the original reason, which is never replaced. On the VPN form
