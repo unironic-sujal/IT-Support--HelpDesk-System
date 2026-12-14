@@ -1,6 +1,7 @@
 using FluentValidation.TestHelper;
 using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Infrastructure.Ai;
@@ -38,7 +39,7 @@ public class DigestServiceTests
         var ai = new Mock<IAiService>();
         var features = new Mock<IAiFeatures>();
         features.SetupGet(item => item.DigestEnabled).Returns(featureOn);
-        var sut = new DigestService(host.Db, ai.Object, features.Object, new AiInteractionLog(host.Db, host.Clock), host.Clock);
+        var sut = new DigestService(host.Db, ai.Object, features.Object, new AiInteractionLog(host.Db, host.Clock), host.Settings, host.Clock);
         var rig = new Rig(host, ai, features, sut);
         ai.Setup(item => item.DigestAsync(It.IsAny<DigestRequest>(), It.IsAny<CancellationToken>()))
             .Callback((DigestRequest request, CancellationToken _) => rig.Asked.Add(request))
@@ -114,6 +115,124 @@ public class DigestServiceTests
         Assert.Equal((2, 0), (rig.Asked[1].Facts.Created, rig.Asked[1].Facts.PreviousCreated));
         Assert.Equal(0, rig.Asked[0].Facts.Resolved);
         Assert.Equal(1, rig.Asked[1].Facts.Resolved);
+    }
+
+    [Fact]
+    public async Task Resolved_within_the_deadline_is_a_share_of_the_resolved_and_is_set_against_the_period_before()
+    {
+        var rig = await CreateAsync();
+        await ResolvedAsync(rig, hours: 2);
+        await ResolvedAsync(rig, hours: 30);
+        rig.Host.Clock.Advance(TimeSpan.FromDays(8));
+        await ResolvedAsync(rig, hours: 2);
+
+        await rig.GetAsync();
+
+        var facts = rig.Asked.Single().Facts;
+        Assert.Equal((1, 2), (facts.Resolved, facts.PreviousResolved));
+        Assert.Equal(100, facts.SlaMetPercent);
+        Assert.Equal(50, facts.PreviousSlaMetPercent);
+    }
+
+    [Fact]
+    public async Task Nothing_resolved_means_no_share()
+    {
+        var rig = await CreateAsync();
+        await rig.Host.RaiseHardwareAsync();
+
+        await rig.GetAsync();
+
+        var facts = rig.Asked.Single().Facts;
+        Assert.Null(facts.SlaMetPercent);
+        Assert.Null(facts.PreviousSlaMetPercent);
+    }
+
+    [Fact]
+    public async Task The_busiest_day_is_the_day_with_most_requests_raised_and_the_earlier_one_wins_a_tie()
+    {
+        var rig = await CreateAsync();
+        await rig.Host.RaiseHardwareAsync();
+        await rig.Host.RaiseOutageAsync();
+        rig.Host.Clock.Advance(TimeSpan.FromDays(1));
+        await rig.Host.RaiseHardwareAsync();
+        await rig.Host.RaiseHardwareAsync();
+        rig.Host.Clock.Advance(TimeSpan.FromDays(1));
+        await rig.Host.RaiseHardwareAsync();
+
+        await rig.GetAsync();
+
+        var facts = rig.Asked.Single().Facts;
+        Assert.Equal(new DigestBusiestDay(new DateOnly(2026, 12, 1), 2), facts.BusiestDay);
+        Assert.Equal(1, facts.OutagesRaised);
+    }
+
+    [Fact]
+    public async Task A_request_reopened_in_the_period_is_counted_once_however_often()
+    {
+        var rig = await CreateAsync();
+        var id = await ResolvedAsync(rig);
+        var older = await ResolvedAsync(rig);
+        rig.Host.Db.RequestHistories.AddRange(
+            new RequestHistory { RequestId = id, EventType = HistoryEventType.Reopened, CreatedAt = rig.Host.Clock.GetUtcNow() },
+            new RequestHistory { RequestId = id, EventType = HistoryEventType.Reopened, CreatedAt = rig.Host.Clock.GetUtcNow() },
+            new RequestHistory { RequestId = older, EventType = HistoryEventType.Reopened, CreatedAt = rig.Host.Clock.GetUtcNow().AddDays(-20) });
+        await rig.Host.Db.SaveChangesAsync();
+
+        await rig.GetAsync();
+
+        Assert.Equal(1, rig.Asked.Single().Facts.Reopened);
+    }
+
+    [Fact]
+    public async Task The_queue_figures_describe_the_open_requests_now()
+    {
+        var rig = await CreateAsync();
+        await rig.Host.RaiseHardwareAsync(assigneeId: null);
+        await rig.Host.RaiseOutageAsync();
+        await rig.Host.RaiseHardwareAsync();
+        await ResolvedAsync(rig);
+        var vpn = await rig.Host.Db.Requests.FirstAsync();
+        vpn.VpnExpiryDate = new DateOnly(2026, 12, 5);
+        await rig.Host.Db.SaveChangesAsync();
+
+        await rig.GetAsync();
+
+        var facts = rig.Asked.Single().Facts;
+        Assert.Equal(1, facts.Unassigned);
+        Assert.Equal(1, facts.OpenOutages);
+        Assert.Equal(0, facts.OutagesOverdue);
+        Assert.Equal(1, facts.CriticalOrHigh);
+        Assert.Equal(0, facts.OnHold);
+        Assert.Equal(1, facts.VpnEndingSoon);
+        Assert.Equal(14, facts.VpnWindowDays);
+    }
+
+    [Fact]
+    public async Task An_open_outage_past_its_deadline_is_told_apart()
+    {
+        var rig = await CreateAsync();
+        await rig.Host.RaiseOutageAsync();
+        rig.Host.Clock.Advance(TimeSpan.FromHours(30));
+
+        await rig.GetAsync();
+
+        var facts = rig.Asked.Single().Facts;
+        Assert.Equal((1, 1), (facts.OpenOutages, facts.OutagesOverdue));
+    }
+
+    [Fact]
+    public async Task The_average_rating_is_set_against_the_period_before()
+    {
+        var rig = await CreateAsync();
+        await ResolvedAsync(rig, 3);
+        rig.Host.Clock.Advance(TimeSpan.FromDays(8));
+        await ResolvedAsync(rig, 5);
+        await ResolvedAsync(rig, 4);
+
+        await rig.GetAsync();
+
+        var facts = rig.Asked.Single().Facts;
+        Assert.Equal((4.5, 2, 3.0), (facts.AverageRating, facts.RatingCount, facts.PreviousAverageRating));
     }
 
     [Fact]
@@ -195,7 +314,7 @@ public class DigestServiceTests
         Assert.Equal("AI digest", digest.Label);
         Assert.Equal("A steady period.", digest.Headline);
         Assert.Equal(["Resolution got faster."], digest.Highlights);
-        Assert.Contains(new DigestNumberDto("Resolved in the period", "1"), digest.Numbers);
+        Assert.Contains(new DigestNumberDto("Resolved in the period", "1, against 0 in the period before"), digest.Numbers);
         var logged = await rig.Host.Db.AiInteractions.SingleAsync(item => item.Kind == AiInteractionKind.Digest);
         Assert.Equal((digest.InteractionId, Asha, "Gemini", false, AiInteractionOutcome.Shown), (logged.Id, logged.UserId, logged.Provider, logged.IsFallback, logged.Outcome));
         Assert.Null(logged.RequestId);

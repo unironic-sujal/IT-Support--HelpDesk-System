@@ -12,8 +12,8 @@ public static partial class DigestChecks
     public const int MaxHeadline = 160;
     public const int MaxLine = 200;
     public const int MaxTheme = 60;
-    public const int MaxHighlights = 3;
-    public const int MaxWatch = 2;
+    public const int MaxHighlights = 4;
+    public const int MaxWatch = 3;
     public const int MaxThemes = 3;
 
     /// <summary>The fewest comments that make a pattern. With fewer, the model is given none and may not report themes.</summary>

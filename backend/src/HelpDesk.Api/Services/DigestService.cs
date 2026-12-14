@@ -1,5 +1,6 @@
 using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Data;
+using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Infrastructure.Ai;
@@ -22,7 +23,7 @@ public interface IDigestService
 /// is not used, and the rule-based digest takes its place. The digest speaks of the team and the work, never of a person, so it holds
 /// no workload per person and no ranking.
 /// </summary>
-public sealed class DigestService(AppDbContext db, IAiService ai, IAiFeatures features, IAiInteractionLog log, TimeProvider clock) : IDigestService
+public sealed class DigestService(AppDbContext db, IAiService ai, IAiFeatures features, IAiInteractionLog log, ISettingsService settings, TimeProvider clock) : IDigestService
 {
     public static readonly IReadOnlyList<int> Windows = [7, 30];
 
@@ -65,21 +66,50 @@ public sealed class DigestService(AppDbContext db, IAiService ai, IAiFeatures fe
         var since = now.AddDays(-days);
         var before = now.AddDays(-2 * days);
 
-        var created = await db.Requests.AsNoTracking().CountAsync(request => request.CreatedAt >= since && request.CreatedAt <= now, cancellationToken);
+        // The days of the period are told apart here rather than in SQL, so the same code answers on every provider. A period is at most 30 days of requests.
+        var raisedAt = await db.Requests.AsNoTracking()
+            .Where(request => request.CreatedAt >= since && request.CreatedAt <= now)
+            .Select(request => request.CreatedAt)
+            .ToListAsync(cancellationToken);
+        var created = raisedAt.Count;
+        var busiest = raisedAt
+            .GroupBy(at => DateOnly.FromDateTime(at.UtcDateTime))
+            .Select(group => new DigestBusiestDay(group.Key, group.Count()))
+            .OrderByDescending(day => day.Created)
+            .ThenBy(day => day.Day)
+            .FirstOrDefault();
+        var outagesRaised = await db.Requests.AsNoTracking().CountAsync(request => request.CreatedAt >= since && request.CreatedAt <= now && request.SubCategory!.IsOutage, cancellationToken);
+        var reopened = await db.RequestHistories.AsNoTracking()
+            .Where(item => item.EventType == HistoryEventType.Reopened && item.CreatedAt >= since && item.CreatedAt <= now)
+            .Select(item => item.RequestId)
+            .Distinct()
+            .CountAsync(cancellationToken);
         var previousCreated = await db.Requests.AsNoTracking().CountAsync(request => request.CreatedAt >= before && request.CreatedAt < since, cancellationToken);
 
         // Two periods of resolved requests in one query, split here: the count and the average time of each.
         var resolvedRows = await db.Requests.AsNoTracking()
             .Where(request => request.ResolvedAt != null && request.ResolvedAt >= before && request.ResolvedAt <= now)
-            .Select(request => new { request.CreatedAt, ResolvedAt = request.ResolvedAt!.Value })
+            .Select(request => new { request.CreatedAt, ResolvedAt = request.ResolvedAt!.Value, request.SlaConsumedSeconds, request.SlaTargetMinutes })
             .ToListAsync(cancellationToken);
-        var current = resolvedRows.Where(row => row.ResolvedAt >= since).Select(row => (row.CreatedAt, row.ResolvedAt)).ToList();
-        var previous = resolvedRows.Where(row => row.ResolvedAt < since).Select(row => (row.CreatedAt, row.ResolvedAt)).ToList();
+        var currentRows = resolvedRows.Where(row => row.ResolvedAt >= since).ToList();
+        var previousRows = resolvedRows.Where(row => row.ResolvedAt < since).ToList();
+        var current = currentRows.Select(row => (row.CreatedAt, row.ResolvedAt)).ToList();
+        var previous = previousRows.Select(row => (row.CreatedAt, row.ResolvedAt)).ToList();
 
-        var queue = await AdminQueue.CountAsync(db, now, [], cancellationToken);
-        var openOutages = await db.Requests.AsNoTracking().CountAsync(request => request.SubCategory!.IsOutage && request.Status != RequestStatus.Resolved, cancellationToken);
+        var tooLong = await AdminQueue.ApprovalsWaitingTooLongAsync(db, settings, now, cancellationToken);
+        var queue = await AdminQueue.CountAsync(db, now, tooLong, cancellationToken);
+        var open = db.Requests.AsNoTracking().Where(request => request.Status != RequestStatus.Resolved);
+        var openOutages = await open.CountAsync(request => request.SubCategory!.IsOutage, cancellationToken);
+        var outagesOverdue = await open.CountAsync(request => request.SubCategory!.IsOutage && request.SlaDueAt != null && request.SlaDueAt < now, cancellationToken);
+        var onHold = await open.CountAsync(request => request.Status == RequestStatus.BlockedWaitingForApproval, cancellationToken);
+        var criticalOrHigh = await open.CountAsync(request => request.Priority == Priority.Critical || request.Priority == Priority.High, cancellationToken);
 
-        var busiest = await db.Requests.AsNoTracking()
+        var vpnDays = settings.GetInt(SettingKeys.ReportsVpnExpiringSoonDays);
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var vpnLast = today.AddDays(vpnDays);
+        var vpnEnding = await db.Requests.AsNoTracking().CountAsync(request => request.VpnExpiryDate != null && request.VpnExpiryDate >= today && request.VpnExpiryDate <= vpnLast, cancellationToken);
+
+        var busiestAreas = await db.Requests.AsNoTracking()
             .Where(request => request.CreatedAt >= since && request.CreatedAt <= now)
             .GroupBy(request => request.SubCategoryId)
             .Select(group => new { SubCategoryId = group.Key, Count = group.Count() })
@@ -87,7 +117,7 @@ public sealed class DigestService(AppDbContext db, IAiService ai, IAiFeatures fe
             .ThenBy(row => row.SubCategoryId)
             .Take(TopSubCategories)
             .ToListAsync(cancellationToken);
-        var ids = busiest.Select(row => row.SubCategoryId).ToList();
+        var ids = busiestAreas.Select(row => row.SubCategoryId).ToList();
         var names = await db.SubCategories.AsNoTracking().Where(item => ids.Contains(item.Id)).ToDictionaryAsync(item => item.Id, item => item.Name, cancellationToken);
         var earlier = await db.Requests.AsNoTracking()
             .Where(request => request.CreatedAt >= before && request.CreatedAt < since && ids.Contains(request.SubCategoryId))
@@ -95,10 +125,12 @@ public sealed class DigestService(AppDbContext db, IAiService ai, IAiFeatures fe
             .Select(group => new { SubCategoryId = group.Key, Count = group.Count() })
             .ToDictionaryAsync(row => row.SubCategoryId, row => row.Count, cancellationToken);
 
-        var scores = await db.RequestRatings.AsNoTracking()
-            .Where(rating => rating.RatedAt >= since && rating.RatedAt <= now)
-            .Select(rating => (int)rating.Score)
+        var ratings = await db.RequestRatings.AsNoTracking()
+            .Where(rating => rating.RatedAt >= before && rating.RatedAt <= now)
+            .Select(rating => new { rating.RatedAt, Score = (int)rating.Score })
             .ToListAsync(cancellationToken);
+        var scores = ratings.Where(rating => rating.RatedAt >= since).Select(rating => rating.Score).ToList();
+        var previousScores = ratings.Where(rating => rating.RatedAt < since).Select(rating => rating.Score).ToList();
 
         return new DigestFacts(
             days,
@@ -111,10 +143,25 @@ public sealed class DigestService(AppDbContext db, IAiService ai, IAiFeatures fe
             openOutages,
             Average(current),
             Average(previous),
-            busiest.Select(row => new DigestSubCategoryFact(names[row.SubCategoryId], row.Count, earlier.GetValueOrDefault(row.SubCategoryId))).ToList(),
+            busiestAreas.Select(row => new DigestSubCategoryFact(names[row.SubCategoryId], row.Count, earlier.GetValueOrDefault(row.SubCategoryId))).ToList(),
             scores.Count == 0 ? null : Math.Round(scores.Average(), 1),
             scores.Count,
-            scores.Count(score => score <= DigestFacts.LowScore));
+            scores.Count(score => score <= DigestFacts.LowScore),
+            previous.Count,
+            MetPercent(currentRows.Select(row => (row.SlaConsumedSeconds, row.SlaTargetMinutes))),
+            MetPercent(previousRows.Select(row => (row.SlaConsumedSeconds, row.SlaTargetMinutes))),
+            reopened,
+            outagesRaised,
+            busiest,
+            previousScores.Count == 0 ? null : Math.Round(previousScores.Average(), 1),
+            queue.Unassigned,
+            onHold,
+            queue.WaitingForApproval,
+            queue.ApprovalWaitingTooLong,
+            outagesOverdue,
+            criticalOrHigh,
+            vpnEnding,
+            vpnDays);
     }
 
     /// <summary>
@@ -135,6 +182,13 @@ public sealed class DigestService(AppDbContext db, IAiService ai, IAiFeatures fe
         var session = new AiRedactionSession(people);
         var comments = raw.Select(comment => session.Redact(comment, 500)).Where(comment => comment.Length > 0).ToList();
         return (comments.Count >= DigestChecks.MinimumComments ? comments : [], people);
+    }
+
+    /// <summary>The share of resolved requests whose clock ran within the target: the same test the Dashboard uses.</summary>
+    private static int? MetPercent(IEnumerable<(int ConsumedSeconds, int TargetMinutes)> rows)
+    {
+        var list = rows.ToList();
+        return list.Count == 0 ? null : (int)Math.Round(100.0 * list.Count(row => row.ConsumedSeconds <= row.TargetMinutes * 60L) / list.Count);
     }
 
     private static int? Average(IReadOnlyCollection<(DateTimeOffset Created, DateTimeOffset Resolved)> items) =>

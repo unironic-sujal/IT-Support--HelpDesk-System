@@ -64,8 +64,82 @@ public class DigestTests
     private static bool Usable(DigestAnswer answer, DigestRequest? request = null) =>
         DigestChecks.IsUsable(answer, request ?? Request(), (value, max) => !string.IsNullOrWhiteSpace(value) && value.Length <= max && !value.Contains("<b>"));
 
+    /// <summary>Facts with every new figure set, the way a busy week on the revamped dashboard reads.</summary>
+    internal static DigestFacts Rich(
+        int outages = 3,
+        int overdue = 2,
+        int atRisk = 1,
+        int tooLong = 2,
+        int? average = 330,
+        int? previousAverage = 420,
+        double? rating = 4.2,
+        int ratings = 8,
+        int low = 1) => new(
+            7,
+            40,
+            30,
+            36,
+            14,
+            overdue,
+            atRisk,
+            outages,
+            average,
+            previousAverage,
+            [new DigestSubCategoryFact("Hardware", 6, 4)],
+            rating,
+            ratings,
+            low,
+            PreviousResolved: 28,
+            SlaMetPercent: 90,
+            PreviousSlaMetPercent: 80,
+            Reopened: 3,
+            OutagesRaised: 4,
+            BusiestDay: new DigestBusiestDay(new DateOnly(2026, 12, 14), 18),
+            PreviousAverageRating: 3.9,
+            Unassigned: 5,
+            OnHold: 6,
+            WaitingForApproval: 4,
+            ApprovalsWaitingTooLong: tooLong,
+            OutagesOverdue: outages == 0 ? 0 : 2,
+            CriticalOrHigh: 7,
+            VpnEndingSoon: 3,
+            VpnWindowDays: 14);
+
     public class The_numbers
     {
+        [Fact]
+        public void The_queue_and_period_figures_are_each_a_row_with_their_figures_in_the_value()
+        {
+            var rows = Rich().Rows();
+
+            Assert.All(rows.Where(row => row.Label != "Hardware"), row => Assert.Empty(AiNumbers.In(row.Label)));
+            Assert.Equal("36, against 28 in the period before", rows.Single(row => row.Label == "Resolved in the period").Value);
+            Assert.Equal("90%, against 80% in the period before", rows.Single(row => row.Label == "Resolved within their deadline").Value);
+            Assert.Equal("3", rows.Single(row => row.Label == "Reopened in the period").Value);
+            Assert.Equal("18 raised on 14 December", rows.Single(row => row.Label == "Busiest day").Value);
+            Assert.Equal("4", rows.Single(row => row.Label == "Outages raised in the period").Value);
+            Assert.Equal("3, of which 2 past their deadline", rows.Single(row => row.Label == "Open outages now").Value);
+            Assert.Equal("7", rows.Single(row => row.Label == "Open with Critical or High priority now").Value);
+            Assert.Equal("5", rows.Single(row => row.Label == "Open and not assigned to anyone now").Value);
+            Assert.Equal("6", rows.Single(row => row.Label == "On hold now").Value);
+            Assert.Equal("4", rows.Single(row => row.Label == "Waiting for an approval now").Value);
+            Assert.Equal("2", rows.Single(row => row.Label == "Approvals waiting longer than the reminder time").Value);
+            Assert.Equal("3 within the next 14 days", rows.Single(row => row.Label == "VPN access ending soon").Value);
+            Assert.Equal("4.2 out of 5, from 8 ratings, against 3.9 in the period before", rows.Single(row => row.Label == "Average rating").Value);
+        }
+
+        [Fact]
+        public void A_period_without_resolved_requests_or_a_busiest_day_leaves_those_rows_plain()
+        {
+            var rows = Rich(average: null, previousAverage: null).Rows();
+            var none = new DigestFacts(7, 0, 0, 0, 0, 0, 0, 0, null, null, [], null, 0, 0).Rows();
+
+            Assert.Equal("90%, against 80% in the period before", rows.Single(row => row.Label == "Resolved within their deadline").Value);
+            Assert.Equal("nothing was resolved in the period", none.Single(row => row.Label == "Resolved within their deadline").Value);
+            Assert.DoesNotContain(none, row => row.Label == "Busiest day");
+            Assert.DoesNotContain(none, row => row.Label == "VPN access ending soon");
+        }
+
         [Fact]
         public void Every_row_has_its_figures_in_the_value_and_none_in_the_label()
         {
@@ -84,7 +158,7 @@ public class DigestTests
         {
             var allowed = Facts().AllowedNumbers();
 
-            Assert.Equal(new[] { "1", "10", "12", "2", "3", "4", "4.2", "5", "5.5", "6", "7", "8", "9" }, allowed.Order(StringComparer.Ordinal));
+            Assert.Equal(new[] { "0", "1", "10", "12", "2", "3", "4", "4.2", "5", "5.5", "6", "7", "8", "9" }, allowed.Order(StringComparer.Ordinal));
         }
 
         [Fact]
@@ -133,7 +207,7 @@ public class DigestTests
                     "8 resolutions rated, 4.2 out of 5 on average.",
                 ],
                 answer.Highlights);
-            Assert.Equal(["1 outage still open.", "2 open requests past their deadline."], answer.Watch);
+            Assert.Equal(["1 outage still open.", "2 open requests past their deadline.", "1 open request close to its deadline."], answer.Watch);
             Assert.Empty(answer.Themes);
         }
 
@@ -170,12 +244,47 @@ public class DigestTests
         }
 
         [Fact]
-        public void Keeps_to_three_highlights_and_two_things_to_watch()
+        public void Keeps_to_four_highlights_and_three_things_to_watch()
         {
             var answer = DigestTemplates.Build(Facts(outages: 3, overdue: 4, atRisk: 5, low: 6, ratings: 9));
 
-            Assert.True(answer.Highlights.Count <= 3);
-            Assert.Equal(2, answer.Watch.Count);
+            Assert.True(answer.Highlights.Count <= DigestChecks.MaxHighlights);
+            Assert.Equal(DigestChecks.MaxWatch, answer.Watch.Count);
+        }
+
+        [Fact]
+        public void Reads_the_deadline_figures_the_dashboard_shows_and_puts_the_most_serious_first()
+        {
+            var facts = Rich();
+
+            var answer = DigestTemplates.Build(facts);
+
+            Assert.Contains("90% of the resolved requests were resolved within their deadline, against 80% in the period before.", answer.Highlights);
+            Assert.Contains("8 resolutions rated, 4.2 out of 5 on average, against 3.9 in the period before.", answer.Highlights);
+            Assert.Equal(
+                [
+                    "3 outages still open, 2 past their deadline.",
+                    "2 open requests past their deadline.",
+                    "2 approvals waiting longer than the reminder time.",
+                ],
+                answer.Watch);
+            Assert.True(Usable(answer, new DigestRequest(facts, [], People)));
+        }
+
+        [Fact]
+        public void Falls_back_to_the_lesser_worries_when_the_serious_ones_are_absent()
+        {
+            var answer = DigestTemplates.Build(Rich(outages: 0, overdue: 0, atRisk: 0, tooLong: 0));
+
+            Assert.Equal(["5 open requests not assigned to anyone.", "1 resolution rated 2 or lower.", "3 requests reopened in the period."], answer.Watch);
+        }
+
+        [Fact]
+        public void Names_the_busiest_day_when_there_is_room_for_it()
+        {
+            var answer = DigestTemplates.Build(Rich(average: null, previousAverage: null, rating: null, ratings: 0, low: 0));
+
+            Assert.Contains("The busiest day was 14 December, with 18 requests raised.", answer.Highlights);
         }
     }
 
@@ -227,8 +336,8 @@ public class DigestTests
         [Fact]
         public void Too_many_lines_or_a_line_that_is_too_long_is_refused()
         {
-            Assert.False(Usable(Answer(highlights: ["a", "b", "c", "d"])));
-            Assert.False(Usable(Answer(watch: ["a", "b", "c"])));
+            Assert.False(Usable(Answer(highlights: ["a", "b", "c", "d", "e"])));
+            Assert.False(Usable(Answer(watch: ["a", "b", "c", "d"])));
             Assert.False(Usable(Answer(themes: ["a", "b", "c", "d"])));
             Assert.False(Usable(Answer(new string('x', DigestChecks.MaxHeadline + 1))));
             Assert.False(Usable(Answer(highlights: [new string('x', DigestChecks.MaxLine + 1)])));
@@ -260,11 +369,12 @@ public class DigestTests
 
     public class The_service_around_the_model
     {
-        private static AiService Create(Mock<IAiProvider> provider)
+        private static AiService Create(Mock<IAiProvider> provider, int timeoutSeconds = 5, int digestTimeoutSeconds = 20)
         {
             var services = new ServiceCollection();
             services.AddKeyedSingleton<IAiProvider>("Test", provider.Object);
-            return new AiService(new RuleBasedAiProvider(), services.BuildServiceProvider(), Options.Create(new AiOptions { Provider = "Test", TimeoutSeconds = 5 }), NullLogger<AiService>.Instance);
+            var options = new AiOptions { Provider = "Test", TimeoutSeconds = timeoutSeconds, DigestTimeoutSeconds = digestTimeoutSeconds };
+            return new AiService(new RuleBasedAiProvider(), services.BuildServiceProvider(), Options.Create(options), NullLogger<AiService>.Instance);
         }
 
         private static Mock<IAiProvider> Returning(DigestAnswer answer, List<DigestRequest>? seen = null)
@@ -274,6 +384,24 @@ public class DigestTests
                 .Callback((DigestRequest request, CancellationToken _) => seen?.Add(request))
                 .ReturnsAsync(answer);
             return provider;
+        }
+
+        [Fact]
+        public async Task The_digest_has_its_own_longer_time_than_the_quick_helpers()
+        {
+            var provider = new Mock<IAiProvider>();
+            provider.Setup(item => item.DigestAsync(It.IsAny<DigestRequest>(), It.IsAny<CancellationToken>()))
+                .Returns(async (DigestRequest _, CancellationToken token) =>
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(1500), token);
+                    return Answer("12 requests came in during the last 7 days.");
+                });
+
+            var slow = await Create(provider, timeoutSeconds: 1, digestTimeoutSeconds: 5).DigestAsync(Request());
+            var tooSlow = await Create(provider, timeoutSeconds: 5, digestTimeoutSeconds: 1).DigestAsync(Request());
+
+            Assert.False(slow.IsFallback);
+            Assert.True(tooSlow.IsFallback);
         }
 
         [Fact]
@@ -426,8 +554,8 @@ public class DigestTests
             AssertSame(new DigestAnswer("A busy week.", ["Faster."], [], ["Slow replies"]), answer);
             using var body = JsonDocument.Parse(handler.Body!);
             var properties = body.RootElement.GetProperty("generationConfig").GetProperty("responseSchema").GetProperty("properties");
-            Assert.Equal(3, properties.GetProperty("highlights").GetProperty("maxItems").GetInt32());
-            Assert.Equal(2, properties.GetProperty("watch").GetProperty("maxItems").GetInt32());
+            Assert.Equal(4, properties.GetProperty("highlights").GetProperty("maxItems").GetInt32());
+            Assert.Equal(3, properties.GetProperty("watch").GetProperty("maxItems").GetInt32());
             Assert.Equal(3, properties.GetProperty("themes").GetProperty("maxItems").GetInt32());
             Assert.DoesNotContain(Key, handler.Body);
             Assert.DoesNotContain("Ravi", handler.Body);

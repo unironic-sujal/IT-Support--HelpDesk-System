@@ -126,7 +126,8 @@ public sealed class AiService(
             "Digest",
             (provider, token) => provider.DigestAsync(cleaned, token),
             answer => DigestChecks.IsUsable(answer, cleaned, IsSafeText),
-            cancellationToken);
+            cancellationToken,
+            options.Value.DigestTimeoutSeconds);
     }
 
     /// <summary>The thread is cleaned again here, so no caller can hand a provider hidden characters or an endless conversation.</summary>
@@ -183,9 +184,11 @@ public sealed class AiService(
         string operation,
         Func<IAiProvider, CancellationToken, Task<T>> call,
         Func<T, bool> isValid,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? timeoutSeconds = null)
     {
         var settings = options.Value;
+        var seconds = timeoutSeconds ?? settings.TimeoutSeconds;
         var primary = services.GetKeyedService<IAiProvider>(settings.Provider);
 
         if (primary is null)
@@ -195,7 +198,7 @@ public sealed class AiService(
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
+        timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
 
         try
         {
@@ -216,7 +219,7 @@ public sealed class AiService(
             logger.LogWarning(
                 "AI provider {Provider} timed out after {Seconds} seconds for {Operation}. Using the fallback.",
                 settings.Provider,
-                settings.TimeoutSeconds,
+                seconds,
                 operation);
         }
         catch (AiProviderException exception)
