@@ -68,6 +68,16 @@ test.describe('Intake assistant (chat that drafts a request)', () => {
     }
   });
 
+  test('says which AI features are on to anyone signed in, and to no one else', async ({ request }) => {
+    expect((await request.get(`${apiUrl}/api/ai/features`, { headers: { 'X-Forwarded-For': '10.106.50.20' } })).status()).toBe(401);
+
+    const headers = await asRequester(request, '10.106.50.21');
+    const response = await request.get(`${apiUrl}/api/ai/features`, { headers });
+
+    expect(response.status()).toBe(200);
+    expect(await response.json()).toEqual({ intake: true, assigneeSuggestion: true });
+  });
+
   test('answers in the agreed shape, labelled for what it is, whichever provider is behind it', async ({ request }) => {
     const headers = await asRequester(request, '10.106.40.4');
 
