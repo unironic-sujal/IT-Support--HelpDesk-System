@@ -10,15 +10,22 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { finalize } from 'rxjs';
+import { ReplyDraft } from '../../core/api/ai.models';
+import { AiService } from '../../core/api/ai.service';
 import { toApiProblem } from '../../core/api/api-problem';
 import { RequestComment, RequestDetail } from '../../core/api/requests.models';
 import { RequestsService } from '../../core/api/requests.service';
 import { Avatar } from '../../shared/ui/avatar';
 import { Badge } from '../../shared/ui/badge';
 import { Icon } from '../../shared/ui/icon';
+import { CatchUpCard } from './catch-up-card';
+import { ReplyDraftBar } from './reply-draft-bar';
 
+/** A thread this short is quicker to read than to summarise. */
+const CATCH_UP_FROM = 3;
 const POLL_MS = 30_000;
 
 /**
@@ -27,7 +34,7 @@ const POLL_MS = 30_000;
  */
 @Component({
   selector: 'app-conversation-panel',
-  imports: [Avatar, Badge, DatePipe, Icon, ReactiveFormsModule],
+  imports: [Avatar, Badge, CatchUpCard, DatePipe, Icon, ReactiveFormsModule, ReplyDraftBar],
   template: `
     <article
       class="card flex flex-col gap-gutter-lg p-gutter-xl"
@@ -56,6 +63,10 @@ const POLL_MS = 30_000;
         >
           {{ message }}
         </p>
+      }
+
+      @if (canCatchUp()) {
+        <app-catch-up [requestId]="request().id" [messageCount]="comments().length" />
       }
 
       <ol class="flex flex-col gap-gutter-md" data-testid="comment-list">
@@ -165,6 +176,14 @@ const POLL_MS = 30_000;
             </div>
           }
 
+          @if (canDraft()) {
+            <app-reply-draft-bar
+              [requestId]="request().id"
+              [blocked]="hasOwnText()"
+              (drafted)="useDraft($event)"
+            />
+          }
+
           <label class="flex flex-col gap-gutter-xs">
             <span class="field-label">{{ composerLabel() }}</span>
             <textarea
@@ -174,9 +193,23 @@ const POLL_MS = 30_000;
               maxlength="2000"
               formControlName="body"
               [placeholder]="composerPlaceholder()"
+              (input)="onBodyInput()"
               data-testid="comment-input"
             ></textarea>
           </label>
+
+          @if (draft(); as current) {
+            <p
+              class="flex items-start gap-gutter-xs font-body text-body-sm text-on-surface-variant"
+              data-testid="comment-draft-note-text"
+            >
+              <app-icon name="auto_awesome" [size]="16" class="mt-px shrink-0" />
+              <span
+                ><strong class="font-label text-label-md">{{ current.label }}.</strong> Read it and
+                change what you need before you post it.</span
+              >
+            </p>
+          }
 
           <p class="flex items-start gap-gutter-xs font-body text-body-sm text-on-surface-variant">
             <app-icon name="info" [size]="16" class="mt-px shrink-0" />
@@ -216,6 +249,7 @@ const POLL_MS = 30_000;
 })
 export class ConversationPanel {
   private readonly requestsService = inject(RequestsService);
+  private readonly ai = inject(AiService);
   private readonly formBuilder = inject(NonNullableFormBuilder);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -233,6 +267,23 @@ export class ConversationPanel {
   protected readonly internal = signal(false);
   protected readonly canComment = computed(() => this.request().actions.includes('Comment'));
   protected readonly canNote = computed(() => this.request().actions.includes('AddInternalNote'));
+
+  /** Whether the staff help is switched on. Until the page knows, it is not offered. */
+  protected readonly workbenchOn = signal(false);
+  /** The AI draft that is in the reply box now, until the box is emptied or the reply is posted. */
+  protected readonly draft = signal<ReplyDraft | null>(null);
+  private readonly bodyText = signal('');
+
+  protected readonly canCatchUp = computed(
+    () => this.workbenchOn() && this.canNote() && this.comments().length >= CATCH_UP_FROM,
+  );
+  protected readonly canDraft = computed(
+    () => this.workbenchOn() && this.canNote() && !this.internal(),
+  );
+  /** Words the person wrote themselves. A draft would replace them, so it is not offered then. */
+  protected readonly hasOwnText = computed(
+    () => this.bodyText().trim() !== '' && this.draft() === null,
+  );
 
   protected readonly form = this.formBuilder.group({
     body: ['', [Validators.required, Validators.maxLength(2000)]],
@@ -253,6 +304,14 @@ export class ConversationPanel {
   );
 
   constructor() {
+    this.ai
+      .features()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (features) => this.workbenchOn.set(features.workbench),
+        error: () => undefined,
+      });
+
     effect(() => {
       const id = this.request().id;
       this.refreshKey();
@@ -275,6 +334,22 @@ export class ConversationPanel {
         : 'primary';
   }
 
+  /** Puts a draft in the reply box. Nothing is posted: the person reads it, changes it and posts it. */
+  protected useDraft(draft: ReplyDraft): void {
+    this.form.controls.body.setValue(draft.text.slice(0, 2000));
+    this.form.controls.body.markAsDirty();
+    this.bodyText.set(this.form.controls.body.value);
+    this.draft.set(draft);
+  }
+
+  /** Emptying the box drops the draft: what is written next is the person's own. */
+  protected onBodyInput(): void {
+    this.bodyText.set(this.form.controls.body.value);
+    if (this.form.controls.body.value.trim() === '') {
+      this.draft.set(null);
+    }
+  }
+
   protected post(): void {
     const body = this.form.controls.body.value.trim();
     if (!body) {
@@ -288,8 +363,11 @@ export class ConversationPanel {
 
     this.postError.set(null);
     this.posting.set(true);
+    const isInternal = this.canNote() && this.internal();
+    // Only a public reply counts a draft as used. A draft moved to an internal note was not used as a reply.
+    const draftId = !isInternal ? (this.draft()?.interactionId ?? null) : null;
     this.requestsService
-      .addComment(this.request().id, body, this.canNote() && this.internal())
+      .addComment(this.request().id, body, isInternal, draftId)
       .pipe(finalize(() => this.posting.set(false)))
       .subscribe({
         next: (comment) => {
@@ -297,6 +375,8 @@ export class ConversationPanel {
             list.some((item) => item.id === comment.id) ? list : [...list, comment],
           );
           this.form.controls.body.reset('');
+          this.bodyText.set('');
+          this.draft.set(null);
         },
         error: (error: unknown) => {
           const problem = toApiProblem(error);

@@ -81,6 +81,27 @@ export interface AssigneeSuggestions {
   note: string | null;
 }
 
+/** A few plain lines on what a conversation says. The lines are advice for the reader, never posted anywhere. */
+export interface CatchUpSummary {
+  lines: string[];
+  /** How many messages the summary is based on. */
+  messageCount: number;
+  source: 'ai' | 'basic';
+  /** "AI summary" or "Basic summary". */
+  label: string;
+  interactionId: number | null;
+}
+
+/** A draft of a public reply, greeting and sign-off included. It is put in the reply box and the person edits it before posting. */
+export interface ReplyDraft {
+  text: string;
+  source: 'ai' | 'basic';
+  /** "AI draft" or "Basic draft". */
+  label: string;
+  /** Sent back when the draft is posted, so its use can be counted. */
+  interactionId: number | null;
+}
+
 /**
  * The priority the help desk's rules recommend for a request, with the reasons. The recommended priority is null when nothing in the
  * request suggests a change; then the note says so. The reasons are plain sentences made by the help desk, never text of a model.

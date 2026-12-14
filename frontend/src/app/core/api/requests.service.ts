@@ -30,7 +30,9 @@ export class RequestsService {
   }
 
   getMine(filters: RequestListFilters): Observable<PagedResult<RequestListItem>> {
-    return this.http.get<PagedResult<RequestListItem>>(`${this.baseUrl}/mine`, { params: toParams(filters) });
+    return this.http.get<PagedResult<RequestListItem>>(`${this.baseUrl}/mine`, {
+      params: toParams(filters),
+    });
   }
 
   getMineSummary(): Observable<MyRequestsSummary> {
@@ -38,7 +40,9 @@ export class RequestsService {
   }
 
   getAssigned(filters: RequestListFilters): Observable<PagedResult<AssignedRequestItem>> {
-    return this.http.get<PagedResult<AssignedRequestItem>>(`${this.baseUrl}/assigned`, { params: toParams(filters) });
+    return this.http.get<PagedResult<AssignedRequestItem>>(`${this.baseUrl}/assigned`, {
+      params: toParams(filters),
+    });
   }
 
   getAssignedSummary(): Observable<AssignedSummary> {
@@ -86,7 +90,12 @@ export class RequestsService {
   }
 
   /** suggestionInteractionId is sent only when the Assignee is the one a suggestion picked, so its use is counted. */
-  assign(id: number, assigneeId: number, rowVersion: string, suggestionInteractionId: number | null = null): Observable<RequestDetail> {
+  assign(
+    id: number,
+    assigneeId: number,
+    rowVersion: string,
+    suggestionInteractionId: number | null = null,
+  ): Observable<RequestDetail> {
     return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/assign`, {
       assigneeId,
       rowVersion,
@@ -98,8 +107,18 @@ export class RequestsService {
     return this.http.get<RequestComment[]>(`${this.baseUrl}/${id}/comments`);
   }
 
-  addComment(id: number, body: string, isInternal: boolean): Observable<RequestComment> {
-    return this.http.post<RequestComment>(`${this.baseUrl}/${id}/comments`, { body, isInternal });
+  /** A reply that started as an AI draft sends the draft's id, so the draft counts as used. */
+  addComment(
+    id: number,
+    body: string,
+    isInternal: boolean,
+    draftInteractionId: number | null = null,
+  ): Observable<RequestComment> {
+    return this.http.post<RequestComment>(`${this.baseUrl}/${id}/comments`, {
+      body,
+      isInternal,
+      ...(draftInteractionId === null ? {} : { draftInteractionId }),
+    });
   }
 
   getById(id: number): Observable<RequestDetail> {
