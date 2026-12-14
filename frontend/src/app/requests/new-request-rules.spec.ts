@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SubCategory } from '../core/api/requests.models';
-import { planFields, todayUtc, vpnEndDate } from './new-request-rules';
+import { IntakeDraft } from '../core/api/ai.models';
+import { draftFormValues, planFields, todayUtc, vpnEndDate } from './new-request-rules';
 
 const hardware: SubCategory = {
   id: 1,
@@ -69,5 +70,48 @@ describe('vpnEndDate', () => {
 describe('todayUtc', () => {
   it('is the UTC day, as the server counts it', () => {
     expect(todayUtc(Date.UTC(2026, 11, 1, 23, 30))).toBe('2026-12-01');
+  });
+});
+
+describe('draftFormValues', () => {
+  const draft: IntakeDraft = {
+    subCategoryId: 1,
+    subCategoryName: 'Hardware',
+    title: 'Laptop will not boot',
+    description: 'It shows a black screen.',
+    assetTag: 'LT-4521',
+    deviceType: 'Laptop',
+    targetSystem: 'Jira',
+    vpnStartDate: '2026-12-21',
+    vpnDurationMonths: 2,
+    vpnReason: 'Working from the Berlin office.',
+  };
+
+  it('takes the fields the sub-category shows and leaves the rest', () => {
+    expect(draftFormValues(draft, planFields(hardware))).toEqual({
+      title: 'Laptop will not boot',
+      description: 'It shows a black screen.',
+      assetTag: 'LT-4521',
+      deviceType: 'Laptop',
+    });
+  });
+
+  it('takes the target system and the VPN details only where the form asks for them', () => {
+    const vpn = { ...hardware, assetTagRule: 'Hidden', deviceTypeRule: 'Hidden', requiresVpnDetails: true, requiresTargetSystem: true } as SubCategory;
+
+    expect(draftFormValues(draft, planFields(vpn))).toEqual({
+      title: 'Laptop will not boot',
+      description: 'It shows a black screen.',
+      targetSystem: 'Jira',
+      vpnStartDate: '2026-12-21',
+      vpnDurationMonths: 2,
+      vpnReason: 'Working from the Berlin office.',
+    });
+  });
+
+  it('skips what the draft does not have', () => {
+    const sparse: IntakeDraft = { ...draft, title: null, description: null, assetTag: null, deviceType: null };
+
+    expect(draftFormValues(sparse, planFields(hardware))).toEqual({});
   });
 });
