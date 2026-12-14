@@ -1,21 +1,21 @@
 <div class="flex min-h-screen flex-col">
   <header class="sticky top-0 z-20 border-b border-outline-variant bg-surface-container-lowest" data-testid="app-toolbar">
-    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-gutter-lg px-gutter-md sm:px-page-margin">
-      <div class="flex min-w-0 items-center gap-gutter-md lg:gap-gutter-xl">
+    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-gutter-md px-gutter-md sm:px-page-margin">
+      <div class="flex min-w-0 items-center gap-gutter-md lg:gap-gutter-lg">
         <a routerLink="/" class="flex shrink-0 items-center gap-gutter-sm" aria-label="HelpDesk IT Support home">
           <span class="flex h-8 w-8 items-center justify-center rounded-sm bg-primary">
             <app-icon name="support_agent" [size]="18" class="text-on-primary" />
           </span>
-          <span class="hidden font-title text-title-lg text-on-surface sm:inline" data-testid="app-title-text">HelpDesk IT Support</span>
+          <span class="font-title text-title-lg text-on-surface max-xl:sr-only" data-testid="app-title-text">HelpDesk IT Support</span>
         </a>
 
-        <nav aria-label="Primary navigation" class="flex items-center gap-gutter-xs overflow-x-auto sm:gap-gutter-sm">
+        <nav aria-label="Primary navigation" class="flex items-center gap-gutter-xs overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           @for (item of items(); track item.path) {
             <a
               [routerLink]="item.path"
               routerLinkActive="bg-surface-variant text-primary"
               ariaCurrentWhenActive="page"
-              class="rounded-sm px-gutter-md py-gutter-sm font-label text-label-lg whitespace-nowrap text-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-low hover:text-on-surface"
+              class="rounded-sm px-gutter-sm py-gutter-sm font-label text-label-lg whitespace-nowrap text-on-surface-variant sm:px-gutter-md transition-colors duration-state-change ease-state-change hover:bg-surface-container-low hover:text-on-surface"
               [attr.data-testid]="item.testId"
             >
               {{ item.label }}
@@ -24,7 +24,7 @@
                 <span hidden aria-hidden="true" [routerLink]="other"></span>
               }
               @if (item.badge) {
-                <span class="ml-gutter-xs inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 font-label text-label-md tabular-nums text-on-primary" [attr.data-testid]="item.testId + '-count'">{{ item.badge }}</span>
+                <span class="ml-gutter-xs inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 font-label text-label-md tabular-nums text-on-primary" [attr.data-testid]="item.testId + '-count'">{{ item.badge > 99 ? '99+' : item.badge }}</span>
               }
             </a>
           }
@@ -32,19 +32,19 @@
       </div>
 
       @if (user(); as current) {
-        <div class="flex shrink-0 items-center gap-gutter-md">
-          <div class="flex items-center gap-gutter-sm sm:border-r sm:border-outline-variant sm:pr-gutter-md">
+        <div class="flex shrink-0 items-center gap-gutter-sm lg:gap-gutter-md">
+          <app-notification-bell />
+          <div class="flex items-center gap-gutter-sm xl:border-r xl:border-outline-variant xl:pr-gutter-md" [attr.title]="current.fullName + (subtitle() ? ' · ' + subtitle() : '')">
             <app-avatar [name]="current.fullName" />
-            <div class="hidden flex-col sm:flex">
-              <span class="font-label text-label-md text-on-surface" data-testid="app-user-text">{{ current.fullName }}</span>
-              <span class="font-body text-body-sm text-on-surface-variant" data-testid="app-user-role-text">{{ subtitle() }}</span>
+            <div class="flex min-w-0 flex-col max-xl:sr-only">
+              <span class="max-w-[10rem] truncate font-label text-label-md text-on-surface" data-testid="app-user-text">{{ current.fullName }}</span>
+              <span class="max-w-[10rem] truncate font-body text-body-sm text-on-surface-variant" data-testid="app-user-role-text">{{ subtitle() }}</span>
             </div>
           </div>
 
           <button type="button" class="btn-secondary" (click)="logout()" data-testid="app-logout-btn">
             <app-icon name="logout" [size]="16" class="text-on-surface-variant" />
-            <span class="hidden sm:inline">Sign out</span>
-            <span class="sm:hidden">Out</span>
+            <span class="max-xl:sr-only">Sign out</span>
           </button>
         </div>
       }
