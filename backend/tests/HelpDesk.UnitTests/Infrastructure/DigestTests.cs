@@ -387,7 +387,7 @@ public class DigestTests
         }
 
         [Fact]
-        public async Task The_digest_has_its_own_longer_time_than_the_quick_helpers()
+        public async Task The_digest_is_not_cut_off_by_the_shorter_time_of_the_quick_helpers()
         {
             var provider = new Mock<IAiProvider>();
             provider.Setup(item => item.DigestAsync(It.IsAny<DigestRequest>(), It.IsAny<CancellationToken>()))
@@ -397,11 +397,27 @@ public class DigestTests
                     return Answer("12 requests came in during the last 7 days.");
                 });
 
-            var slow = await Create(provider, timeoutSeconds: 1, digestTimeoutSeconds: 5).DigestAsync(Request());
-            var tooSlow = await Create(provider, timeoutSeconds: 5, digestTimeoutSeconds: 1).DigestAsync(Request());
+            // The quick helpers would be cut off after one second. The digest has a minute, so nothing ever cancels it.
+            var result = await Create(provider, timeoutSeconds: 1, digestTimeoutSeconds: 60).DigestAsync(Request());
 
-            Assert.False(slow.IsFallback);
-            Assert.True(tooSlow.IsFallback);
+            Assert.False(result.IsFallback);
+        }
+
+        [Fact]
+        public async Task The_digest_is_cut_off_by_its_own_time_and_not_by_the_longer_one_of_the_quick_helpers()
+        {
+            var provider = new Mock<IAiProvider>();
+            provider.Setup(item => item.DigestAsync(It.IsAny<DigestRequest>(), It.IsAny<CancellationToken>()))
+                .Returns(async (DigestRequest _, CancellationToken token) =>
+                {
+                    // Never answers: only the time limit can end this call.
+                    await Task.Delay(Timeout.Infinite, token);
+                    return Answer();
+                });
+
+            var result = await Create(provider, timeoutSeconds: 60, digestTimeoutSeconds: 1).DigestAsync(Request());
+
+            Assert.True(result.IsFallback);
         }
 
         [Fact]
