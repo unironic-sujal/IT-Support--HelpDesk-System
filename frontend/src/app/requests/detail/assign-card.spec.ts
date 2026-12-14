@@ -113,7 +113,7 @@ function setup(
       {
         provide: AiService,
         useValue: {
-          features: () => options.features ?? of({ intake: true, assigneeSuggestion: true, workbench: true }),
+          features: () => options.features ?? of({ intake: true, assigneeSuggestion: true, workbench: true, digest: true }),
           assigneeSuggestions: suggestions,
         },
       },
@@ -150,7 +150,7 @@ describe('AssignCard suggestion', () => {
     expect(on.byId('assign-suggest-btn')).not.toBeNull();
     TestBed.resetTestingModule();
 
-    const off = setup({ features: of({ intake: true, assigneeSuggestion: false, workbench: true }) });
+    const off = setup({ features: of({ intake: true, assigneeSuggestion: false, workbench: true, digest: true }) });
     expect(off.byId('assign-suggestion-area')).toBeNull();
     expect(off.byId('assign-select')).not.toBeNull();
     TestBed.resetTestingModule();

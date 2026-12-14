@@ -72,6 +72,8 @@ export interface AiUsage {
   catchUps: number;
   replyDrafts: number;
   replyDraftsUsed: number;
+  digestEnabled: boolean;
+  digests: number;
 }
 
 /** How Requesters rated the requests they had resolved in the last days. The average is null until someone rates. */

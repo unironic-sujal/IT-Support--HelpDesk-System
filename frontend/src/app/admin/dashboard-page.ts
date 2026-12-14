@@ -22,6 +22,7 @@ import {
 import { ReportsService } from '../core/api/reports.service';
 import { Priority, RequestStatus } from '../core/api/requests.models';
 import { formatMinutes } from '../core/format/duration';
+import { DigestCard } from './digest-card';
 import { Icon } from '../shared/ui/icon';
 import { PageHeader } from '../shared/ui/page-header';
 import { ErrorState } from '../shared/ui/state-panels';
@@ -64,7 +65,7 @@ function toDateInput(date: Date): string {
  */
 @Component({
   selector: 'app-dashboard-page',
-  imports: [DatePipe, ErrorState, Icon, PageHeader, RouterLink],
+  imports: [DatePipe, DigestCard, ErrorState, Icon, PageHeader, RouterLink],
   templateUrl: './dashboard-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -176,6 +177,9 @@ export class DashboardPage {
         `${plural(usage.catchUps, 'catch-up')}`,
         `${plural(usage.replyDrafts, 'reply draft')}, ${usage.replyDraftsUsed} posted`,
       );
+    }
+    if (usage.digestEnabled) {
+      parts.push(plural(usage.digests, 'digest'));
     }
     return `AI help (${usage.windowDays}d): ${parts.join(' · ')}`;
   }
