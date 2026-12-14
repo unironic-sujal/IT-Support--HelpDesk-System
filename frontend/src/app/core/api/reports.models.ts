@@ -53,6 +53,19 @@ export interface Dashboard {
   averageResolveWindowDays: number;
   approvalReminderAfterWorkingDays: number;
   satisfaction: Satisfaction;
+  /** How much the AI help was used. Null when both AI features are switched off. */
+  aiUsage: AiUsage | null;
+}
+
+/** Counts of the AI help over the last days: chat drafts and how many became requests, suggestions and how many were followed. */
+export interface AiUsage {
+  windowDays: number;
+  intakeEnabled: boolean;
+  intakeDrafts: number;
+  intakeUsed: number;
+  suggestionsEnabled: boolean;
+  suggestions: number;
+  suggestionsUsed: number;
 }
 
 /** How Requesters rated the requests they had resolved in the last days. The average is null until someone rates. */
