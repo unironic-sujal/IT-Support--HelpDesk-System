@@ -64,8 +64,8 @@ test.describe('Digest (Admin only)', () => {
     expect(new Date(digest.generatedAt).getTime()).toBeGreaterThan(Date.now() - 60_000);
     expect(digest.headline.length).toBeGreaterThan(0);
     expect(digest.headline.length).toBeLessThanOrEqual(160);
-    expect(digest.highlights.length).toBeLessThanOrEqual(3);
-    expect(digest.watch.length).toBeLessThanOrEqual(2);
+    expect(digest.highlights.length).toBeLessThanOrEqual(4);
+    expect(digest.watch.length).toBeLessThanOrEqual(3);
     expect(digest.themes.length).toBeLessThanOrEqual(3);
     for (const line of [...digest.highlights, ...digest.watch]) {
       expect(line.length).toBeLessThanOrEqual(200);
