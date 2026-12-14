@@ -354,6 +354,47 @@ public class AiServiceTests
         Assert.Equal(2, result.Value.Count);
     }
 
+    private static UrgencyRequest Urgency(string text = "My laptop will not start and my whole team is waiting.") => new(text, "Hardware");
+
+    [Fact]
+    public async Task Urgency_answers_from_a_model_are_returned_as_they_are()
+    {
+        var provider = new Mock<IAiProvider>();
+        provider.Setup(p => p.ReadUrgencyAsync(It.IsAny<UrgencyRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(new UrgencyCues(true, true, false, false));
+
+        var result = await CreateSut(provider).ReadUrgencyAsync(Urgency());
+
+        Assert.False(result.IsFallback);
+        Assert.Equal(new UrgencyCues(true, true, false, false), result.Value);
+    }
+
+    [Fact]
+    public async Task The_urgency_text_is_cleaned_before_a_provider_sees_it()
+    {
+        UrgencyRequest? seen = null;
+        var provider = new Mock<IAiProvider>();
+        provider.Setup(p => p.ReadUrgencyAsync(It.IsAny<UrgencyRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((UrgencyRequest request, CancellationToken _) => seen = request)
+            .ReturnsAsync(new UrgencyCues(false, false, false, false));
+
+        await CreateSut(provider).ReadUrgencyAsync(Urgency("Cannot​ work  now" + new string('x', 5000)));
+
+        Assert.StartsWith("Cannot work now", seen!.Text);
+        Assert.Equal(4000, seen.Text.Length);
+    }
+
+    [Fact]
+    public async Task A_failing_urgency_provider_falls_back_to_the_phrases_in_the_text()
+    {
+        var provider = new Mock<IAiProvider>();
+        provider.Setup(p => p.ReadUrgencyAsync(It.IsAny<UrgencyRequest>(), It.IsAny<CancellationToken>())).ThrowsAsync(new AiProviderException("boom"));
+
+        var result = await CreateSut(provider).ReadUrgencyAsync(Urgency());
+
+        Assert.True(result.IsFallback);
+        Assert.Equal(new UrgencyCues(false, true, false, false), result.Value);
+    }
+
     [Fact]
     public async Task A_failing_provider_still_gives_reasons()
     {

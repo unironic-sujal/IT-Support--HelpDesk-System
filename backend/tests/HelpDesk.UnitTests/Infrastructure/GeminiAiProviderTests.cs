@@ -461,6 +461,36 @@ public class GeminiAiProviderTests
         Assert.DoesNotContain(Key, handler.Body);
     }
 
+    [Fact]
+    public async Task Urgency_is_read_as_four_booleans_and_the_schema_allows_nothing_else()
+    {
+        var (sut, handler) = Create(_ => Answer("""{"blocksWork": true, "affectsMany": false, "hasDeadline": true, "hasWorkaround": false}"""));
+
+        var cues = await sut.ReadUrgencyAsync(new UrgencyRequest("Cannot work. Deadline today.", "Hardware"), CancellationToken.None);
+
+        Assert.Equal(new UrgencyCues(true, false, true, false), cues);
+        using var body = JsonDocument.Parse(handler.Body!);
+        var schema = body.RootElement.GetProperty("generationConfig").GetProperty("responseSchema");
+        Assert.Equal(4, schema.GetProperty("required").GetArrayLength());
+        foreach (var property in schema.GetProperty("properties").EnumerateObject())
+        {
+            Assert.Equal("BOOLEAN", property.Value.GetProperty("type").GetString());
+        }
+
+        Assert.DoesNotContain(Key, handler.Body);
+    }
+
+    [Theory]
+    [InlineData("""{"blocksWork": true}""")]
+    [InlineData("""{"blocksWork": "yes", "affectsMany": false, "hasDeadline": false, "hasWorkaround": false}""")]
+    [InlineData("""{"blocksWork": null, "affectsMany": false, "hasDeadline": false, "hasWorkaround": false}""")]
+    public async Task Urgency_answers_that_are_not_four_booleans_are_refused(string json)
+    {
+        var (sut, _) = Create(_ => Answer(json));
+
+        await Assert.ThrowsAsync<AiProviderException>(() => sut.ReadUrgencyAsync(new UrgencyRequest("text", "Hardware"), CancellationToken.None));
+    }
+
     [Theory]
     [InlineData("""{"other": []}""")]
     [InlineData("""{"reasons": "text"}""")]

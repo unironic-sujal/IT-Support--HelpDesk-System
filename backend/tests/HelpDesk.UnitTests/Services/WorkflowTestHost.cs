@@ -142,6 +142,7 @@ public sealed class WorkflowTestHost
         var settings = new Mock<ISettingsService>();
         settings.Setup(s => s.GetBool(SettingKeys.AiIntakeEnabled)).Returns(true);
         settings.Setup(s => s.GetBool(SettingKeys.AiAssigneeSuggestionEnabled)).Returns(true);
+        settings.Setup(s => s.GetBool(SettingKeys.AiWorkbenchEnabled)).Returns(true);
         settings.Setup(s => s.GetInt(SettingKeys.SlaAtRiskPercent)).Returns(80);
         settings.Setup(s => s.GetInt(SettingKeys.ApprovalReminderAfterWorkingDays)).Returns(2);
         settings.Setup(s => s.GetInt(SettingKeys.ReportsVpnExpiringSoonDays)).Returns(14);

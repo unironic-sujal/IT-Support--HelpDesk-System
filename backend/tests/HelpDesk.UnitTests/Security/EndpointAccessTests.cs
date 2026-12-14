@@ -45,6 +45,7 @@ public class EndpointAccessTests
         "GET /api/requests/{id:int}/assignee-suggestions => signed-in",
         "GET /api/requests/{id:int}/comments => signed-in",
         "GET /api/requests/{id:int}/history => signed-in",
+        "GET /api/requests/{id:int}/priority-suggestion => signed-in",
         "GET /api/requests/{requestId:int}/attachments => signed-in",
         "GET /api/requests/{requestId:int}/attachments/{attachmentId:int} => signed-in",
         "GET /api/subcategories => signed-in",
