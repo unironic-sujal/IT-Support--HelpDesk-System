@@ -43,6 +43,7 @@ function setup(
     intake: true,
     assigneeSuggestion: true,
     workbench: options.workbench ?? true,
+    digest: true,
   };
   TestBed.configureTestingModule({
     providers: [

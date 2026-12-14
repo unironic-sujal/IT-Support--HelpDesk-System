@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { Dashboard, VolumeQuery, VolumeReport } from '../core/api/reports.models';
+import { AiService } from '../core/api/ai.service';
 import { ReportsService } from '../core/api/reports.service';
 import { DashboardPage } from './dashboard-page';
 
@@ -36,7 +37,7 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
   averageResolveWindowDays: 30,
   approvalReminderAfterWorkingDays: 2,
   satisfaction: { average: 4.5, count: 2, windowDays: 30 },
-  aiUsage: { windowDays: 30, intakeEnabled: true, intakeDrafts: 8, intakeUsed: 5, suggestionsEnabled: true, suggestions: 1, suggestionsUsed: 1, workbenchEnabled: true, prioritySuggestions: 3, prioritySuggestionsUsed: 2, catchUps: 4, replyDrafts: 3, replyDraftsUsed: 1 },
+  aiUsage: { windowDays: 30, intakeEnabled: true, intakeDrafts: 8, intakeUsed: 5, suggestionsEnabled: true, suggestions: 1, suggestionsUsed: 1, workbenchEnabled: true, prioritySuggestions: 3, prioritySuggestionsUsed: 2, catchUps: 4, replyDrafts: 3, replyDraftsUsed: 1, digestEnabled: true, digests: 2 },
   ...over,
 });
 
@@ -62,6 +63,7 @@ async function render(options: { dashboard?: Dashboard; volume?: VolumeReport; d
     imports: [DashboardPage],
     providers: [
       provideRouter([]),
+      { provide: AiService, useValue: { digest: vi.fn() } },
       {
         provide: ReportsService,
         useValue: {
@@ -192,17 +194,32 @@ describe('DashboardPage', () => {
 
   it('shows how much the AI help was used, only for the features that are on, and nothing when both are off', async () => {
     const both = await render();
-    expect(text(both.element, 'dashboard-ai-usage-text')).toBe('AI help (30d): 8 chat drafts, 5 raised · 1 suggestion, 1 followed · 3 priority suggestions, 2 followed · 4 catch-ups · 3 reply drafts, 1 posted');
+    expect(text(both.element, 'dashboard-ai-usage-text')).toBe('AI help (30d): 8 chat drafts, 5 raised · 1 suggestion, 1 followed · 3 priority suggestions, 2 followed · 4 catch-ups · 3 reply drafts, 1 posted · 2 digests');
 
     TestBed.resetTestingModule();
     const chatOnly = await render({
-      dashboard: dashboard({ aiUsage: { windowDays: 30, intakeEnabled: true, intakeDrafts: 1, intakeUsed: 0, suggestionsEnabled: false, suggestions: 0, suggestionsUsed: 0, workbenchEnabled: false, prioritySuggestions: 0, prioritySuggestionsUsed: 0, catchUps: 0, replyDrafts: 0, replyDraftsUsed: 0 } }),
+      dashboard: dashboard({ aiUsage: { windowDays: 30, intakeEnabled: true, intakeDrafts: 1, intakeUsed: 0, suggestionsEnabled: false, suggestions: 0, suggestionsUsed: 0, workbenchEnabled: false, prioritySuggestions: 0, prioritySuggestionsUsed: 0, catchUps: 0, replyDrafts: 0, replyDraftsUsed: 0, digestEnabled: false, digests: 0 } }),
     });
     expect(text(chatOnly.element, 'dashboard-ai-usage-text')).toBe('AI help (30d): 1 chat draft, 0 raised');
 
     TestBed.resetTestingModule();
     const off = await render({ dashboard: dashboard({ aiUsage: null }) });
     expect(off.element.querySelector('[data-testid="dashboard-ai-usage-text"]')).toBeNull();
+  });
+
+  it('shows the digest card only while the digest is switched on', async () => {
+    const on = await render();
+    expect(on.element.querySelector('[data-testid="digest-card"]')).not.toBeNull();
+
+    TestBed.resetTestingModule();
+    const off = await render({
+      dashboard: dashboard({ aiUsage: { ...dashboard().aiUsage!, digestEnabled: false } }),
+    });
+    expect(off.element.querySelector('[data-testid="digest-card"]')).toBeNull();
+
+    TestBed.resetTestingModule();
+    const none = await render({ dashboard: dashboard({ aiUsage: null }) });
+    expect(none.element.querySelector('[data-testid="digest-card"]')).toBeNull();
   });
 
   it('shows the volume report with a completion rate and a row per sub-category', async () => {

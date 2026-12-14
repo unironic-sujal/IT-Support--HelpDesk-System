@@ -6,6 +6,8 @@ import {
   AiFeatures,
   AssigneeSuggestions,
   CatchUpSummary,
+  Digest,
+  DigestDays,
   IntakeAnswer,
   IntakeMessage,
   PrioritySuggestion,
@@ -50,6 +52,13 @@ export class AiService {
       `${environment.apiBaseUrl}/api/requests/${requestId}/reply-draft`,
       hint === null ? {} : { hint },
     );
+  }
+
+  /** A written digest of the last 7 or 30 days. Admin only. Nothing is changed. */
+  digest(days: DigestDays): Observable<Digest> {
+    return this.http.get<Digest>(`${environment.apiBaseUrl}/api/admin/reports/digest`, {
+      params: { days },
+    });
   }
 
   /** Asks whether a VPN reason is clear. The answer is advice only (US-11.3). */

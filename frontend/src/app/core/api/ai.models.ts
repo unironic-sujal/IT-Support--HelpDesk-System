@@ -6,6 +6,8 @@ export interface AiFeatures {
   assigneeSuggestion: boolean;
   /** The help Assignees and Admins get on a request: for now the suggested priority. */
   workbench: boolean;
+  /** The Admin's written digest of the last days. */
+  digest: boolean;
 }
 
 export type IntakeRole = 'user' | 'assistant';
@@ -100,6 +102,33 @@ export interface ReplyDraft {
   label: string;
   /** Sent back when the draft is posted, so its use can be counted. */
   interactionId: number | null;
+}
+
+/** The periods a digest can cover, in days. */
+export type DigestDays = 7 | 30;
+
+/** One of the numbers a digest was written from, as the Admin sees it under "Show the numbers". */
+export interface DigestNumber {
+  label: string;
+  value: string;
+}
+
+/**
+ * A short written reading of the last days for the Admin. Highlights, watch and themes may be empty. The numbers are the figures it
+ * was made from. Nothing in it names a person.
+ */
+export interface Digest {
+  days: number;
+  generatedAt: string;
+  headline: string;
+  highlights: string[];
+  watch: string[];
+  themes: string[];
+  numbers: DigestNumber[];
+  source: 'ai' | 'basic';
+  /** "AI digest" or "Basic digest". */
+  label: string;
+  interactionId: number;
 }
 
 /**
