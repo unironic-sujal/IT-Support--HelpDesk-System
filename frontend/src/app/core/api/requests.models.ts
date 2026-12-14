@@ -70,6 +70,8 @@ export interface CreateRequestPayload {
   vpnStartDate?: string | null;
   vpnDurationMonths?: number | null;
   vpnReason?: string | null;
+  /** The assistant chat that drafted this request, so the use of the assistant can be counted. */
+  assistantInteractionId?: number | null;
 }
 
 export interface RequestListItem {
