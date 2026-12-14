@@ -14,6 +14,15 @@ public sealed record ReasonCheck(bool IsClear, string Tip);
 /// </summary>
 public sealed record AiRequest(string Text, string? SubCategory);
 
+/// <summary>
+/// What a provider is told about one candidate for an assignment: numbers only. The label is "Candidate A", never a name, and
+/// nothing a person wrote is in it.
+/// </summary>
+public sealed record AssigneeFacts(string Label, int OpenRequests, int OverdueRequests, int ResolvedSimilar, double? AverageRating, bool IsRecommended);
+
+/// <summary>The numbers for the top candidates, the name of the sub-category and the length in days of the "similar requests" window.</summary>
+public sealed record AssigneeExplainRequest(string SubCategory, int Days, IReadOnlyList<AssigneeFacts> Candidates);
+
 /// <summary>One message of an intake conversation. The text is already redacted.</summary>
 public sealed record IntakeMessage(bool FromUser, string Text);
 
@@ -47,6 +56,9 @@ public interface IAiProvider
     Task<ReasonCheck> CheckReasonAsync(AiRequest request, CancellationToken cancellationToken);
 
     Task<IntakeTurn> IntakeTurnAsync(IntakeRequest request, CancellationToken cancellationToken);
+
+    /// <summary>One sentence per candidate, in the order given, saying why that person suits the request. It cannot change the order.</summary>
+    Task<IReadOnlyList<string>> ExplainAssigneeChoiceAsync(AssigneeExplainRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>What the rest of the application uses. It never throws because of the provider.</summary>
@@ -57,4 +69,6 @@ public interface IAiService
     Task<AiResult<ReasonCheck>> CheckReasonAsync(string reason, string? subCategory = null, CancellationToken cancellationToken = default);
 
     Task<AiResult<IntakeTurn>> IntakeTurnAsync(IntakeRequest request, CancellationToken cancellationToken = default);
+
+    Task<AiResult<IReadOnlyList<string>>> ExplainAssigneeChoiceAsync(AssigneeExplainRequest request, CancellationToken cancellationToken = default);
 }
