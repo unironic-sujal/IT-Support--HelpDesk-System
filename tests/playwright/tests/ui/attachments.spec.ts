@@ -7,7 +7,7 @@ import { raiseAssigned } from '../support/workflow';
 test('a Requester attaches files on the request form, the page lists them, and a download gives the same file', async ({ page }) => {
   const title = `Docking station fails with files ${Date.now()}`;
   await signInAs(page, users.requester, '10.100.70.1');
-  await page.goto('/requests/new');
+  await page.goto('/requests/new?mode=form');
 
   await page.getByTestId('new-request-subcategory-select').selectOption({ label: 'Hardware' });
   await page.getByTestId('new-request-title-input').fill(title);

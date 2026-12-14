@@ -17,6 +17,7 @@ test('a Requester signs in, raises a Hardware request, sees it listed and signs 
   await expect(page.getByTestId('app-user-text')).toContainText('Ravi Requester');
 
   await page.getByTestId('my-requests-new-btn').click();
+  await page.getByTestId('new-request-mode-form-btn').click();
   await page.getByTestId('new-request-subcategory-select').selectOption({ label: 'Hardware' });
   await expect(page.getByTestId('new-request-priority-badge')).toContainText('Medium');
   await expect(page.getByTestId('new-request-asset-tag-input')).toBeVisible();
@@ -50,7 +51,7 @@ test('a Requester signs in, raises a Hardware request, sees it listed and signs 
 test('the outage sub-category defaults to High and hides the hardware fields', async ({ page }) => {
   await signInAs(page, users.requester, '10.40.0.1');
 
-  await page.goto('/requests/new');
+  await page.goto('/requests/new?mode=form');
   await page.getByTestId('new-request-subcategory-select').selectOption({ label: 'Server / Network Outage' });
 
   await expect(page.getByTestId('new-request-priority-badge')).toContainText('High');
@@ -61,7 +62,7 @@ test('the outage sub-category defaults to High and hides the hardware fields', a
 test('shows the client error first and then the API error for a blank title', async ({ page }) => {
   await signInAs(page, users.requester, '10.40.0.2');
 
-  await page.goto('/requests/new');
+  await page.goto('/requests/new?mode=form');
   await page.getByTestId('new-request-subcategory-select').selectOption({ label: 'Server / Network Outage' });
   await page.getByTestId('new-request-submit-btn').click();
   await expect(page.getByText('Title is required.')).toBeVisible();

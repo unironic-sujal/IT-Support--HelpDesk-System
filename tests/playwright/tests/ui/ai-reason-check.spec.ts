@@ -16,7 +16,7 @@ function isoDate(daysFromToday: number): string {
 
 async function openVpnForm(page: Page, ip: string, title: string) {
   await signInAs(page, users.requester, ip);
-  await page.goto('/requests/new');
+  await page.goto('/requests/new?mode=form');
   await page.getByTestId('new-request-subcategory-select').selectOption({ label: 'VPN Access' });
   await page.getByTestId('new-request-title-input').fill(title);
   await page.getByTestId('new-request-description-input').fill('I need to work from the client site next quarter.');
@@ -99,7 +99,7 @@ test.describe('Check my reason (US-11.3)', () => {
 
   test('the check is not offered on a request that has no VPN reason', async ({ page }) => {
     await signInAs(page, users.requester, '10.104.10.4');
-    await page.goto('/requests/new');
+    await page.goto('/requests/new?mode=form');
     await page.getByTestId('new-request-subcategory-select').selectOption({ label: 'Hardware' });
 
     await expect(page.getByTestId('new-request-reason-check-btn')).toHaveCount(0);
