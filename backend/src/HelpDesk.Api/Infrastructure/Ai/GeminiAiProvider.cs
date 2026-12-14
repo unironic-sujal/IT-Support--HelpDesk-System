@@ -24,6 +24,7 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
     private const int CheckTokens = 200;
     private const int IntakeTokens = 700;
     private const int ReasonTokens = 400;
+    private const int UrgencyTokens = 100;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(300);
 
     public async Task<string> SummarizeAsync(AiRequest request, int maxLines, CancellationToken cancellationToken)
@@ -160,6 +161,35 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
                 ? AiText.Clean(reason.GetString()).Replace('\n', ' ')
                 : throw new AiProviderException("A reason is not text."))
             .ToList();
+    }
+
+    public async Task<UrgencyCues> ReadUrgencyAsync(UrgencyRequest request, CancellationToken cancellationToken)
+    {
+        var prompt = AiPrompt.Urgency(request);
+        static JsonObject FlagSchema() => new() { ["type"] = "BOOLEAN" };
+
+        var schema = new JsonObject
+        {
+            ["type"] = "OBJECT",
+            ["properties"] = new JsonObject
+            {
+                ["blocksWork"] = FlagSchema(),
+                ["affectsMany"] = FlagSchema(),
+                ["hasDeadline"] = FlagSchema(),
+                ["hasWorkaround"] = FlagSchema(),
+            },
+            ["required"] = new JsonArray("blocksWork", "affectsMany", "hasDeadline", "hasWorkaround"),
+        };
+
+        using var answer = await AskAsync(prompt, schema, UrgencyTokens, cancellationToken);
+        var root = answer.RootElement;
+
+        bool Flag(string name) =>
+            root.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? value.GetBoolean()
+                : throw new AiProviderException($"The property {name} is not true or false.");
+
+        return new UrgencyCues(Flag("blocksWork"), Flag("affectsMany"), Flag("hasDeadline"), Flag("hasWorkaround"));
     }
 
     /// <summary>A string property, cleaned. A missing, null or empty one is null; one of another kind makes the answer unusable.</summary>

@@ -17,7 +17,11 @@ public sealed record RateRequestDto(int Score, string? Comment);
 /// <summary>A rating as the people who can see it get it.</summary>
 public sealed record RatingDto(int Score, string? Comment, DateTimeOffset RatedAt);
 
-public sealed record ChangePriorityDto(Priority Priority, string Reason, string? RowVersion);
+/// <summary>
+/// A new priority and why. SuggestionInteractionId is sent only when the priority is the one the suggestion recommended, so the use
+/// of the suggestion can be counted. It never changes what is allowed.
+/// </summary>
+public sealed record ChangePriorityDto(Priority Priority, string Reason, string? RowVersion, long? SuggestionInteractionId = null);
 
 /// <summary>An Admin gives the request to this Assignee (US-8.4).</summary>
 /// <summary>

@@ -20,6 +20,7 @@ public sealed class RequestsController(
     IRatingService ratings,
     IAiInteractionLog aiInteractions,
     IAssigneeSuggestionService suggestions,
+    IPrioritySuggestionService prioritySuggestions,
     ICurrentUser currentUser,
     ILogger<RequestsController> logger) : ControllerBase
 {
@@ -117,8 +118,19 @@ public sealed class RequestsController(
 
     [HttpPost("{id:int}/priority")]
     [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<RequestDetailDto>> ChangePriority(int id, [FromBody] ChangePriorityDto dto, CancellationToken cancellationToken) =>
-        Ok(await workflow.ChangePriorityAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
+    public async Task<ActionResult<RequestDetailDto>> ChangePriority(int id, [FromBody] ChangePriorityDto dto, CancellationToken cancellationToken)
+    {
+        var changed = await workflow.ChangePriorityAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken);
+        await CountUseAsync(dto.SuggestionInteractionId, AiInteractionKind.PrioritySuggestion, id, cancellationToken);
+        return Ok(changed);
+    }
+
+    /// <summary>The priority the help desk's rules recommend for this request, with the reasons. Assignee or Admin only. Nothing is changed.</summary>
+    [HttpGet("{id:int}/priority-suggestion")]
+    [EnableRateLimiting(SecurityServiceCollectionExtensions.AiRateLimitPolicy)]
+    [ProducesResponseType<PrioritySuggestionDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PrioritySuggestionDto>> GetPrioritySuggestion(int id, CancellationToken cancellationToken) =>
+        Ok(await prioritySuggestions.SuggestAsync(currentUser.Id, currentUser.Role, id, cancellationToken));
 
     [HttpPost("{id:int}/assign")]
     [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]

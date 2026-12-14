@@ -52,8 +52,22 @@ public sealed record IntakeAnswerDto(
     string Label,
     long? InteractionId);
 
+/// <summary>
+/// The priority the help desk's rules recommend for a request. Recommended is null when nothing in the request suggests a change
+/// (and then Reasons is empty, Source and Label are null and nothing was counted). Reasons are plain sentences made by the code from the
+/// answers; no text of the model reaches the screen. InteractionId is sent back when the recommended priority is applied.
+/// </summary>
+public sealed record PrioritySuggestionDto(
+    Priority Current,
+    Priority? Recommended,
+    IReadOnlyList<string> Reasons,
+    string? Source,
+    string? Label,
+    long? InteractionId,
+    string? Note);
+
 /// <summary>Which AI features are switched on, so the screens only offer the ones that work.</summary>
-public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion);
+public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion, bool Workbench);
 
 /// <summary>
 /// One Assignee as the suggestion ranks them. Rank 1 is the best fit. IsRecommended marks the pick: only an available Assignee who

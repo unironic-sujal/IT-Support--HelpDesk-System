@@ -61,7 +61,7 @@ public sealed class ReportService(AppDbContext db, ISettingsService settings, Ti
 
     private async Task<AiUsageDto?> AiUsageAsync(DateTimeOffset since, CancellationToken cancellationToken)
     {
-        if (!aiFeatures.IntakeEnabled && !aiFeatures.AssigneeSuggestionEnabled)
+        if (!aiFeatures.IntakeEnabled && !aiFeatures.AssigneeSuggestionEnabled && !aiFeatures.WorkbenchEnabled)
         {
             return null;
         }
@@ -82,7 +82,10 @@ public sealed class ReportService(AppDbContext db, ISettingsService settings, Ti
             Count(AiInteractionKind.Intake, AiInteractionOutcome.Used),
             aiFeatures.AssigneeSuggestionEnabled,
             Count(AiInteractionKind.AssigneeSuggestion),
-            Count(AiInteractionKind.AssigneeSuggestion, AiInteractionOutcome.Used));
+            Count(AiInteractionKind.AssigneeSuggestion, AiInteractionOutcome.Used),
+            aiFeatures.WorkbenchEnabled,
+            Count(AiInteractionKind.PrioritySuggestion),
+            Count(AiInteractionKind.PrioritySuggestion, AiInteractionOutcome.Used));
     }
 
     public async Task<VolumeReportDto> GetVolumesAsync(VolumeReportQuery query, CancellationToken cancellationToken)

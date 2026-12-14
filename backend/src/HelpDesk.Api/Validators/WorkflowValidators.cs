@@ -73,6 +73,7 @@ public sealed class ChangePriorityDtoValidator : AbstractValidator<ChangePriorit
             .NotEmpty().WithMessage("Give a reason for the change.")
             .MaximumLength(1000).WithMessage("The reason can be at most 1,000 characters.");
 
+        RuleFor(dto => dto.SuggestionInteractionId).GreaterThan(0).When(dto => dto.SuggestionInteractionId is not null);
         RuleFor(dto => dto.RowVersion).BeARowVersion();
     }
 }
