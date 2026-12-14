@@ -307,6 +307,30 @@ internal static partial class RuleBasedIntake
         return AssetTagShape().IsMatch(single) && single.Any(char.IsAsciiDigit) ? single : null;
     }
 
+    /// <summary>
+    /// The device a person named, when they named exactly one kind ("my laptop"). The words "screen" and "display" only count when
+    /// nothing else is named, because "the screen of my laptop" is about the laptop. Two kinds of device ("my laptop and my
+    /// printer") are ambiguous, so nothing is returned and the person is asked.
+    /// </summary>
+    internal static DeviceType? SingleDeviceIn(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var words = Word().Matches(text.ToLowerInvariant()).Select(match => match.Value).ToHashSet();
+        var weak = new HashSet<string> { "screen", "display" };
+        var strong = Devices
+            .Where(device => device.Words.Any(word => words.Contains(word) && !weak.Contains(word)))
+            .Select(device => device.Name)
+            .ToList();
+        var found = strong.Count > 0
+            ? strong
+            : Devices.Where(device => device.Words.Any(words.Contains)).Select(device => device.Name).ToList();
+        return found.Count == 1 && Enum.TryParse<DeviceType>(found[0], out var type) ? type : null;
+    }
+
     private static string? DeviceFrom(string? text, bool allowOther)
     {
         if (string.IsNullOrWhiteSpace(text))

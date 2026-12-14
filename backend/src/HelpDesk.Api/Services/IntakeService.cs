@@ -150,6 +150,12 @@ public sealed partial class IntakeService(AppDbContext db, IAiService ai, IAiFea
                 deviceType = device;
             }
 
+            // A model sometimes asks for what the person already said ("my laptop"). When they named exactly one kind of device, use it.
+            if (subCategory.DeviceTypeRule != FieldRule.Hidden && deviceType is null)
+            {
+                deviceType = RuleBasedIntake.SingleDeviceIn(string.Join(' ', userTexts));
+            }
+
             if (subCategory.RequiresTargetSystem)
             {
                 var system = Restored(session, turn.TargetSystem, 200);

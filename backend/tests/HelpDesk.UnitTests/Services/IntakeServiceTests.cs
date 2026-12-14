@@ -188,9 +188,39 @@ public class IntakeServiceTests
     public async Task A_device_type_that_does_not_exist_is_dropped(string device)
     {
         var rig = await CreateAsync();
-        Answers(rig, Turn(subCategory: Hardware, title: "Laptop will not boot", description: "The laptop will not boot.", assetTag: "LT-4521", deviceType: device));
+        Answers(rig, Turn(subCategory: Hardware, title: "Device will not boot", description: "The device will not boot.", assetTag: "LT-4521", deviceType: device));
 
-        var answer = await rig.AskAsync(Chat("The laptop will not boot."));
+        var answer = await rig.AskAsync(Chat("The device will not boot."));
+
+        Assert.Null(answer.Draft.DeviceType);
+        Assert.Equal([IntakeFields.DeviceType], answer.Missing.Select(item => item.Field));
+    }
+
+    [Theory]
+    [InlineData("My laptop shows a black screen", DeviceType.Laptop)]
+    [InlineData("The screen flickers", DeviceType.Monitor)]
+    [InlineData("My phone screen is cracked", DeviceType.Mobile)]
+    [InlineData("The printer is jammed", DeviceType.Printer)]
+    public async Task When_the_model_leaves_the_device_out_but_the_person_named_one_kind_it_is_used(string text, DeviceType expected)
+    {
+        var rig = await CreateAsync();
+        Answers(rig, Turn(subCategory: Hardware, title: "Device problem", description: text, assetTag: "LT-4521"));
+
+        var answer = await rig.AskAsync(Chat(text));
+
+        Assert.Equal(expected, answer.Draft.DeviceType);
+        Assert.True(answer.Ready);
+    }
+
+    [Theory]
+    [InlineData("My laptop and my printer both fail")]
+    [InlineData("It will not turn on")]
+    public async Task When_the_person_named_two_kinds_or_none_the_device_is_asked_for(string text)
+    {
+        var rig = await CreateAsync();
+        Answers(rig, Turn(subCategory: Hardware, title: "Device problem", description: text, assetTag: "LT-4521"));
+
+        var answer = await rig.AskAsync(Chat(text));
 
         Assert.Null(answer.Draft.DeviceType);
         Assert.Equal([IntakeFields.DeviceType], answer.Missing.Select(item => item.Field));
