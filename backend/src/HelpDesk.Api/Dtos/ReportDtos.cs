@@ -101,7 +101,26 @@ public sealed record VolumePointDto(DateOnly PeriodStart, int Created, int Resol
 
 public sealed record SubCategoryVolumeDto(int SubCategoryId, string Name, int Created, int ResolvedOfCreated, int? CompletionPercent, int? AverageResolveMinutes);
 
-/// <summary>Requests created and resolved over a range, per day or week and per sub-category (US-15.2, US-15.4 AC3).</summary>
+/// <summary>
+/// The headline figures of a stretch of days, so one stretch can be set beside the one before it. Created counts requests raised in
+/// it, Resolved counts requests resolved in it. SlaMetPercent is the share of those resolved requests that were resolved within
+/// their target. The satisfaction figures come from the ratings given in it. A figure with nothing behind it is null.
+/// </summary>
+public sealed record PeriodSummaryDto(
+    DateOnly From,
+    DateOnly To,
+    int Created,
+    int Resolved,
+    int? CompletionPercent,
+    int? AverageResolveMinutes,
+    int? SlaMetPercent,
+    double? SatisfactionAverage,
+    int SatisfactionCount);
+
+/// <summary>
+/// Requests created and resolved over a range, per day or week and per sub-category (US-15.2, US-15.4 AC3), with the same figures
+/// for the stretch of equal length just before it. The top-level figures are the range's own, the same as in Current.
+/// </summary>
 public sealed record VolumeReportDto(
     DateOnly From,
     DateOnly To,
@@ -110,5 +129,9 @@ public sealed record VolumeReportDto(
     int Resolved,
     int? CompletionPercent,
     int? AverageResolveMinutes,
+    int? SlaMetPercent,
+    double? SatisfactionAverage,
+    int SatisfactionCount,
+    PeriodSummaryDto Previous,
     IReadOnlyList<VolumePointDto> Points,
     IReadOnlyList<SubCategoryVolumeDto> BySubCategory);

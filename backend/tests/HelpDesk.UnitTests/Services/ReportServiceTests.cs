@@ -279,6 +279,109 @@ public class ReportServiceTests
         Assert.Equal([0, 2], report.Points.Select(item => item.Created)); // Tuesday the 8th is before the range
     }
 
+    private static Task<VolumeReportDto> VolumesAsync(WorkflowTestHost host, DateOnly from, DateOnly to) =>
+        host.Reports.GetVolumesAsync(new VolumeReportQuery { From = from, To = to }, default);
+
+    private static async Task<int> ResolvedAfterAsync(WorkflowTestHost host, DateTimeOffset raised, TimeSpan took)
+    {
+        host.Clock.SetUtcNow(raised);
+        var id = await host.RaiseHardwareAsync(Sam);
+        await host.StartAsync(id);
+        host.Clock.Advance(took);
+        await host.ResolveAsync(id);
+        return id;
+    }
+
+    [Fact]
+    public async Task The_report_sets_the_range_beside_the_stretch_of_equal_length_just_before_it()
+    {
+        var host = await CreateAsync();
+        await ResolvedAfterAsync(host, new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero), TimeSpan.FromHours(3));
+        await ResolvedAfterAsync(host, new DateTimeOffset(2026, 12, 5, 9, 0, 0, TimeSpan.Zero), TimeSpan.FromHours(30));
+        host.Clock.SetUtcNow(new DateTimeOffset(2026, 12, 6, 18, 0, 0, TimeSpan.Zero));
+        await host.RaiseHardwareAsync(Sam);
+
+        var report = await VolumesAsync(host, new DateOnly(2026, 12, 4), new DateOnly(2026, 12, 10));
+
+        Assert.Equal((2, 1, 50, 1800), (report.Created, report.Resolved, report.CompletionPercent, report.AverageResolveMinutes));
+        Assert.Equal((new DateOnly(2026, 11, 27), new DateOnly(2026, 12, 3)), (report.Previous.From, report.Previous.To));
+        Assert.Equal((1, 1, 100, 180), (report.Previous.Created, report.Previous.Resolved, report.Previous.CompletionPercent, report.Previous.AverageResolveMinutes));
+    }
+
+    [Fact]
+    public async Task The_previous_stretch_is_as_long_as_the_range_whatever_its_length()
+    {
+        var host = await CreateAsync();
+
+        var oneDay = await VolumesAsync(host, new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 10));
+        var thirty = await host.Reports.GetVolumesAsync(new VolumeReportQuery(), default);
+
+        Assert.Equal((new DateOnly(2026, 12, 9), new DateOnly(2026, 12, 9)), (oneDay.Previous.From, oneDay.Previous.To));
+        Assert.Equal((new DateOnly(2026, 10, 3), new DateOnly(2026, 11, 1)), (thirty.Previous.From, thirty.Previous.To));
+        Assert.Equal(30, thirty.Previous.To.DayNumber - thirty.Previous.From.DayNumber + 1);
+    }
+
+    [Fact]
+    public async Task A_stretch_with_nothing_in_it_has_zero_counts_and_no_percentages()
+    {
+        var host = await CreateAsync();
+
+        var report = await host.Reports.GetVolumesAsync(new VolumeReportQuery(), default);
+
+        Assert.Equal((0, 0), (report.Previous.Created, report.Previous.Resolved));
+        Assert.Null(report.Previous.CompletionPercent);
+        Assert.Null(report.Previous.AverageResolveMinutes);
+        Assert.Null(report.Previous.SlaMetPercent);
+        Assert.Null(report.Previous.SatisfactionAverage);
+        Assert.Equal(0, report.Previous.SatisfactionCount);
+        Assert.Null(report.SlaMetPercent);
+        Assert.Null(report.SatisfactionAverage);
+    }
+
+    [Fact]
+    public async Task The_SLA_met_share_is_the_requests_resolved_within_their_target_out_of_those_resolved_in_the_range()
+    {
+        var host = await CreateAsync();
+        await ResolvedAfterAsync(host, new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.Zero), TimeSpan.FromHours(3)); // within the 24 hour target
+        await ResolvedAfterAsync(host, new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero), TimeSpan.FromHours(30)); // past it
+        await ResolvedAfterAsync(host, new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero), TimeSpan.FromHours(2)); // within it
+        await ResolvedAfterAsync(host, new DateTimeOffset(2026, 12, 20, 9, 0, 0, TimeSpan.Zero), TimeSpan.FromHours(40)); // after the range
+
+        var report = await VolumesAsync(host, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 10));
+
+        Assert.Equal(3, report.Resolved);
+        Assert.Equal(67, report.SlaMetPercent);
+        Assert.Null(report.Previous.SlaMetPercent);
+    }
+
+    [Fact]
+    public async Task A_request_that_ran_exactly_to_its_target_met_it()
+    {
+        var host = await CreateAsync();
+        await ResolvedAfterAsync(host, new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.Zero), TimeSpan.FromHours(24));
+
+        var report = await VolumesAsync(host, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 10));
+
+        Assert.Equal(100, report.SlaMetPercent);
+    }
+
+    [Fact]
+    public async Task Satisfaction_counts_only_the_ratings_given_in_each_stretch()
+    {
+        var host = await CreateAsync();
+        var early = await ResolvedAfterAsync(host, new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero), TimeSpan.FromHours(3));
+        await host.Ratings.RateAsync(Ravi, Roles.Requester, early, new RateRequestDto(5, null), default);
+        var late = await ResolvedAfterAsync(host, new DateTimeOffset(2026, 12, 5, 9, 0, 0, TimeSpan.Zero), TimeSpan.FromHours(3));
+        await host.Ratings.RateAsync(Ravi, Roles.Requester, late, new RateRequestDto(4, null), default);
+        var other = await ResolvedAfterAsync(host, new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero), TimeSpan.FromHours(3));
+        await host.Ratings.RateAsync(Ravi, Roles.Requester, other, new RateRequestDto(3, null), default);
+
+        var report = await VolumesAsync(host, new DateOnly(2026, 12, 4), new DateOnly(2026, 12, 10));
+
+        Assert.Equal((3.5, 2), (report.SatisfactionAverage, report.SatisfactionCount));
+        Assert.Equal((5.0, 1), (report.Previous.SatisfactionAverage, report.Previous.SatisfactionCount));
+    }
+
     [Fact]
     public async Task An_empty_range_has_no_completion_rate_and_no_average()
     {
