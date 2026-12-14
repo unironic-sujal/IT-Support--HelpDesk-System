@@ -64,6 +64,14 @@ when more matched). Text in the file that starts like a spreadsheet formula is p
 it instead of running it. The log is read-only, never holds a password, and is for Admins only (`GET /api/admin/audit` and
 `/api/admin/audit/export`).
 
+Everyone has a notification bell in the top bar. It shows how many lines are unread and, when opened, the latest ones,
+newest first, with "Unread" and "All" views, "Show older" and "Mark all as read". A line is left for every email the
+automation sends (new assignment, status change, resolution, reopen, approval asked and decided, reminder) and for every
+comment: a reply from the Requester tells the Assignee, a comment from support tells the Requester, and an internal note
+tells only the Assignee, never the Requester. The person who did the action is not told about it. Opening a line marks it
+read and goes to the request. The badge asks the server every 30 seconds while the tab is on screen, and again after each
+page change. Lines belong to one person: nobody can read or mark another person's (`/api/notifications`).
+
 AI help is advice only and always sits behind a rule-based fallback. When a VPN request goes for approval, a summary of
 the reason (at most two lines) is made once, saved with the approval and shown, labelled "AI-generated", on the approval
 screen, in the manager's email and in the reminder, next to the original reason, which is never replaced. On the VPN form
