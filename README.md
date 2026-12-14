@@ -118,6 +118,17 @@ gives orders can only flip one of the four answers. Internal notes and staff rep
 the priority and a reason; the person still presses "Update priority" (`GET /api/requests/{id}/priority-suggestion`,
 Assignee or Admin only; 409 for a resolved request; nothing is shown when no change is suggested).
 
+Two more helps sit on the conversation of a request, for the Assignee and the Admin only. "Catch me up" (shown from three
+messages on) gives up to three short lines on what the conversation says (`GET /api/requests/{id}/catch-up`; 409 while
+nobody has written). It reads the last 30 messages, internal notes included, because its reader is staff and it is shown
+to nobody else. "Draft a reply" (`POST /api/requests/{id}/reply-draft`, optional hint of up to 300 characters) puts a draft of
+a public reply in the reply box; it reads the public conversation only, so nothing from an internal note can reach a
+text the Requester will read. The model writes the body only. The code adds the greeting ("Hi Ravi,") and the sign-off
+("Thanks," and the sender's first name), and a line or reply that holds a made-up placeholder such as `[Your name]`
+is thrown away for the rule-based one. Nothing is posted by the AI: the person reads the draft, changes it and posts it, and
+a draft posted as a public reply counts as used (`draftInteractionId` on the comment). Both say where they came from
+("AI summary", "Basic summary", "AI draft", "Basic draft") and both are thrown away when the conversation changes.
+
 What the AI may see: AI is called only from the API, never from the browser. For the summary, the reason check and the chat
 it sees redacted text. Before anything leaves the API, web addresses, email addresses, IP addresses, phone numbers, long
 numbers, asset tags and the full names of people in the directory are replaced by placeholders such as `[EMAIL_1]` or
@@ -126,7 +137,8 @@ holds the Requester's own asset tag. The chat also sends the list of sub-categor
 rules, and today's date. The assignee suggestion sends counts only (open, overdue, similar resolved, average rating), under
 labels such as "Candidate A": no names and no text a person wrote. The priority suggestion sends the redacted title and
 description and the Requester's last three messages (never an internal note or a staff reply), and the name of the
-sub-category. Nothing else is sent: no passwords, tokens or other requests.
+sub-category. The catch-up and the draft send the redacted title, description, status, sub-category and the last 30 messages,
+each marked as the Requester, support or (catch-up only) an internal note, with the day and time. Nothing else is sent: no passwords, tokens or other requests.
 Redaction is by pattern, so a name that is not in the directory, or a secret written in plain words, is not recognised;
 tell people not to type passwords into the chat. The text is cleaned (control and invisible characters removed, length
 capped), kept apart from the instructions (the conversation sits between markers and cannot close them), and the answer is
@@ -137,11 +149,11 @@ came from ("AI suggestion" or "Basic assistant" and "Basic suggestion"). The def
 key. The AI calls per client per minute are limited by `Ai__CheckRateLimitPerMinute` (default 20).
 
 Each AI feature has a switch in the `AppSettings` table: `Ai.IntakeEnabled`, `Ai.AssigneeSuggestionEnabled` and
-`Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request, for now the priority suggestion), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
+`Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request: the priority suggestion, the catch-up and the reply draft), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
 `UPDATE AppSettings SET Value = 'false' WHERE [Key] = 'Ai.IntakeEnabled'`. A feature that is off has no button or tab and
 its endpoint answers 404. The Operations Dashboard shows how much the help was used over the last 30 days ("AI help: chat
 drafts and how many became requests, suggestions and how many were followed, priority suggestions and how many were
-followed"). The counts live in the `AiInteractions`
+followed, catch-ups, reply drafts and how many were posted"). The counts live in the `AiInteractions`
 table, which holds the kind, the person, the provider, whether the fallback answered and the outcome, and never any text.
 
 To use a real model, set `AI_PROVIDER=Gemini` and `AI_API_KEY` in your own `.env` (a free key comes from
