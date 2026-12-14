@@ -1,0 +1,22 @@
+using HelpDesk.Api.Domain.Constants;
+
+namespace HelpDesk.Api.Services;
+
+/// <summary>
+/// Which AI features are switched on. The switches are settings (<c>Ai.IntakeEnabled</c>, <c>Ai.AssigneeSuggestionEnabled</c>);
+/// like every setting they are read when the API starts. A feature that is off has no entry point on screen and its
+/// endpoint answers 404.
+/// </summary>
+public interface IAiFeatures
+{
+    bool IntakeEnabled { get; }
+
+    bool AssigneeSuggestionEnabled { get; }
+}
+
+public sealed class AiFeatures(ISettingsService settings) : IAiFeatures
+{
+    public bool IntakeEnabled => settings.GetBool(SettingKeys.AiIntakeEnabled);
+
+    public bool AssigneeSuggestionEnabled => settings.GetBool(SettingKeys.AiAssigneeSuggestionEnabled);
+}
