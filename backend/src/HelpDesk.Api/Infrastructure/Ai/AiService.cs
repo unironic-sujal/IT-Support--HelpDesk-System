@@ -22,6 +22,7 @@ public sealed class AiService(
     private const int MaxDraftTitleLength = 300;
     private const int MaxDraftDescriptionLength = 4000;
     private const int MaxDraftFieldLength = 500;
+    private const int MaxDigestCommentLength = 500;
 
     public Task<AiResult<string>> SummarizeAsync(string text, int maxLines, string? subCategory = null, CancellationToken cancellationToken = default)
     {
@@ -107,6 +108,24 @@ public sealed class AiService(
             "DraftReply",
             (provider, token) => provider.DraftReplyAsync(cleaned, token),
             body => IsSafeText(body, MaxReplyDraftLength) && AiPlaceholders.OnlyKnown(body, known),
+            cancellationToken);
+    }
+
+    public Task<AiResult<DigestAnswer>> DigestAsync(DigestRequest request, CancellationToken cancellationToken = default)
+    {
+        // Cleaned again here, so no caller can hand a provider hidden characters or an endless pile of comments. With too few comments
+        // none are given at all: a pattern needs several, and a lone comment would be quoted back almost as it was written.
+        var comments = request.Comments
+            .Select(comment => AiText.Clean(comment, MaxDigestCommentLength))
+            .Where(comment => comment.Length > 0)
+            .Take(DigestChecks.MaximumComments)
+            .ToList();
+        var cleaned = request with { Comments = comments.Count >= DigestChecks.MinimumComments ? comments : [] };
+
+        return RunAsync(
+            "Digest",
+            (provider, token) => provider.DigestAsync(cleaned, token),
+            answer => DigestChecks.IsUsable(answer, cleaned, IsSafeText),
             cancellationToken);
     }
 

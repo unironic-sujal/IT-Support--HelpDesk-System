@@ -52,7 +52,34 @@ public sealed record AiUsageDto(
     int PrioritySuggestionsUsed,
     int CatchUps,
     int ReplyDrafts,
-    int ReplyDraftsUsed);
+    int ReplyDraftsUsed,
+    bool DigestEnabled,
+    int Digests);
+
+/// <summary>Which digest to write: the last 7 or the last 30 days.</summary>
+public sealed class DigestQuery
+{
+    public int Days { get; set; } = 7;
+}
+
+/// <summary>One of the numbers the digest was written from. Label and value are plain text.</summary>
+public sealed record DigestNumberDto(string Label, string Value);
+
+/// <summary>
+/// A written digest of the last days for the Admin. Highlights, Watch and Themes may be empty. Numbers are the figures it was made
+/// from, so every claim can be checked. Source is "ai" or "basic" and Label says so. Nothing in it names a person.
+/// </summary>
+public sealed record DigestDto(
+    int Days,
+    DateTimeOffset GeneratedAt,
+    string Headline,
+    IReadOnlyList<string> Highlights,
+    IReadOnlyList<string> Watch,
+    IReadOnlyList<string> Themes,
+    IReadOnlyList<DigestNumberDto> Numbers,
+    string Source,
+    string Label,
+    long InteractionId);
 
 public enum ReportGranularity
 {

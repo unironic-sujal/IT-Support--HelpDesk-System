@@ -39,6 +39,9 @@ public sealed class RuleBasedAiProvider : IAiProvider
     public Task<string> DraftReplyAsync(ReplyDraftRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(ThreadTemplates.ReplyDraft(request));
 
+    public Task<DigestAnswer> DigestAsync(DigestRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(DigestTemplates.Build(request.Facts));
+
     public Task<UrgencyCues> ReadUrgencyAsync(UrgencyRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(UrgencyKeywords.Read(request.Text));
 
