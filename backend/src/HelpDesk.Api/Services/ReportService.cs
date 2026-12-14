@@ -98,8 +98,7 @@ public sealed class ReportService(AppDbContext db, ISettingsService settings, Ti
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var to = query.To ?? today;
         var from = query.From ?? to.AddDays(-29);
-        var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        var end = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var (start, end) = Bounds(from, to);
 
         var created = await db.Requests.AsNoTracking()
             .Where(request => request.CreatedAt >= start && request.CreatedAt < end)
@@ -146,18 +145,66 @@ public sealed class ReportService(AppDbContext db, ISettingsService settings, Ti
                 AverageMinutes(resolvedRows.Where(item => item.SubCategoryId == row.SubCategoryId).Select(item => (item.CreatedAt, item.ResolvedAt)))))
             .ToList();
 
-        var createdTotal = perSubCategory.Sum(row => row.Created);
+        var current = await SummaryAsync(from, to, cancellationToken);
+        var length = to.DayNumber - from.DayNumber + 1;
+        var previousTo = from.AddDays(-1);
+        var previous = await SummaryAsync(previousTo.AddDays(1 - length), previousTo, cancellationToken);
+
         return new VolumeReportDto(
             from,
             to,
             query.Granularity,
-            createdTotal,
-            resolvedRows.Count,
-            Percent(perSubCategory.Sum(row => row.Resolved), createdTotal),
-            AverageMinutes(resolvedRows.Select(item => (item.CreatedAt, item.ResolvedAt))),
+            current.Created,
+            current.Resolved,
+            current.CompletionPercent,
+            current.AverageResolveMinutes,
+            current.SlaMetPercent,
+            current.SatisfactionAverage,
+            current.SatisfactionCount,
+            previous,
             points,
             bySubCategory);
     }
+
+    /// <summary>The headline figures of the days from..to, both included. The range and the one before it are worked out by this one method so they are comparable.</summary>
+    private async Task<PeriodSummaryDto> SummaryAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var (start, end) = Bounds(from, to);
+
+        var raised = await db.Requests.AsNoTracking()
+            .Where(request => request.CreatedAt >= start && request.CreatedAt < end)
+            .GroupBy(_ => 1)
+            .Select(group => new { Created = group.Count(), Completed = group.Count(request => request.Status == RequestStatus.Resolved) })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var resolvedRows = await db.Requests.AsNoTracking()
+            .Where(request => request.ResolvedAt != null && request.ResolvedAt >= start && request.ResolvedAt < end)
+            .Select(request => new { request.CreatedAt, ResolvedAt = request.ResolvedAt!.Value, request.SlaConsumedSeconds, request.SlaTargetMinutes })
+            .ToListAsync(cancellationToken);
+
+        var scores = await db.RequestRatings.AsNoTracking()
+            .Where(rating => rating.RatedAt >= start && rating.RatedAt < end)
+            .Select(rating => (int)rating.Score)
+            .ToListAsync(cancellationToken);
+
+        // A resolved request met its target when the time its clock ran is within the target: the same test as SlaCalculator.Evaluate.
+        var met = resolvedRows.Count(row => row.SlaConsumedSeconds <= row.SlaTargetMinutes * 60L);
+
+        return new PeriodSummaryDto(
+            from,
+            to,
+            raised?.Created ?? 0,
+            resolvedRows.Count,
+            Percent(raised?.Completed ?? 0, raised?.Created ?? 0),
+            AverageMinutes(resolvedRows.Select(row => (row.CreatedAt, row.ResolvedAt))),
+            Percent(met, resolvedRows.Count),
+            scores.Count == 0 ? null : Math.Round(scores.Average(), 1),
+            scores.Count);
+    }
+
+    /// <summary>The first instant of the first day and the first instant after the last day, in UTC.</summary>
+    private static (DateTimeOffset Start, DateTimeOffset End) Bounds(DateOnly from, DateOnly to) =>
+        (new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
 
     private async Task<IReadOnlyList<OutageDto>> OpenOutagesAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
