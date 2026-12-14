@@ -1,0 +1,141 @@
+<article class="card flex flex-col gap-gutter-md p-gutter-lg" data-testid="intake-draft-card">
+  <header class="flex flex-col gap-gutter-xs border-b border-outline-variant pb-gutter-sm">
+    <div class="flex items-center justify-between gap-gutter-sm">
+      <span class="font-label text-label-md text-on-surface-variant">Your request so far</span>
+      <span
+        class="rounded-sm bg-surface-container px-gutter-xs font-label text-label-md text-on-surface-variant"
+        data-testid="intake-draft-label-text"
+        >{{ label() }}</span
+      >
+    </div>
+    <h3
+      class="font-title text-title-lg text-on-surface"
+      data-testid="intake-draft-subcategory-text"
+    >
+      {{ draft().subCategoryName ?? 'Not chosen yet' }}
+    </h3>
+  </header>
+
+  @if (subCategory(); as sub) {
+    <div class="flex flex-col gap-gutter-sm" data-testid="intake-draft-rules">
+      <div class="flex items-center justify-between">
+        <span class="font-body text-body-md text-on-surface-variant">Priority</span>
+        <span data-testid="intake-draft-priority-badge"
+          ><app-priority-badge [priority]="sub.defaultPriority"
+        /></span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="font-body text-body-md text-on-surface-variant">SLA target</span>
+        <span
+          class="font-mono text-mono-md tabular-nums text-on-surface"
+          data-testid="intake-draft-sla-text"
+          >{{ formatSlaTarget(sub.slaTargetMinutes) }}</span
+        >
+      </div>
+      <p
+        class="font-body text-body-sm text-on-surface-variant"
+        data-testid="intake-draft-approval-text"
+      >
+        {{ approvalNote(sub) }}
+      </p>
+    </div>
+  } @else {
+    <p class="font-body text-body-sm text-on-surface-variant">
+      The assistant is still working out which kind of request this is.
+    </p>
+  }
+
+  @if (draft().title) {
+    <div class="flex flex-col gap-gutter-xs border-t border-outline-variant pt-gutter-sm">
+      <span class="font-label text-label-md text-on-surface-variant">Title</span>
+      <p class="font-body text-body-md text-on-surface" data-testid="intake-draft-title-text">
+        {{ draft().title }}
+      </p>
+    </div>
+  }
+
+  @if (draft().description) {
+    <div class="flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-md text-on-surface-variant">Description</span>
+      <p
+        class="line-clamp-4 whitespace-pre-line font-body text-body-sm text-on-surface"
+        data-testid="intake-draft-description-text"
+      >
+        {{ draft().description }}
+      </p>
+    </div>
+  }
+
+  @if (details().length > 0 || draft().vpnStartDate) {
+    <dl
+      class="flex flex-col gap-gutter-xs border-t border-outline-variant pt-gutter-sm"
+      data-testid="intake-draft-details"
+    >
+      @for (row of details(); track row.testId) {
+        <div class="flex items-start justify-between gap-gutter-md">
+          <dt class="font-body text-body-sm text-on-surface-variant">{{ row.label }}</dt>
+          <dd
+            class="text-right font-body text-body-sm text-on-surface"
+            [class.font-mono]="row.mono"
+            [attr.data-testid]="'intake-draft-' + row.testId + '-text'"
+          >
+            {{ row.value }}
+          </dd>
+        </div>
+      }
+      @if (draft().vpnStartDate; as start) {
+        <div class="flex items-start justify-between gap-gutter-md">
+          <dt class="font-body text-body-sm text-on-surface-variant">Start date</dt>
+          <dd
+            class="text-right font-body text-body-sm text-on-surface"
+            data-testid="intake-draft-vpn-start-text"
+          >
+            {{ start | date: 'd MMM yyyy' }}
+          </dd>
+        </div>
+      }
+    </dl>
+  }
+
+  @if (missing().length > 0) {
+    <div
+      class="flex flex-col gap-gutter-xs rounded-sm bg-surface-container-low px-gutter-md py-gutter-sm"
+      data-testid="intake-draft-missing"
+    >
+      <span class="font-label text-label-md text-on-surface">Still needed</span>
+      <ul class="flex flex-col gap-gutter-xs">
+        @for (item of missing(); track item.field) {
+          <li
+            class="flex items-center gap-gutter-xs font-body text-body-sm text-on-surface-variant"
+            data-testid="intake-draft-missing-item"
+          >
+            <app-icon name="pending_actions" [size]="16" />
+            <span data-testid="intake-draft-missing-text">{{ item.label }}</span>
+          </li>
+        }
+      </ul>
+    </div>
+  } @else if (ready()) {
+    <p
+      class="flex items-center gap-gutter-xs font-body text-body-sm text-on-surface"
+      data-testid="intake-draft-ready-text"
+    >
+      <app-icon name="check_circle" [size]="16" class="text-success" />
+      Everything the form needs is here.
+    </p>
+  }
+
+  <button
+    type="button"
+    class="btn-primary self-stretch"
+    [disabled]="!draft().subCategoryId"
+    (click)="use.emit()"
+    data-testid="intake-use-draft-btn"
+  >
+    <span>{{ ready() ? 'Review in the form' : 'Continue in the form' }}</span>
+    <app-icon name="arrow_forward" [size]="18" class="icon-nudge" />
+  </button>
+  <p class="font-body text-body-sm text-on-surface-variant">
+    Nothing is sent until you submit the form.
+  </p>
+</article>
