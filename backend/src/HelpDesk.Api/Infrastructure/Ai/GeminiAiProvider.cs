@@ -22,6 +22,7 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
     private const int MaxResponseBytes = 64 * 1024;
     private const int SummaryTokens = 300;
     private const int CheckTokens = 200;
+    private const int IntakeTokens = 700;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(300);
 
     public async Task<string> SummarizeAsync(AiRequest request, int maxLines, CancellationToken cancellationToken)
@@ -81,6 +82,80 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
         }
 
         return new ReasonCheck(isClear.GetBoolean(), AiText.Clean(tip.GetString()).Replace('\n', ' '));
+    }
+
+    public async Task<IntakeTurn> IntakeTurnAsync(IntakeRequest request, CancellationToken cancellationToken)
+    {
+        var prompt = AiPrompt.Intake(request);
+        static JsonObject Field(string type) => new() { ["type"] = type, ["nullable"] = true };
+
+        var schema = new JsonObject
+        {
+            ["type"] = "OBJECT",
+            ["properties"] = new JsonObject
+            {
+                ["reply"] = new JsonObject { ["type"] = "STRING" },
+                ["subCategoryId"] = Field("INTEGER"),
+                ["title"] = Field("STRING"),
+                ["description"] = Field("STRING"),
+                ["assetTag"] = Field("STRING"),
+                ["deviceType"] = Field("STRING"),
+                ["targetSystem"] = Field("STRING"),
+                ["vpnStartDate"] = Field("STRING"),
+                ["vpnMonths"] = Field("INTEGER"),
+                ["vpnReason"] = Field("STRING"),
+            },
+            ["required"] = new JsonArray("reply", "subCategoryId", "title", "description", "assetTag", "deviceType", "targetSystem", "vpnStartDate", "vpnMonths", "vpnReason"),
+        };
+
+        using var answer = await AskAsync(prompt, schema, IntakeTokens, cancellationToken);
+        var root = answer.RootElement;
+        var reply = Text(root, "reply");
+        if (string.IsNullOrWhiteSpace(reply))
+        {
+            throw new AiProviderException("The answer has no reply.");
+        }
+
+        return new IntakeTurn(
+            reply.Replace('\n', ' '),
+            Number(root, "subCategoryId"),
+            Text(root, "title"),
+            Text(root, "description"),
+            Text(root, "assetTag"),
+            Text(root, "deviceType"),
+            Text(root, "targetSystem"),
+            Text(root, "vpnStartDate"),
+            Number(root, "vpnMonths"),
+            Text(root, "vpnReason"));
+    }
+
+    /// <summary>A string property, cleaned. A missing, null or empty one is null; one of another kind makes the answer unusable.</summary>
+    private static string? Text(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            throw new AiProviderException($"The property {name} is not text.");
+        }
+
+        var cleaned = AiText.Clean(value.GetString(), 4000);
+        return cleaned.Length == 0 ? null : cleaned;
+    }
+
+    private static int? Number(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
+            ? number
+            : throw new AiProviderException($"The property {name} is not a whole number.");
     }
 
     private async Task<JsonDocument> AskAsync(AiPromptParts prompt, JsonObject schema, int maxOutputTokens, CancellationToken cancellationToken)

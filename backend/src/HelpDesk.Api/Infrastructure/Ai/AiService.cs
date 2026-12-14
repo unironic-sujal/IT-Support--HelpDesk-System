@@ -11,6 +11,11 @@ public sealed class AiService(
     private const int MaxSummaryLength = 500;
     private const int MaxTipLength = 300;
     private const int MaxSubCategoryLength = 100;
+    private const int MaxIntakeMessages = 20;
+    private const int MaxReplyLength = 600;
+    private const int MaxDraftTitleLength = 300;
+    private const int MaxDraftDescriptionLength = 4000;
+    private const int MaxDraftFieldLength = 500;
 
     public Task<AiResult<string>> SummarizeAsync(string text, int maxLines, string? subCategory = null, CancellationToken cancellationToken = default)
     {
@@ -32,6 +37,38 @@ public sealed class AiService(
             check => IsSafeText(check.Tip, MaxTipLength),
             cancellationToken);
     }
+
+    public Task<AiResult<IntakeTurn>> IntakeTurnAsync(IntakeRequest request, CancellationToken cancellationToken = default)
+    {
+        // The text arrives redacted; it is cleaned again here, so no caller can hand a provider hidden characters.
+        var cleaned = request with
+        {
+            Messages = request.Messages
+                .Select(message => message with { Text = AiText.Clean(message.Text) })
+                .Where(message => message.Text.Length > 0)
+                .TakeLast(MaxIntakeMessages)
+                .ToList(),
+        };
+
+        return RunAsync(
+            "Intake",
+            (provider, token) => provider.IntakeTurnAsync(cleaned, token),
+            IsUsableTurn,
+            cancellationToken);
+    }
+
+    private static bool IsUsableTurn(IntakeTurn turn) =>
+        IsSafeText(turn.Reply, MaxReplyLength)
+        && IsSafeOptional(turn.Title, MaxDraftTitleLength)
+        && IsSafeOptional(turn.Description, MaxDraftDescriptionLength)
+        && IsSafeOptional(turn.AssetTag, MaxDraftFieldLength)
+        && IsSafeOptional(turn.DeviceType, MaxDraftFieldLength)
+        && IsSafeOptional(turn.TargetSystem, MaxDraftFieldLength)
+        && IsSafeOptional(turn.VpnStartDate, MaxDraftFieldLength)
+        && IsSafeOptional(turn.VpnReason, MaxDraftFieldLength);
+
+    private static bool IsSafeOptional(string? value, int maxLength) =>
+        value is null || (value.Length <= maxLength && !ContainsMarkup(value));
 
     /// <summary>Only the cleaned text and the sub-category go to a provider, nothing else (US-11.1 AC6, AC7).</summary>
     private static AiRequest BuildRequest(string text, string? subCategory) =>
