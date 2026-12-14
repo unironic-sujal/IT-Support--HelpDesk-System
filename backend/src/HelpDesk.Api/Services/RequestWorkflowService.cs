@@ -149,6 +149,13 @@ public sealed class RequestWorkflowService(
         request.UpdatedAt = now;
         SlaCalculator.Start(request, now, settings.GetInt(SettingKeys.SlaAtRiskPercent));
 
+        // The next resolution gets a fresh rating. The history still shows what was said.
+        var rating = await db.RequestRatings.FirstOrDefaultAsync(item => item.RequestId == request.Id, cancellationToken);
+        if (rating is not null)
+        {
+            db.RequestRatings.Remove(rating);
+        }
+
         db.RequestHistories.Add(new RequestHistory
         {
             RequestId = request.Id,
