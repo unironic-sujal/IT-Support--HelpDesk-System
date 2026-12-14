@@ -3,6 +3,7 @@ using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Dtos;
+using HelpDesk.Api.Services.Notifications;
 using HelpDesk.Api.Services.Workflow;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,7 @@ public interface ICommentService
 }
 
 /// <summary>Comments and internal notes (US-10.1 to 10.4). Saved as plain text, never edited or deleted (DD-19).</summary>
-public sealed class CommentService(AppDbContext db, TimeProvider clock) : ICommentService
+public sealed class CommentService(AppDbContext db, TimeProvider clock, IRequestNotifier notifier) : ICommentService
 {
     public async Task<IReadOnlyList<CommentDto>> ListAsync(int userId, string role, int requestId, CancellationToken cancellationToken)
     {
@@ -53,6 +54,7 @@ public sealed class CommentService(AppDbContext db, TimeProvider clock) : IComme
 
         db.RequestComments.Add(comment);
         await db.SaveChangesAsync(cancellationToken);
+        await notifier.CommentAddedAsync(requestId, comment.Id);
 
         return await Project(db.RequestComments.AsNoTracking().Where(item => item.Id == comment.Id)).SingleAsync(cancellationToken);
     }

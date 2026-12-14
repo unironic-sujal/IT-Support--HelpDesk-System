@@ -182,7 +182,7 @@ public sealed class ApprovalDecisionService(
             throw new ConflictException("This request was just decided or changed by someone else. Reload it to see the result.");
         }
 
-        await notifier.ApprovalDecidedAsync(request.Id, pending.Id);
+        await notifier.ApprovalDecidedAsync(request.Id, pending.Id, actorId);
         return await requests.GetByIdAsync(actorId, role, requestId, cancellationToken);
     }
 
