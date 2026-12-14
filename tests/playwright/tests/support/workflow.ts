@@ -66,3 +66,17 @@ export function changeStatus(
 ) {
   return request.post(`${apiUrl}/api/requests/${id}/status`, { headers, data: body });
 }
+
+/** The Assignee starts the request and resolves it, the way the screens do. Returns the request as it is afterwards. */
+export async function resolveAsAssignee(request: APIRequestContext, scenario: Scenario, comment = 'Replaced the part.'): Promise<RequestView> {
+  let current = await getRequest(request, scenario.assignee, scenario.id);
+  if (current.status === 'New') {
+    const started = await changeStatus(request, scenario.assignee, scenario.id, { toStatus: 'InProgress', rowVersion: current.rowVersion });
+    expect(started.status(), await started.text()).toBe(200);
+    current = (await started.json()) as RequestView;
+  }
+
+  const resolved = await changeStatus(request, scenario.assignee, scenario.id, { toStatus: 'Resolved', comment, rowVersion: current.rowVersion });
+  expect(resolved.status(), await resolved.text()).toBe(200);
+  return (await resolved.json()) as RequestView;
+}

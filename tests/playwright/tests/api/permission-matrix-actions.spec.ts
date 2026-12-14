@@ -79,6 +79,12 @@ const rows: Row[] = [
     expected: { anonymous: 401, requester: 409, otherRequester: 404, assignee: 403, otherAssignee: 404, admin: 409 },
   },
   {
+    // The request is not resolved yet, so the owner is told it is too early; nobody else may rate it.
+    name: 'rate a request that is not resolved',
+    run: async (request, headers, f) => (await request.put(`${apiUrl}/api/requests/${f.id}/rating`, { headers, data: { score: 5, comment: null } })).status(),
+    expected: { anonymous: 401, requester: 409, otherRequester: 404, assignee: 403, otherAssignee: 404, admin: 403 },
+  },
+  {
     // Nothing is waiting for approval here: nobody but the approver may decide, and an Admin is told there is nothing to decide.
     name: 'approve a request with no approval waiting',
     run: post((f) => `/api/requests/${f.id}/approve`, (f) => ({ reason: null, rowVersion: f.rowVersion })),
