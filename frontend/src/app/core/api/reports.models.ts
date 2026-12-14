@@ -106,14 +106,24 @@ export interface SubCategoryVolume {
   averageResolveMinutes: number | null;
 }
 
-export interface VolumeReport {
+/** The headline figures of a stretch of days. A figure with nothing behind it is null. */
+export interface PeriodSummary {
   from: string;
   to: string;
-  granularity: ReportGranularity;
   created: number;
   resolved: number;
   completionPercent: number | null;
   averageResolveMinutes: number | null;
+  /** The share of the requests resolved in the stretch that were resolved within their target. */
+  slaMetPercent: number | null;
+  satisfactionAverage: number | null;
+  satisfactionCount: number;
+}
+
+/** The range's own figures, the same figures for the stretch of equal length just before it, the daily or weekly points and the split by sub-category. */
+export interface VolumeReport extends PeriodSummary {
+  granularity: ReportGranularity;
+  previous: PeriodSummary;
   points: VolumePoint[];
   bySubCategory: SubCategoryVolume[];
 }

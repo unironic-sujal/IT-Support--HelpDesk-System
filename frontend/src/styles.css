@@ -57,6 +57,10 @@
   --c-on-info: #ffffff;
   --c-info-container: #e0f2fe;
   --c-on-info-container: #0c4a6e;
+
+  /* Chart series, in their fixed order. Validated for colour-blind separation and contrast on the card surface. */
+  --c-chart-1: #6d28d9;
+  --c-chart-2: #15803d;
 }
 
 .dark {
@@ -109,6 +113,9 @@
   --c-on-info: #082f49;
   --c-info-container: #0c4a6e;
   --c-on-info-container: #e0f2fe;
+
+  --c-chart-1: #8b5cf6;
+  --c-chart-2: #16a34a;
 }
 
 @theme inline {
@@ -162,6 +169,8 @@
   --color-on-info: var(--c-on-info);
   --color-info-container: var(--c-info-container);
   --color-on-info-container: var(--c-on-info-container);
+  --color-chart-1: var(--c-chart-1);
+  --color-chart-2: var(--c-chart-2);
 
   --font-display: 'Outfit Variable', sans-serif;
   --font-headline: 'Outfit Variable', sans-serif;

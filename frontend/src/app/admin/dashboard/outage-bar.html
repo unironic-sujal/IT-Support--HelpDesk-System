@@ -1,0 +1,147 @@
+@if (lead(); as first) {
+  <section
+    class="overflow-hidden rounded-md border border-error/40 bg-error-container text-on-error-container"
+    aria-label="Open outages"
+    data-testid="dashboard-outage-bar"
+  >
+    <div
+      class="flex flex-wrap items-center gap-x-gutter-md gap-y-gutter-sm px-gutter-lg py-gutter-md"
+      role="alert"
+    >
+      <span
+        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-error text-on-error"
+        ><app-icon name="report" [size]="20"
+      /></span>
+
+      <div class="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
+        <p class="flex flex-wrap items-center gap-x-gutter-sm font-label text-label-lg">
+          <span data-testid="dashboard-outage-count-text">{{ heading() }}</span>
+          @if (late() > 0 || atRisk() > 0 || unassigned() > 0) {
+            <span
+              class="font-body text-body-sm font-normal opacity-90"
+              data-testid="dashboard-outage-flags-text"
+            >
+              @if (late() > 0) {
+                {{ late() }} past the deadline
+              }
+              @if (atRisk() > 0) {
+                {{ late() > 0 ? '·' : '' }} {{ atRisk() }} at risk
+              }
+              @if (unassigned() > 0) {
+                {{ late() > 0 || atRisk() > 0 ? '·' : '' }} {{ unassigned() }} not assigned
+              }
+            </span>
+          }
+        </p>
+        <p class="truncate font-body text-body-md" data-testid="dashboard-outage-lead-text">
+          <span class="font-mono text-mono-sm font-semibold tabular-nums">{{
+            first.outage.reference
+          }}</span>
+          · {{ first.outage.title }} · {{ first.assignee }} · SLA {{ first.sla }}
+        </p>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <a
+          [routerLink]="['/requests', first.outage.id]"
+          class="rounded-full border border-error/40 bg-surface-container-lowest px-gutter-md py-gutter-xs font-label text-label-md text-on-surface transition-colors duration-state-change hover:bg-surface-container-low"
+          data-testid="dashboard-outage-lead-link"
+        >
+          Inspect {{ rows().length > 1 ? 'most urgent' : 'outage' }}
+        </a>
+        @if (rows().length > 1) {
+          <button
+            type="button"
+            class="inline-flex items-center gap-gutter-xs rounded-full bg-error px-gutter-md py-gutter-xs font-label text-label-md text-on-error transition-opacity duration-state-change hover:opacity-90"
+            [attr.aria-expanded]="expanded()"
+            aria-controls="dashboard-outage-panel"
+            (click)="toggle()"
+            data-testid="dashboard-outage-toggle-btn"
+          >
+            {{ expanded() ? 'Hide list' : 'Show all ' + rows().length }}
+            <app-icon [name]="expanded() ? 'expand_less' : 'expand_more'" [size]="18" />
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (expanded()) {
+      <div
+        id="dashboard-outage-panel"
+        class="animate-enter border-t border-error/30 bg-surface-container-lowest text-on-surface"
+        data-testid="dashboard-outage-panel"
+      >
+        <ul class="max-h-80 divide-y divide-outline-variant overflow-y-auto">
+          @for (row of rows(); track row.outage.id) {
+            <li
+              class="flex flex-wrap items-center gap-x-gutter-md gap-y-gutter-xs px-gutter-lg py-gutter-sm"
+              data-testid="dashboard-outage-row"
+            >
+              <span
+                class="w-24 shrink-0 font-mono text-mono-sm font-semibold tabular-nums"
+                data-testid="dashboard-outage-row-reference-text"
+                >{{ row.outage.reference }}</span
+              >
+              <div class="flex min-w-0 flex-1 basis-60 flex-col">
+                <span
+                  class="truncate font-body text-body-md"
+                  data-testid="dashboard-outage-row-summary-text"
+                  >{{ row.outage.title }}</span
+                >
+                <span
+                  class="font-body text-body-sm text-on-surface-variant"
+                  data-testid="dashboard-outage-row-assignee-text"
+                  >{{ row.assignee }}</span
+                >
+              </div>
+              <app-priority-badge [priority]="row.outage.priority" />
+              <app-badge [tone]="row.tone"
+                ><span data-testid="dashboard-outage-row-sla-text"
+                  >SLA {{ row.sla }}</span
+                ></app-badge
+              >
+              <a
+                [routerLink]="['/requests', row.outage.id]"
+                class="btn-ghost"
+                data-testid="dashboard-outage-row-inspect-link"
+                >Inspect</a
+              >
+            </li>
+          }
+        </ul>
+        <div
+          class="flex justify-end border-t border-outline-variant bg-surface-container-low px-gutter-lg py-gutter-xs"
+        >
+          <a
+            routerLink="/admin/requests"
+            [queryParams]="listParams()"
+            class="btn-ghost"
+            data-testid="dashboard-outage-list-link"
+            >Open the outage list</a
+          >
+        </div>
+      </div>
+    }
+  </section>
+} @else {
+  <section
+    class="flex items-center gap-gutter-md rounded-md border border-outline-variant bg-surface-container-lowest px-gutter-lg py-gutter-sm"
+    aria-label="Open outages"
+    data-testid="dashboard-outage-bar"
+  >
+    <span
+      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success-container text-on-success-container"
+      ><app-icon name="task_alt" [size]="18"
+    /></span>
+    <p class="font-body text-body-md text-on-surface" data-testid="dashboard-outage-none-text">
+      <strong class="font-label text-label-lg">No open outages.</strong>
+      <span class="text-on-surface-variant">
+        @if (resolved() > 0) {
+          {{ resolved() }} {{ resolved() === 1 ? 'outage' : 'outages' }} resolved to date.
+        } @else {
+          Nothing is down.
+        }
+      </span>
+    </p>
+  </section>
+}

@@ -1,0 +1,290 @@
+<div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+  <ul
+    class="flex flex-wrap items-center gap-x-gutter-md gap-y-gutter-xs font-label text-label-md text-on-surface-variant"
+    aria-label="Legend"
+    data-testid="dashboard-trend-legend"
+  >
+    <li class="inline-flex items-center gap-gutter-xs">
+      <span class="h-0.5 w-4 rounded-full bg-chart-1" aria-hidden="true"></span>Created
+    </li>
+    <li class="inline-flex items-center gap-gutter-xs">
+      <span class="h-0.5 w-4 rounded-full bg-chart-2" aria-hidden="true"></span>Resolved
+    </li>
+  </ul>
+  <div
+    class="inline-flex items-center gap-0.5 rounded-sm border border-outline-variant bg-surface-container-low p-0.5"
+    role="group"
+    aria-label="Chart or table"
+  >
+    <button
+      type="button"
+      class="rounded-sm px-gutter-sm py-0.5 font-label text-label-md"
+      [class]="
+        !showTable()
+          ? 'bg-surface-container-lowest text-primary'
+          : 'text-on-surface-variant hover:text-on-surface'
+      "
+      [attr.aria-pressed]="!showTable()"
+      (click)="showTable.set(false)"
+      data-testid="dashboard-trend-chart-btn"
+    >
+      Chart
+    </button>
+    <button
+      type="button"
+      class="rounded-sm px-gutter-sm py-0.5 font-label text-label-md"
+      [class]="
+        showTable()
+          ? 'bg-surface-container-lowest text-primary'
+          : 'text-on-surface-variant hover:text-on-surface'
+      "
+      [attr.aria-pressed]="showTable()"
+      (click)="showTable.set(true)"
+      data-testid="dashboard-trend-table-btn"
+    >
+      Table
+    </button>
+  </div>
+</div>
+
+<div #frame class="relative mt-gutter-sm">
+  @if (showTable()) {
+    <div class="max-h-[264px] overflow-auto rounded-sm border border-outline-variant">
+      <table class="w-full border-collapse text-left" data-testid="dashboard-trend-table">
+        <caption class="sr-only">
+          Requests created and resolved per
+          {{
+            unit()
+          }}
+        </caption>
+        <thead class="table-head sticky top-0">
+          <tr>
+            <th scope="col" class="table-th">{{ unit() === 'week' ? 'Week' : 'Day' }}</th>
+            <th scope="col" class="table-th text-right">Created</th>
+            <th scope="col" class="table-th text-right">Resolved</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-outline-variant">
+          @for (point of points(); track point.periodStart) {
+            <tr class="table-row" data-testid="dashboard-trend-table-row">
+              <th
+                scope="row"
+                class="px-gutter-md py-gutter-sm font-body text-body-md font-normal text-on-surface"
+              >
+                {{ periodText(point) }}
+              </th>
+              <td
+                class="px-gutter-md py-gutter-sm text-right font-body text-body-md tabular-nums text-on-surface"
+              >
+                {{ point.created }}
+              </td>
+              <td
+                class="px-gutter-md py-gutter-sm text-right font-body text-body-md tabular-nums text-on-surface"
+              >
+                {{ point.resolved }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <div
+      class="rounded-sm"
+      tabindex="0"
+      role="group"
+      aria-label="Chart of requests created and resolved. Use the left and right arrow keys to read each period."
+      (keydown)="key($event)"
+      (blur)="leave()"
+      data-testid="dashboard-trend-chart"
+    >
+      @let g = geometry();
+      <svg
+        class="block select-none"
+        [attr.width]="width()"
+        [attr.height]="height"
+        [attr.viewBox]="'0 0 ' + width() + ' ' + height"
+        role="img"
+        [attr.aria-label]="summary()"
+        (pointermove)="move($event)"
+        (pointerdown)="move($event)"
+        (pointerleave)="leave()"
+      >
+        @for (tick of g.ticks; track tick.value) {
+          <line
+            [attr.x1]="margin.left"
+            [attr.x2]="margin.left + g.innerWidth"
+            [attr.y1]="tick.y"
+            [attr.y2]="tick.y"
+            class="stroke-outline-variant"
+            [attr.opacity]="tick.value === 0 ? 1 : 0.55"
+            stroke-width="1"
+          />
+          <text
+            [attr.x]="margin.left - 8"
+            [attr.y]="tick.y + 4"
+            text-anchor="end"
+            class="fill-on-surface-variant font-label tabular-nums"
+            font-size="11"
+          >
+            {{ tick.value }}
+          </text>
+        }
+
+        @for (label of g.labels; track label.index) {
+          <text
+            [attr.x]="label.x"
+            [attr.y]="g.baseline + 20"
+            text-anchor="middle"
+            class="fill-on-surface-variant font-label"
+            font-size="11"
+          >
+            {{ label.text }}
+          </text>
+        }
+
+        <path [attr.d]="g.createdArea" class="fill-chart-1/10" />
+        <path
+          [attr.d]="g.createdLine"
+          fill="none"
+          class="stroke-chart-1"
+          stroke-width="2"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        />
+        <path
+          [attr.d]="g.resolvedLine"
+          fill="none"
+          class="stroke-chart-2"
+          stroke-width="2"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        />
+
+        @if (g.marked) {
+          @for (dot of g.created; track $index) {
+            <circle
+              [attr.cx]="dot.x"
+              [attr.cy]="dot.y"
+              r="4"
+              class="fill-chart-1 stroke-surface-container-lowest"
+              stroke-width="2"
+            />
+          }
+          @for (dot of g.resolved; track $index) {
+            <circle
+              [attr.cx]="dot.x"
+              [attr.cy]="dot.y"
+              r="4"
+              class="fill-chart-2 stroke-surface-container-lowest"
+              stroke-width="2"
+            />
+          }
+        } @else if (g.created.length > 0) {
+          <circle
+            [attr.cx]="g.created[g.created.length - 1].x"
+            [attr.cy]="g.created[g.created.length - 1].y"
+            r="4"
+            class="fill-chart-1 stroke-surface-container-lowest"
+            stroke-width="2"
+          />
+          <circle
+            [attr.cx]="g.resolved[g.resolved.length - 1].x"
+            [attr.cy]="g.resolved[g.resolved.length - 1].y"
+            r="4"
+            class="fill-chart-2 stroke-surface-container-lowest"
+            stroke-width="2"
+          />
+        }
+
+        @if (g.peak; as peak) {
+          <text
+            [attr.x]="peak.x"
+            [attr.y]="peak.y - 12"
+            [attr.text-anchor]="
+              peak.x < margin.left + 40 ? 'start' : peak.x > width() - 56 ? 'end' : 'middle'
+            "
+            class="fill-on-surface font-label tabular-nums"
+            font-size="11"
+            font-weight="600"
+            data-testid="dashboard-trend-peak-text"
+          >
+            Busiest: {{ peak.value }} on {{ peak.text }}
+          </text>
+        }
+
+        @if (current(); as now) {
+          <line
+            [attr.x1]="now.x"
+            [attr.x2]="now.x"
+            [attr.y1]="margin.top"
+            [attr.y2]="g.baseline"
+            class="stroke-outline"
+            stroke-width="1"
+          />
+          <circle
+            [attr.cx]="now.x"
+            [attr.cy]="now.resolvedY"
+            r="5"
+            class="fill-chart-2 stroke-surface-container-lowest"
+            stroke-width="2"
+          />
+          <circle
+            [attr.cx]="now.x"
+            [attr.cy]="now.createdY"
+            r="5"
+            class="fill-chart-1 stroke-surface-container-lowest"
+            stroke-width="2"
+          />
+        }
+
+        @for (point of points(); track point.periodStart; let index = $index) {
+          <rect
+            [attr.x]="g.created[index].x - g.slot / 2"
+            [attr.y]="margin.top"
+            [attr.width]="g.slot"
+            [attr.height]="g.baseline - margin.top"
+            fill="transparent"
+            data-testid="dashboard-trend-point"
+          />
+        }
+      </svg>
+
+      @if (current(); as now) {
+        <div
+          class="pointer-events-none absolute top-0 z-10 min-w-44 -translate-x-1/2 rounded-sm border border-outline-variant bg-surface-container-lowest px-gutter-md py-gutter-sm shadow-lg"
+          [style.left.px]="now.tooltipLeft"
+          data-testid="dashboard-trend-tooltip"
+        >
+          <p
+            class="font-label text-label-md text-on-surface-variant"
+            data-testid="dashboard-trend-tooltip-title-text"
+          >
+            {{ now.title }}
+          </p>
+          <p class="mt-gutter-xs flex items-center gap-gutter-sm">
+            <span class="h-0.5 w-3 rounded-full bg-chart-1" aria-hidden="true"></span>
+            <strong
+              class="font-title text-title-md tabular-nums text-on-surface"
+              data-testid="dashboard-trend-tooltip-created-text"
+              >{{ now.point.created }}</strong
+            >
+            <span class="font-body text-body-sm text-on-surface-variant">Created</span>
+          </p>
+          <p class="flex items-center gap-gutter-sm">
+            <span class="h-0.5 w-3 rounded-full bg-chart-2" aria-hidden="true"></span>
+            <strong
+              class="font-title text-title-md tabular-nums text-on-surface"
+              data-testid="dashboard-trend-tooltip-resolved-text"
+              >{{ now.point.resolved }}</strong
+            >
+            <span class="font-body text-body-sm text-on-surface-variant">Resolved</span>
+          </p>
+        </div>
+      }
+    </div>
+    <p class="sr-only" aria-live="polite" data-testid="dashboard-trend-live-text">
+      {{ liveText() }}
+    </p>
+  }
+</div>
