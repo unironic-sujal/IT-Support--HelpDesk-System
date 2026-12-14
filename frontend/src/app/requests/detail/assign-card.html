@@ -1,0 +1,207 @@
+<form
+  [formGroup]="form"
+  (ngSubmit)="submit()"
+  novalidate
+  class="card flex flex-col gap-gutter-md p-gutter-lg"
+  data-testid="assign-card"
+>
+  <h2 class="border-b border-outline-variant pb-gutter-sm font-title text-title-lg text-on-surface">
+    {{ request().assigneeName ? 'Reassign request' : 'Assign request' }}
+  </h2>
+
+  @if (formError(); as message) {
+    <p
+      class="rounded-sm border border-error/30 bg-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-on-error-container"
+      role="alert"
+      data-testid="assign-error-text"
+    >
+      {{ message }}
+    </p>
+  }
+  @if (suggestionsOn()) {
+    <div class="flex flex-col gap-gutter-sm" data-testid="assign-suggestion-area">
+      <button
+        type="button"
+        class="btn-secondary w-full justify-center"
+        [disabled]="suggesting()"
+        (click)="suggest()"
+        data-testid="assign-suggest-btn"
+      >
+        <app-icon name="auto_awesome" [size]="18" />
+        {{
+          suggesting()
+            ? 'Looking at the workload...'
+            : suggestion()
+              ? 'Suggest again'
+              : 'Suggest an
+      assignee'
+        }}
+      </button>
+
+      <div aria-live="polite" class="flex flex-col gap-gutter-sm">
+        @if (suggestionNote(); as note) {
+          <p
+            class="font-body text-body-sm text-on-surface-variant"
+            data-testid="assign-suggestion-note-text"
+          >
+            {{ note }}
+          </p>
+        }
+        @if (suggestion(); as result) {
+          <div
+            class="flex flex-col gap-gutter-sm rounded-sm bg-surface-container-low px-gutter-md py-gutter-sm"
+            data-testid="assign-suggestion"
+          >
+            @if (recommended(); as pick) {
+              <div class="flex items-start justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-md text-on-surface-variant">Suggested</span>
+                  <span
+                    class="font-label text-label-lg text-on-surface"
+                    data-testid="assign-suggestion-name-text"
+                    >{{ pick.fullName }}</span
+                  >
+                </div>
+                <span
+                  class="rounded-sm bg-surface-container px-gutter-xs font-label text-label-md text-on-surface-variant"
+                  data-testid="assign-suggestion-label-text"
+                  >{{ result.label }}</span
+                >
+              </div>
+              @if (pick.reason) {
+                <p
+                  class="font-body text-body-sm text-on-surface"
+                  data-testid="assign-suggestion-reason-text"
+                >
+                  {{ pick.reason }}
+                </p>
+              }
+              <button
+                type="button"
+                class="btn-secondary self-start"
+                (click)="chooseSuggested()"
+                data-testid="assign-suggestion-choose-btn"
+              >
+                <app-icon name="check" [size]="16" />
+                Choose {{ pick.fullName }}
+              </button>
+            } @else if (result.note) {
+              <p
+                class="font-body text-body-sm text-on-surface"
+                data-testid="assign-suggestion-none-text"
+              >
+                {{ result.note }}
+              </p>
+            }
+
+            <button
+              type="button"
+              class="btn-ghost self-start"
+              [attr.aria-expanded]="showNumbers()"
+              (click)="toggleNumbers()"
+              data-testid="assign-suggestion-why-btn"
+            >
+              <app-icon [name]="showNumbers() ? 'expand_less' : 'expand_more'" [size]="18" />
+              {{ showNumbers() ? 'Hide the numbers' : 'Why? Show the numbers' }}
+            </button>
+
+            @if (showNumbers()) {
+              <div class="flex flex-col gap-gutter-xs" data-testid="assign-suggestion-numbers">
+                <p class="font-body text-body-sm text-on-surface-variant">
+                  Best fit first. Similar means resolved in the same sub-category in the last
+                  {{ result.windowDays }} days.
+                </p>
+                <ol class="flex flex-col">
+                  @for (row of result.candidates; track row.assigneeId) {
+                    <li
+                      class="flex flex-col gap-0.5 border-t border-outline-variant py-gutter-xs"
+                      data-testid="assign-suggestion-row"
+                    >
+                      <div
+                        class="flex flex-wrap items-baseline gap-x-gutter-xs font-body text-body-sm text-on-surface"
+                      >
+                        <span class="tabular-nums text-on-surface-variant">{{ row.rank }}.</span>
+                        <span
+                          class="font-label text-label-lg"
+                          data-testid="assign-suggestion-row-name-text"
+                          >{{ row.fullName }}</span
+                        >
+                        @if (row.isRecommended) {
+                          <span class="font-label text-label-md text-primary">Suggested</span>
+                        }
+                        @if (row.isCurrent) {
+                          <span class="font-label text-label-md text-on-surface-variant"
+                            >Current</span
+                          >
+                        }
+                        @if (!row.isAvailable) {
+                          <span class="font-label text-label-md text-on-surface-variant"
+                            >Unavailable</span
+                          >
+                        }
+                        @if (!row.linkedToSubCategory) {
+                          <span class="font-label text-label-md text-on-surface-variant"
+                            >Not linked</span
+                          >
+                        }
+                      </div>
+                      <p
+                        class="pl-gutter-md font-body text-body-sm tabular-nums text-on-surface-variant"
+                        [attr.title]="
+                          row.averageRating === null
+                            ? 'Not enough ratings yet'
+                            : row.ratingCount + ' ratings'
+                        "
+                      >
+                        {{ row.openRequests }} open · {{ row.overdueRequests }} overdue ·
+                        {{ row.resolvedSimilar }} similar · rating {{ rating(row.averageRating) }}
+                      </p>
+                    </li>
+                  }
+                </ol>
+              </div>
+            }
+            <p class="font-body text-body-sm text-on-surface-variant">
+              The suggestion is advice. You decide, and press the button below.
+            </p>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <app-field
+    label="Assignee"
+    [error]="visibleError(form.controls.assigneeId, 'Assignee')"
+    hint="An Assignee marked unavailable can still be chosen here, for example to cover absence."
+  >
+    <select class="field-control" formControlName="assigneeId" data-testid="assign-select">
+      <option [ngValue]="null" disabled>Choose an Assignee</option>
+      @for (option of request().assigneeOptions; track option.id) {
+        <option [ngValue]="option.id" [disabled]="option.isCurrent">
+          {{ option.fullName }} · {{ option.openRequests }} open{{
+            option.isAvailable
+              ? ''
+              : ' ·
+        unavailable'
+          }}{{ option.isCurrent ? ' · current' : ''
+          }}{{
+            isSuggested(option.id)
+              ? ' ·
+        suggested'
+              : ''
+          }}
+        </option>
+      }
+    </select>
+  </app-field>
+
+  <button
+    type="submit"
+    class="btn-secondary w-full justify-center"
+    [disabled]="submitting()"
+    data-testid="assign-btn"
+  >
+    {{ request().assigneeName ? 'Reassign' : 'Assign' }}
+  </button>
+</form>
