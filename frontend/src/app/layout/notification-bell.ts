@@ -143,6 +143,10 @@ export class NotificationBell {
   private readonly now = signal(Date.now());
   private page = 1;
   private requests = 0;
+  /** Changes to the read state that the server has not confirmed yet. */
+  private pendingWrites = 0;
+  /** Goes up with every change, so a count that was asked for earlier can be told apart and dropped. */
+  private countEpoch = 0;
 
   protected readonly badge = computed(() => badgeText(this.unread()));
   protected readonly hasMore = computed(() => this.items().length < this.total());
@@ -226,14 +230,19 @@ export class NotificationBell {
 
     this.items.update((list) => list.map((entry) => (entry.id === item.id ? { ...entry, isRead: true } : entry)));
     this.unread.update((count) => Math.max(0, count - 1));
+    this.beginWrite();
     this.api
       .markRead(item.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ error: () => this.refreshCount() });
+      .subscribe({
+        complete: () => this.endWrite(),
+        error: () => this.endWrite(),
+      });
   }
 
   protected markAllRead(): void {
     this.markingAll.set(true);
+    this.beginWrite();
     this.api
       .markAllRead()
       .pipe(
@@ -249,8 +258,12 @@ export class NotificationBell {
           } else {
             this.items.update((list) => list.map((entry) => ({ ...entry, isRead: true })));
           }
+          this.endWrite();
         },
-        error: (error: unknown) => this.errorMessage.set(toApiProblem(error).detail ?? 'The notifications could not be updated.'),
+        error: (error: unknown) => {
+          this.errorMessage.set(toApiProblem(error).detail ?? 'The notifications could not be updated.');
+          this.endWrite();
+        },
       });
   }
 
@@ -286,17 +299,38 @@ export class NotificationBell {
       });
   }
 
+  /**
+   * The badge is lowered at once, before the server has been told. Opening the line also changes the page, which asks for the
+   * count again; that question can reach the server before the "read" does and bring the old number back. So while a change is
+   * unconfirmed no count is asked for, and one that was already on its way is dropped.
+   */
+  private beginWrite(): void {
+    this.pendingWrites++;
+    this.countEpoch++;
+  }
+
+  /** The server has the change (or refused it): the count it gives from here on is the true one. */
+  private endWrite(): void {
+    this.pendingWrites = Math.max(0, this.pendingWrites - 1);
+    this.refreshCount();
+  }
+
   /** Asks for the badge number. A failure keeps the number that is showing: the next try is 30 seconds away. */
   private refreshCount(): void {
-    if (document.visibilityState === 'hidden') {
+    if (document.visibilityState === 'hidden' || this.pendingWrites > 0) {
       return;
     }
 
+    const epoch = this.countEpoch;
     this.api
       .unreadCount()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (count) => {
+          if (epoch !== this.countEpoch || this.pendingWrites > 0) {
+            return;
+          }
+
           const before = this.unread();
           this.unread.set(count);
           if (count > before && !this.open()) {

@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppNotification } from '../core/api/notifications.models';
 import { NotificationsService } from '../core/api/notifications.service';
@@ -129,7 +129,7 @@ describe('NotificationBell', () => {
   });
 
   it('marks a line read when it is opened, lowers the badge and closes the panel', async () => {
-    const { fixture, element, service } = setup();
+    const { fixture, element, service } = setup({ unreadCount: vi.fn().mockReturnValueOnce(of(1)).mockReturnValue(of(0)) });
     await settle(fixture);
     await openPanel(fixture, element);
 
@@ -150,8 +150,49 @@ describe('NotificationBell', () => {
     expect(service.markRead).not.toHaveBeenCalled();
   });
 
+  it('does not let a count that was already on its way bring the old number back', async () => {
+    const stale = new Subject<number>();
+    const unreadCount = vi.fn().mockReturnValueOnce(of(2)).mockReturnValueOnce(stale).mockReturnValue(of(1));
+    const { fixture, element } = setup({ unreadCount, markRead: vi.fn(() => of(undefined)) });
+    await settle(fixture);
+    await TestBed.inject(Router).navigateByUrl('/requests/3');
+    await openPanel(fixture, element);
+    expect(unreadCount).toHaveBeenCalledTimes(2);
+
+    all(element, 'notifications-item')[0].click();
+    fixture.detectChanges();
+    stale.next(2);
+    stale.complete();
+    await settle(fixture);
+
+    expect(text(element, 'notifications-badge-text')).toBe('1');
+  });
+
+  it('waits for the server to have the line as read before it asks for the count, so opening a request keeps the lower number', async () => {
+    const saved = new Subject<void>();
+    const unreadCount = vi.fn().mockReturnValueOnce(of(2)).mockReturnValue(of(1));
+    const { fixture, element } = setup({ unreadCount, markRead: vi.fn(() => saved) });
+    await settle(fixture);
+    await openPanel(fixture, element);
+
+    all(element, 'notifications-item')[0].click();
+    await TestBed.inject(Router).navigateByUrl('/requests/7');
+    await settle(fixture);
+
+    expect(unreadCount).toHaveBeenCalledTimes(1);
+    expect(text(element, 'notifications-badge-text')).toBe('1');
+
+    saved.next();
+    saved.complete();
+    await settle(fixture);
+
+    expect(unreadCount).toHaveBeenCalledTimes(2);
+    expect(text(element, 'notifications-badge-text')).toBe('1');
+  });
+
   it('marks everything read in one go', async () => {
-    const { fixture, element, service } = setup({ unreadCount: vi.fn(() => of(2)) });
+    const unreadCount = vi.fn().mockReturnValueOnce(of(2)).mockReturnValue(of(0));
+    const { fixture, element, service } = setup({ unreadCount });
     await settle(fixture);
     await openPanel(fixture, element);
 
