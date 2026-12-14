@@ -41,6 +41,37 @@ test.describe('Notification bell', () => {
     await expect(page.getByTestId('notifications-item').filter({ hasText: reference }).filter({ hasText: 'Ravi Requester replied' })).toHaveAttribute('data-unread', 'false');
   });
 
+  test('the badge stays lowered when the server is slow to record the line as read', async ({ page, request }) => {
+    const scenario = await raiseAssigned(request, '10.106.30');
+    const { reference } = await getRequest(request, scenario.assignee, scenario.id);
+    await comment(request, scenario.requester, scenario.id, 'Slow connection check.');
+
+    await signInAs(page, assigneeCredentials(scenario.assigneeName), '10.106.30.9');
+    await page.goto('/assigned');
+    const badge = page.getByTestId('notifications-badge-text');
+    await expect(badge).toBeVisible();
+    const before = Number(await badge.textContent());
+
+    // The request page asks for the count as soon as it opens. With the "read" held back, that question used to be answered
+    // first and put the old number back on the badge until the next page change.
+    await page.route('**/api/notifications/*/read', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await route.continue();
+    });
+    await page.getByTestId('notifications-bell-btn').click();
+    const line = page.getByTestId('notifications-item').filter({ hasText: reference }).filter({ hasText: 'Slow connection check.' });
+    const marked = page.waitForResponse((response) => response.url().endsWith('/read') && response.request().method() === 'POST');
+    const counted = page.waitForResponse((response) => response.url().endsWith('/api/notifications/unread-count'));
+    await line.click();
+
+    await expect(page).toHaveURL(new RegExp(`/requests/${scenario.id}$`));
+    await expect(badge).toHaveText(String(before - 1));
+    await counted;
+    await marked;
+    await page.waitForTimeout(300);
+    await expect(badge).toHaveText(String(before - 1));
+  });
+
   test('a notification opens its request even while another request is on the screen', async ({ page, request }) => {
     const first = await raiseAssigned(request, '10.106.2');
     const second = await raiseAssigned(request, '10.106.3');
