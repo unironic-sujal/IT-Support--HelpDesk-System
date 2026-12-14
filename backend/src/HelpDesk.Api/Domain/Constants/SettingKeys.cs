@@ -17,4 +17,6 @@ public static class SettingKeys
     public const string UploadAllowedExtensions = "Upload.AllowedExtensions";
     public const string ReportsVpnExpiringSoonDays = "Reports.VpnExpiringSoonDays";
     public const string CalendarWorkingDays = "Calendar.WorkingDays";
+    public const string AiIntakeEnabled = "Ai.IntakeEnabled";
+    public const string AiAssigneeSuggestionEnabled = "Ai.AssigneeSuggestionEnabled";
 }
