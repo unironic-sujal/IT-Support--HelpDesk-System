@@ -91,6 +91,12 @@ const rows: Row[] = [
     expected: { anonymous: 401, requester: 200, otherRequester: 404, assignee: 200, otherAssignee: 404, admin: 200 },
   },
   {
+    name: 'read which AI features are on',
+    method: 'GET',
+    path: () => '/api/ai/features',
+    expected: { anonymous: 401, requester: 200, otherRequester: 200, assignee: 200, otherAssignee: 200, admin: 200 },
+  },
+  {
     name: 'chat with the intake assistant',
     method: 'POST',
     path: () => '/api/ai/intake',
