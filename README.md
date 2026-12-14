@@ -72,6 +72,12 @@ tells only the Assignee, never the Requester. The person who did the action is n
 read and goes to the request. The badge asks the server every 30 seconds while the tab is on screen, and again after each
 page change. Lines belong to one person: nobody can read or mark another person's (`/api/notifications`).
 
+Once support resolves a request, its Requester is asked "How did we do?": 1 to 5 stars and an optional comment of up to 500
+characters. They can change it while the request stays resolved, and reopening the request clears it so the next resolution
+is rated afresh (the history keeps every rating). The Assignee and Admins see the answer on the request, the Assignee gets
+a line in the bell, and the Operations Dashboard shows the average of the last 30 days. A request closed because its
+approval was rejected is not rated, and nobody but the Requester who raised it can rate (`PUT /api/requests/{id}/rating`).
+
 AI help is advice only and always sits behind a rule-based fallback. When a VPN request goes for approval, a summary of
 the reason (at most two lines) is made once, saved with the approval and shown, labelled "AI-generated", on the approval
 screen, in the manager's email and in the reminder, next to the original reason, which is never replaced. On the VPN form
