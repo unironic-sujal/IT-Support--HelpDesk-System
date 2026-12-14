@@ -21,6 +21,7 @@ import { AssignCard } from './detail/assign-card';
 import { AttachmentsCard } from './attachments/attachments-card';
 import { ConversationPanel } from './detail/conversation-panel';
 import { PriorityCard } from './detail/priority-card';
+import { RatingCard } from './detail/rating-card';
 import { WorkflowPanel, WorkflowPanelKind } from './detail/workflow-panel';
 import { vpnEndDate } from './new-request-rules';
 
@@ -44,7 +45,7 @@ const APPROVER_ROLE: Record<ApproverType, string> = {
 
 @Component({
   selector: 'app-request-detail-page',
-  imports: [AssignCard, AttachmentsCard, ConversationPanel, DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, PriorityCard, RouterLink, StatusBadge, WorkflowPanel],
+  imports: [AssignCard, AttachmentsCard, ConversationPanel, DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, PriorityCard, RatingCard, RouterLink, StatusBadge, WorkflowPanel],
   templateUrl: './request-detail-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -168,6 +169,8 @@ export class RequestDetailPage {
         return 'Reminder sent';
       case 'VpnExpirySet':
         return 'VPN expiry date set';
+      case 'Rated':
+        return entry.oldValue ? `Rating changed: ${entry.oldValue} to ${entry.newValue} of 5` : `Rated ${entry.newValue} of 5`;
       default:
         return entry.reason ?? entry.eventType;
     }
