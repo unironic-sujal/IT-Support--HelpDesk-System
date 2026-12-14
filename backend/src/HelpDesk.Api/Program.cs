@@ -43,6 +43,7 @@ builder.Services.AddScoped<IApprovalReminderService, ApprovalReminderService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<IRatingService, RatingService>();
 builder.Services.AddScoped<IUserAdminService, UserAdminService>();
 builder.Services.AddHostedService<ApprovalReminderWorker>();
 builder.Services.AddScoped<IRequestNotifier, RequestNotifier>();

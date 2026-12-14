@@ -94,6 +94,15 @@ public static class RequestPermissions
             actions.Add(RequestAction.Reopen);
         }
 
+        // The satisfaction question is the Requester's, and only for work that support finished (not a rejected approval).
+        if (state.Status == RequestStatus.Resolved
+            && state.ResolutionType == ResolutionType.Completed
+            && role == Roles.Requester
+            && state.RequesterId == userId)
+        {
+            actions.Add(RequestAction.Rate);
+        }
+
         if (staff && state.Status != RequestStatus.Resolved)
         {
             actions.Add(RequestAction.ChangePriority);

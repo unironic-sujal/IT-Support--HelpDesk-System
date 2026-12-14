@@ -41,4 +41,7 @@ public enum RequestAction
 
     /// <summary>Add files: the requester on their own open request, the Assignee on theirs, an Admin on any open request (US-12.1).</summary>
     Attach,
+
+    /// <summary>The Requester can rate how the resolution went, once their request is resolved by support.</summary>
+    Rate,
 }
