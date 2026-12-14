@@ -23,3 +23,35 @@ public sealed class CheckReasonDtoValidator : AbstractValidator<CheckReasonDto>
             .WithMessage("Reasons can only be checked for a VPN request.");
     }
 }
+
+public sealed class IntakeDtoValidator : AbstractValidator<IntakeDto>
+{
+    public const int MaximumMessages = 20;
+    public const int MaximumMessageLength = 1000;
+
+    public IntakeDtoValidator()
+    {
+        RuleFor(dto => dto.Messages)
+            .Cascade(CascadeMode.Stop)
+            .NotNull().WithMessage("Write a message first.")
+            .Must(messages => messages.Count > 0).WithMessage("Write a message first.")
+            .Must(messages => messages.Count <= MaximumMessages).WithMessage($"A conversation can have at most {MaximumMessages} messages. Start over to begin a new one.")
+            .Must(messages => messages[^1] is not null && string.Equals(messages[^1].Role, "user", StringComparison.OrdinalIgnoreCase))
+            .WithMessage("The last message must be yours.");
+
+        RuleForEach(dto => dto.Messages).ChildRules(message =>
+        {
+            message.RuleFor(item => item.Role)
+                .Must(role => string.Equals(role, "user", StringComparison.OrdinalIgnoreCase) || string.Equals(role, "assistant", StringComparison.OrdinalIgnoreCase))
+                .WithMessage("A message comes from the user or the assistant.");
+            message.RuleFor(item => item.Text)
+                .Cascade(CascadeMode.Stop)
+                .Must(text => !string.IsNullOrWhiteSpace(text)).WithMessage("A message cannot be empty.")
+                .Must(text => text.Length <= MaximumMessageLength).WithMessage($"A message can be at most {MaximumMessageLength:N0} characters.");
+        }).When(dto => dto.Messages is not null);
+
+        RuleFor(dto => dto.InteractionId)
+            .GreaterThan(0).When(dto => dto.InteractionId.HasValue)
+            .WithMessage("The interaction id is not valid.");
+    }
+}

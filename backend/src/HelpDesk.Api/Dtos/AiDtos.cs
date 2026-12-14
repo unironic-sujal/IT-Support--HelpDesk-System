@@ -1,3 +1,5 @@
+using HelpDesk.Api.Domain.Enums;
+
 namespace HelpDesk.Api.Dtos;
 
 /// <summary>The VPN reason a Requester wants checked, and the sub-category it is for (US-11.3).</summary>
@@ -8,3 +10,44 @@ public sealed record CheckReasonDto(string Reason, int SubCategoryId);
 /// The result is advice only and is always labelled as an AI suggestion (US-11.1 AC8).
 /// </summary>
 public sealed record ReasonCheckDto(bool Available, bool? IsClear, string? Tip, string Label);
+
+/// <summary>One message of the chat. Role is "user" or "assistant".</summary>
+public sealed record IntakeMessageDto(string Role, string Text);
+
+/// <summary>
+/// The conversation so far, sent again with every turn (the server keeps nothing between turns). InteractionId is the id the
+/// last answer gave, so a draft that is shown again is counted once.
+/// </summary>
+public sealed record IntakeDto(IReadOnlyList<IntakeMessageDto> Messages, long? InteractionId = null);
+
+/// <summary>
+/// The request as the assistant has put it together so far. Every value has been checked against the sub-category's rules, and
+/// anything that did not pass is empty. The Requester reviews it in the normal form, so it is never saved from here.
+/// </summary>
+public sealed record IntakeDraftDto(
+    int? SubCategoryId,
+    string? SubCategoryName,
+    string? Title,
+    string? Description,
+    string? AssetTag,
+    DeviceType? DeviceType,
+    string? TargetSystem,
+    DateOnly? VpnStartDate,
+    int? VpnDurationMonths,
+    string? VpnReason);
+
+/// <summary>A detail the request still needs. Field is the name of the form control, Label is what to show.</summary>
+public sealed record IntakeMissingDto(string Field, string Label);
+
+/// <summary>
+/// The assistant's next message and the draft. Ready is decided by the code from the catalog's rules and means the form will
+/// accept the draft. Source is "ai" or "basic" (the rule-based assistant), and Label says so in words (US-11.1 AC8).
+/// </summary>
+public sealed record IntakeAnswerDto(
+    string Reply,
+    bool Ready,
+    IReadOnlyList<IntakeMissingDto> Missing,
+    IntakeDraftDto Draft,
+    string Source,
+    string Label,
+    long? InteractionId);

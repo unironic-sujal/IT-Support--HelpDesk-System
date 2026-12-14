@@ -27,6 +27,10 @@ public sealed class CreateRequestDtoValidator : AbstractValidator<CreateRequestD
         RuleFor(request => request.SubCategoryId)
             .GreaterThan(0).WithMessage("Choose a sub-category.");
 
+        RuleFor(request => request.AssistantInteractionId)
+            .GreaterThan(0).When(request => request.AssistantInteractionId.HasValue)
+            .WithMessage("The assistant draft is not valid.");
+
         RuleFor(request => request).CustomAsync(async (request, context, cancellationToken) =>
         {
             if (request.SubCategoryId <= 0)
