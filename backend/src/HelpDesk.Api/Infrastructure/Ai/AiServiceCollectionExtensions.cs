@@ -23,7 +23,7 @@ public static class AiServiceCollectionExtensions
             var settings = provider.GetRequiredService<IOptions<AiOptions>>().Value;
             var endpoint = string.IsNullOrWhiteSpace(settings.Endpoint) ? GeminiAiProvider.DefaultEndpoint : settings.Endpoint.Trim();
             client.BaseAddress = new Uri(endpoint.EndsWith('/') ? endpoint : endpoint + "/");
-            client.Timeout = TimeSpan.FromSeconds(Math.Max(settings.TimeoutSeconds, 1) + 5);
+            client.Timeout = TimeSpan.FromSeconds(Math.Max(Math.Max(settings.TimeoutSeconds, settings.DigestTimeoutSeconds), 1) + 5);
         });
         services.AddKeyedSingleton<IAiProvider>(
             GeminiAiProvider.Name,

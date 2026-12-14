@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace HelpDesk.Api.Infrastructure.Ai;
 
 /// <summary>
@@ -21,6 +23,13 @@ public static class DigestTemplates
                 : $"Requests took {DigestFacts.Duration(minutes)} on average to resolve.");
         }
 
+        if (facts.SlaMetPercent is { } met)
+        {
+            highlights.Add(facts.PreviousSlaMetPercent is { } metBefore
+                ? $"{DigestFacts.Number(met)}% of the resolved requests were resolved within their deadline, against {DigestFacts.Number(metBefore)}% in the period before."
+                : $"{DigestFacts.Number(met)}% of the resolved requests were resolved within their deadline.");
+        }
+
         if (facts.TopSubCategories.FirstOrDefault() is { Created: > 0 } top)
         {
             highlights.Add($"{top.Name} was the busiest area, with {Count(top.Created, "request")} raised, against {DigestFacts.Number(top.PreviousCreated)} in the period before.");
@@ -28,13 +37,22 @@ public static class DigestTemplates
 
         if (facts.AverageRating is { } rating)
         {
-            highlights.Add($"{Count(facts.RatingCount, "resolution")} rated, {DigestFacts.Rating(rating)} out of 5 on average.");
+            highlights.Add(facts.PreviousAverageRating is { } ratedBefore
+                ? $"{Count(facts.RatingCount, "resolution")} rated, {DigestFacts.Rating(rating)} out of 5 on average, against {DigestFacts.Rating(ratedBefore)} in the period before."
+                : $"{Count(facts.RatingCount, "resolution")} rated, {DigestFacts.Rating(rating)} out of 5 on average.");
+        }
+
+        if (facts.BusiestDay is { Created: > 0 } day)
+        {
+            highlights.Add($"The busiest day was {day.Day.ToString("d MMMM", CultureInfo.InvariantCulture)}, with {Count(day.Created, "request")} raised.");
         }
 
         var watch = new List<string>();
         if (facts.OpenOutages > 0)
         {
-            watch.Add($"{Count(facts.OpenOutages, "outage")} still open.");
+            watch.Add(facts.OutagesOverdue > 0
+                ? $"{Count(facts.OpenOutages, "outage")} still open, {DigestFacts.Number(facts.OutagesOverdue)} past {(facts.OutagesOverdue == 1 ? "its" : "their")} deadline."
+                : $"{Count(facts.OpenOutages, "outage")} still open.");
         }
 
         if (facts.Overdue > 0)
@@ -42,9 +60,19 @@ public static class DigestTemplates
             watch.Add($"{Count(facts.Overdue, "open request")} past {(facts.Overdue == 1 ? "its" : "their")} deadline.");
         }
 
+        if (facts.ApprovalsWaitingTooLong > 0)
+        {
+            watch.Add($"{Count(facts.ApprovalsWaitingTooLong, "approval")} waiting longer than the reminder time.");
+        }
+
         if (facts.AtRisk > 0)
         {
             watch.Add($"{Count(facts.AtRisk, "open request")} close to {(facts.AtRisk == 1 ? "its" : "their")} deadline.");
+        }
+
+        if (facts.Unassigned > 0)
+        {
+            watch.Add($"{Count(facts.Unassigned, "open request")} not assigned to anyone.");
         }
 
         if (facts.LowRatings > 0)
@@ -52,7 +80,12 @@ public static class DigestTemplates
             watch.Add($"{Count(facts.LowRatings, "resolution")} rated {DigestFacts.Number(DigestFacts.LowScore)} or lower.");
         }
 
-        return new DigestAnswer(headline, highlights.Take(3).ToList(), watch.Take(2).ToList(), []);
+        if (facts.Reopened > 0)
+        {
+            watch.Add($"{Count(facts.Reopened, "request")} reopened in the period.");
+        }
+
+        return new DigestAnswer(headline, highlights.Take(DigestChecks.MaxHighlights).ToList(), watch.Take(DigestChecks.MaxWatch).ToList(), []);
     }
 
     private static string Count(int value, string noun) => $"{DigestFacts.Number(value)} {noun}{(value == 1 ? string.Empty : "s")}";

@@ -13,6 +13,13 @@ public sealed class AiOptions
     [Range(1, 60)]
     public int TimeoutSeconds { get; set; } = 5;
 
+    /// <summary>
+    /// How long the Admin's digest may take. It reads a long list of numbers and many comments and the Admin asks for it and waits, so
+    /// it gets more time than the helpers that answer while someone types.
+    /// </summary>
+    [Range(1, 60)]
+    public int DigestTimeoutSeconds { get; set; } = 20;
+
     /// <summary>Set only through user-secrets or the Ai__ApiKey environment variable. Never in a file.</summary>
     /// <summary>How many AI checks one client may ask for per minute. The browser-facing endpoint is limited because each call may reach a paid provider.</summary>
     [Range(1, 600)]

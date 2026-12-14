@@ -27,7 +27,7 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
     private const int UrgencyTokens = 100;
     private const int CatchUpTokens = 400;
     private const int ReplyTokens = 500;
-    private const int DigestTokens = 700;
+    private const int DigestTokens = 900;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(300);
 
     public async Task<string> SummarizeAsync(AiRequest request, int maxLines, CancellationToken cancellationToken)

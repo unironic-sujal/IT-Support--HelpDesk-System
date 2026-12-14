@@ -161,10 +161,11 @@ public static class AiPrompt
         var days = request.Facts.Days.ToString(CultureInfo.InvariantCulture);
         var instruction = $"""
             You help the Admin of an IT help desk read the last {days} days at a glance. You are given numbers worked out by the help desk and, sometimes, comments that requesters wrote when they rated a resolved request.
+            Some numbers describe the period (raised, resolved, deadlines met, time to resolve, reopened, ratings, the busiest day) and most come with the period before it. Others describe the queue right now (open, past or close to a deadline, outages, not assigned, on hold, approvals, VPN access ending). Do not mix them up: say "now" for the queue.
             Write:
             - headline: one sentence that sums up the period, at most 140 characters.
-            - highlights: up to 3 short sentences on what stands out (volume, speed, satisfaction), each at most 180 characters.
-            - watch: up to 2 short sentences on what needs attention (past or near deadlines, open outages, low ratings), each at most 180 characters. Leave it empty when nothing does.
+            - highlights: up to 4 short sentences on what stands out, each at most 180 characters. Lead with what changed most against the period before (volume, speed, deadlines met, satisfaction) and skip what is flat.
+            - watch: up to 3 short sentences on what needs attention now, most serious first (open outages and those past their deadline, requests past or near their deadline, approvals waiting too long, requests not assigned, low ratings, reopened requests, VPN access ending), each at most 180 characters. Leave it empty when nothing does.
             - themes: up to 3 short labels, each at most 40 characters, for what the comments keep saying. Use the comments only, and leave it empty when there are no comments or no pattern.
             Rules:
             - Plain text, no markup, no list symbols.
