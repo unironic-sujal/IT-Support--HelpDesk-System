@@ -98,6 +98,13 @@ const rows: Row[] = [
     expected: { anonymous: 401, requester: 403, otherRequester: 404, assignee: 403, otherAssignee: 404, admin: 200 },
   },
   {
+    name: 'ask for a priority suggestion',
+    method: 'GET',
+    path: () => `/api/requests/${requestId}/priority-suggestion`,
+    headers: { 'X-Forwarded-For': '10.106.72.250' },
+    expected: { anonymous: 401, requester: 403, otherRequester: 404, assignee: 200, otherAssignee: 404, admin: 200 },
+  },
+  {
     name: 'read which AI features are on',
     method: 'GET',
     path: () => '/api/ai/features',
