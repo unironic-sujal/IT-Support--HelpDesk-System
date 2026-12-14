@@ -51,6 +51,23 @@ public class SettingsServiceTests
     }
 
     [Fact]
+    public async Task The_ai_switches_are_seeded_on()
+    {
+        var sut = await CreateAsync(load: true);
+
+        Assert.True(sut.GetBool(SettingKeys.AiIntakeEnabled));
+        Assert.True(sut.GetBool(SettingKeys.AiAssigneeSuggestionEnabled));
+    }
+
+    [Fact]
+    public async Task A_setting_that_is_not_a_boolean_cannot_be_read_as_one()
+    {
+        var sut = await CreateAsync(load: true);
+
+        Assert.Throws<FormatException>(() => sut.GetBool(SettingKeys.CalendarWorkingDays));
+    }
+
+    [Fact]
     public async Task Sla_targets_map_each_priority()
     {
         var sut = await CreateAsync(load: true);
