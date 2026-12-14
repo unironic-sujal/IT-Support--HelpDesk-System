@@ -1,12 +1,23 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { bearer, loginAs } from '../support/api';
 import { apiUrl, users } from '../support/env';
 import { signInAs } from '../support/session';
 import { changeStatus, raiseAssigned } from '../support/workflow';
 
+/** Opens the list of open outages. The bar has the button from the second outage on. */
+async function openOutageList(page: Page) {
+  const toggle = page.getByTestId('dashboard-outage-toggle-btn');
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+    await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
 test.describe('Admin Operations Dashboard', () => {
   test('shows the queue, the open outage and the Assignee workload, and every card leads to its list', async ({ page, request }) => {
     const outage = await raiseAssigned(request, '10.101.20', 'outage');
+    await raiseAssigned(request, '10.101.31', 'outage');
     await signInAs(page, users.admin, '10.101.21.1');
 
     await page.goto('/dashboard');
@@ -17,10 +28,15 @@ test.describe('Admin Operations Dashboard', () => {
     const open = Number(await page.getByTestId('dashboard-open-value-text').innerText());
     expect(open).toBeGreaterThanOrEqual(1);
 
-    // The open outage is in the red strip with its assignee and a way to inspect it.
-    const strip = page.getByTestId('dashboard-outage-strip').filter({ hasText: `Assigned to ${outage.assigneeName}` }).first();
-    await expect(strip).toBeVisible();
-    await expect(strip.getByTestId('dashboard-outage-summary-text')).toContainText('SLA:');
+    // However many outages are open, they are one bar. Opening it lists each with its assignee and SLA.
+    await expect(page.getByTestId('dashboard-outage-bar')).toHaveCount(1);
+    await expect(page.getByTestId('dashboard-outage-count-text')).toContainText('open outages');
+    await expect(page.getByTestId('dashboard-outage-lead-text')).toContainText('SLA');
+    await openOutageList(page);
+    const row = page.getByTestId('dashboard-outage-row').filter({ has: page.locator(`a[href="/requests/${outage.id}"]`) });
+    await expect(row).toBeVisible();
+    await expect(row.getByTestId('dashboard-outage-row-assignee-text')).toHaveText(`Assigned to ${outage.assigneeName}`);
+    await expect(row.getByTestId('dashboard-outage-row-sla-text')).toContainText('SLA');
     await expect(page.getByTestId('dashboard-outages-value-text')).not.toHaveText('0');
 
     // Each Assignee has a workload row.
@@ -32,6 +48,28 @@ test.describe('Admin Operations Dashboard', () => {
     await expect(page).toHaveURL(/\/admin\/requests\?view=Open/);
     await expect(page.getByTestId('all-requests-tab-open-btn')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('all-requests-tab-open-btn')).toContainText(`(${open})`);
+  });
+
+  test('the outage bar opens and closes, and lists the outages with the most urgent first', async ({ page, request }) => {
+    await raiseAssigned(request, '10.101.32', 'outage');
+    await raiseAssigned(request, '10.101.33', 'outage');
+    await signInAs(page, users.admin, '10.101.34.1');
+    await page.goto('/dashboard');
+
+    await expect(page.getByTestId('dashboard-outage-bar')).toHaveCount(1);
+    await expect(page.getByTestId('dashboard-outage-row')).toHaveCount(0);
+    await expect(page.getByTestId('dashboard-outage-toggle-btn')).toHaveAttribute('aria-expanded', 'false');
+
+    await openOutageList(page);
+    const rows = page.getByTestId('dashboard-outage-row');
+    expect(await rows.count()).toBeGreaterThanOrEqual(2);
+    // The most urgent outage is both the lead of the bar and the first row of the list.
+    const leadReference = (await page.getByTestId('dashboard-outage-lead-text').innerText()).match(/IT-\d+/)![0];
+    await expect(rows.first().getByTestId('dashboard-outage-row-reference-text')).toHaveText(leadReference);
+
+    await page.getByTestId('dashboard-outage-toggle-btn').click();
+    await expect(page.getByTestId('dashboard-outage-row')).toHaveCount(0);
+    await expect(page.getByTestId('dashboard-outage-toggle-btn')).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('the Open Outages card opens the Open view with the outage sub-category chosen in the filter', async ({ page, request }) => {
@@ -47,22 +85,22 @@ test.describe('Admin Operations Dashboard', () => {
     await expect(page.getByTestId('all-requests-row').first()).toBeVisible();
   });
 
-  test('Inspect outage opens the outage request', async ({ page, request }) => {
+  test('Inspect outage opens the outage request, from the list and from the bar', async ({ page, request }) => {
     const outage = await raiseAssigned(request, '10.101.22', 'outage');
+    await raiseAssigned(request, '10.101.41', 'outage');
     await signInAs(page, users.admin, '10.101.23.1');
 
     await page.goto('/dashboard');
-    await page
-      .getByTestId('dashboard-outage-strip')
-      .filter({ has: page.getByText(`Assigned to ${outage.assigneeName}`) })
-      .first()
-      .getByTestId('dashboard-outage-inspect-link')
-      .click();
+    await openOutageList(page);
+    await page.locator(`[data-testid="dashboard-outage-row-inspect-link"][href="/requests/${outage.id}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`/requests/${outage.id}$`));
 
+    await page.goto('/dashboard');
+    await page.getByTestId('dashboard-outage-lead-link').click();
     await expect(page).toHaveURL(/\/requests\/\d+$/);
   });
 
-  test('the status rows, priority rows and health chips open the matching filtered list', async ({ page }) => {
+  test('the status rows, priority rows and health links open the matching filtered list', async ({ page }) => {
     await signInAs(page, users.admin, '10.101.24.1');
     await page.goto('/dashboard');
 
@@ -81,60 +119,159 @@ test.describe('Admin Operations Dashboard', () => {
     await expect(page.getByTestId('all-requests-tab-approval-late-btn')).toHaveAttribute('aria-selected', 'true');
   });
 
-  test('the volume report changes with the range and the day or week grouping, and says so when empty', async ({ page, request }) => {
+  test('the SLA health accounts for every open request exactly once', async ({ page, request }) => {
+    await raiseAssigned(request, '10.101.35');
+    await signInAs(page, users.admin, '10.101.36.1');
+    await page.goto('/dashboard');
+
+    const number = async (id: string) => Number(await page.getByTestId(id).innerText());
+    await expect(page.getByTestId('dashboard-sla-summary-text')).toHaveText(/^\d+% of the \d+ open requests? are on track\.$/);
+    const open = await number('dashboard-open-value-text');
+    const parts =
+      (await number('dashboard-on-track-value-text')) +
+      (await number('dashboard-at-risk-value-text')) +
+      (await number('dashboard-sla-overdue-value-text')) +
+      (await number('dashboard-on-hold-value-text'));
+    expect(parts).toBe(open);
+    await expect(page.locator('[data-testid="dashboard-sla-card"] [role="img"]').first()).toHaveAttribute(
+      'aria-label',
+      /^On track \d+, At risk \d+, Overdue \d+, On hold \d+$/,
+    );
+  });
+
+  test('the trends follow the range and the grouping, and say so when a range is empty', async ({ page, request }) => {
     await raiseAssigned(request, '10.101.25');
     await signInAs(page, users.admin, '10.101.26.1');
     await page.goto('/dashboard');
 
-    await expect(page.getByTestId('dashboard-volume-chart')).toBeVisible();
-    await expect(page.getByTestId('dashboard-volume-bar')).toHaveCount(30);
+    await expect(page.getByTestId('dashboard-trend-chart')).toBeVisible();
+    await expect(page.getByTestId('dashboard-trend-point')).toHaveCount(30);
     await expect(page.getByTestId('dashboard-subcategory-row').filter({ hasText: 'Hardware' })).toBeVisible();
+    await expect(page.getByTestId('dashboard-range-30-btn')).toHaveAttribute('aria-pressed', 'true');
 
-    await page.getByTestId('dashboard-volume-preset-7-btn').click();
-    await expect(page.getByTestId('dashboard-volume-bar')).toHaveCount(7);
+    await page.getByTestId('dashboard-range-7-btn').click();
+    await expect(page.getByTestId('dashboard-trend-point')).toHaveCount(7);
+    await expect(page.getByTestId('dashboard-range-7-btn')).toHaveAttribute('aria-pressed', 'true');
 
-    await page.getByTestId('dashboard-volume-week-btn').click();
-    await expect(page.getByTestId('dashboard-volume-week-btn')).toHaveAttribute('aria-pressed', 'true');
-    // The grouping changes after the new numbers arrive, so wait for the bars to settle instead of counting once.
-    await expect.poll(() => page.getByTestId('dashboard-volume-bar').count()).toBeLessThanOrEqual(2);
+    await page.getByTestId('dashboard-range-90-btn').click();
+    await expect(page.getByTestId('dashboard-trend-point')).toHaveCount(90);
+
+    await page.getByTestId('dashboard-range-7-btn').click();
+    await expect(page.getByTestId('dashboard-trend-point')).toHaveCount(7);
+    await page.getByTestId('dashboard-group-week-btn').click();
+    await expect(page.getByTestId('dashboard-group-week-btn')).toHaveAttribute('aria-pressed', 'true');
+    // The grouping changes after the new numbers arrive, so wait for the points to settle instead of counting once.
+    await expect.poll(() => page.getByTestId('dashboard-trend-point').count()).toBeLessThanOrEqual(2);
 
     // A range in the past has no requests: an empty state, not an empty chart.
-    await page.getByTestId('dashboard-volume-from-input').fill('2020-01-01');
-    await page.getByTestId('dashboard-volume-to-input').fill('2020-01-31');
-    await expect(page.getByTestId('dashboard-volume-empty')).toBeVisible();
-    await expect(page.getByTestId('dashboard-volume-chart')).toHaveCount(0);
+    await page.getByTestId('dashboard-range-custom-btn').click();
+    await page.getByTestId('dashboard-range-from-input').fill('2020-01-01');
+    await page.getByTestId('dashboard-range-to-input').fill('2020-01-31');
+    await expect(page.getByTestId('dashboard-trend-empty')).toBeVisible();
+    await expect(page.getByTestId('dashboard-trend-chart')).toHaveCount(0);
 
     // An end before the start is refused on the screen.
-    await page.getByTestId('dashboard-volume-from-input').fill('2020-03-01');
-    await expect(page.getByTestId('dashboard-volume-range-error-text')).toBeVisible();
+    await page.getByTestId('dashboard-range-from-input').fill('2020-03-01');
+    await expect(page.getByTestId('dashboard-range-error-text')).toBeVisible();
   });
 
-  test('a resolved outage leaves the strip after Refresh', async ({ page, request }) => {
-    const outage = await raiseAssigned(request, '10.101.27', 'outage');
-    await signInAs(page, users.admin, '10.101.28.1');
+  test('each headline figure of the range is set beside the stretch before it', async ({ page, request }) => {
+    await raiseAssigned(request, '10.101.37');
+    await signInAs(page, users.admin, '10.101.38.1');
     await page.goto('/dashboard');
 
-    const strip = page.getByTestId('dashboard-outage-strip').filter({ has: page.getByText(outage.assigneeName) });
-    await expect(strip.first()).toBeVisible();
-    const before = await strip.count();
+    await expect(page.getByTestId('dashboard-range-text')).toContainText('compared with');
+    expect(Number(await page.getByTestId('dashboard-trend-created-value-text').innerText())).toBeGreaterThanOrEqual(1);
+    await expect(page.getByTestId('dashboard-trend-created-delta-text')).toContainText(
+      /vs the previous 30 days|Nothing to compare with yet/,
+    );
+    await expect(page.getByTestId('dashboard-trend-resolved-value-text')).toHaveText(/^\d+$/);
+    await expect(page.getByTestId('dashboard-trend-sla-value-text')).toHaveText(/^(\d+%|—)$/);
+    await expect(page.getByTestId('dashboard-trend-resolve-time-value-text')).toHaveText(/^(n\/a|\d+[dhm].*)$/);
+    await expect(page.getByTestId('dashboard-trend-satisfaction-value-text')).toHaveText(/^([1-5]\.\d \/ 5|—)$/);
+
+    // Changing the range changes the comparison, and only the trends: the queue above keeps its numbers.
+    const open = await page.getByTestId('dashboard-open-value-text').innerText();
+    await page.getByTestId('dashboard-range-7-btn').click();
+    await expect(page.getByTestId('dashboard-trend-created-delta-text')).toContainText(
+      /vs the previous 7 days|Nothing to compare with yet/,
+    );
+    await expect(page.getByTestId('dashboard-open-value-text')).toHaveText(open);
+  });
+
+  test('the chart shows both figures of a day under the pointer, and every figure is in the table view', async ({ page, request }) => {
+    await raiseAssigned(request, '10.101.42');
+    await signInAs(page, users.admin, '10.101.43.1');
+    await page.goto('/dashboard');
+
+    const chart = page.getByTestId('dashboard-trend-chart');
+    await expect(chart).toBeVisible();
+    await chart.hover({ position: { x: 300, y: 120 } });
+    await expect(page.getByTestId('dashboard-trend-tooltip')).toBeVisible();
+    await expect(page.getByTestId('dashboard-trend-tooltip-title-text')).toHaveText(/^\s*\d{1,2} \w{3} \d{4}\s*$/);
+    await expect(page.getByTestId('dashboard-trend-tooltip-created-text')).toHaveText(/^\s*\d+\s*$/);
+    await page.mouse.move(0, 0);
+    await expect(page.getByTestId('dashboard-trend-tooltip')).toHaveCount(0);
+
+    // The same reading from the keyboard.
+    await chart.focus();
+    await page.keyboard.press('End');
+    await expect(page.getByTestId('dashboard-trend-tooltip')).toBeVisible();
+
+    await page.getByTestId('dashboard-trend-table-btn').click();
+    await expect(page.getByTestId('dashboard-trend-table-row')).toHaveCount(30);
+    await expect(page.getByTestId('dashboard-trend-chart')).toHaveCount(0);
+    await page.getByTestId('dashboard-trend-chart-btn').click();
+    await expect(page.getByTestId('dashboard-trend-chart')).toBeVisible();
+  });
+
+  test('a resolved outage leaves the outage list after Refresh', async ({ page, request }) => {
+    const outage = await raiseAssigned(request, '10.101.27', 'outage');
+    await raiseAssigned(request, '10.101.28', 'outage');
+    await signInAs(page, users.admin, '10.101.29.1');
+    await page.goto('/dashboard');
+
+    await openOutageList(page);
+    const link = page.locator(`[data-testid="dashboard-outage-row-inspect-link"][href="/requests/${outage.id}"]`);
+    await expect(link).toHaveCount(1);
+    const before = await page.getByTestId('dashboard-outage-row').count();
 
     await changeStatus(request, outage.assignee, outage.id, { toStatus: 'InProgress' });
     await changeStatus(request, outage.assignee, outage.id, { toStatus: 'Resolved', comment: 'Restarted the mail relay.' });
     await page.getByTestId('dashboard-refresh-btn').click();
 
-    await expect(strip).toHaveCount(before - 1);
+    await expect(link).toHaveCount(0);
+    await expect(page.getByTestId('dashboard-outage-row')).toHaveCount(before - 1);
   });
 
-  test('shows an error with a retry when the dashboard cannot be loaded', async ({ page }) => {
-    await signInAs(page, users.admin, '10.101.29.1');
-    await page.route('**/api/admin/reports/dashboard', (route) => route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Server error', status: 500 }) }));
+  test('shows an error with a retry when the dashboard cannot be loaded, and the trends do not depend on it', async ({ page }) => {
+    await signInAs(page, users.admin, '10.101.30.3');
+    await page.route('**/api/admin/reports/dashboard', (route) =>
+      route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Server error', status: 500 }) }),
+    );
 
     await page.goto('/dashboard');
     await expect(page.getByTestId('dashboard-error')).toBeVisible();
+    await expect(page.getByTestId('dashboard-trend-tiles')).toBeVisible();
 
     await page.unroute('**/api/admin/reports/dashboard');
     await page.getByTestId('dashboard-error').getByRole('button').click();
     await expect(page.getByTestId('dashboard-open-card')).toBeVisible();
+  });
+
+  test('shows an error with a retry when only the trends cannot be loaded', async ({ page }) => {
+    await signInAs(page, users.admin, '10.101.30.4');
+    await page.route('**/api/admin/reports/volumes**', (route) =>
+      route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Server error', status: 500 }) }),
+    );
+
+    await page.goto('/dashboard');
+    await expect(page.getByTestId('dashboard-trend-error')).toBeVisible();
+    await expect(page.getByTestId('dashboard-open-card')).toBeVisible();
+
+    await page.unroute('**/api/admin/reports/volumes**');
+    await page.getByTestId('dashboard-trend-error').getByRole('button').click();
+    await expect(page.getByTestId('dashboard-trend-chart')).toBeVisible();
   });
 
   test('a Requester and an Assignee cannot open the Dashboard', async ({ page, request }) => {

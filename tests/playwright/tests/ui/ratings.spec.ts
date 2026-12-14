@@ -82,7 +82,7 @@ test.describe('Rating the resolution', () => {
     await expect(page.getByTestId('request-history-card')).toContainText('Rated 2 of 5');
   });
 
-  test('the Admin dashboard shows the satisfaction of the last thirty days', async ({ page, request }) => {
+  test('the Admin dashboard shows the satisfaction of the last thirty days, its default range', async ({ page, request }) => {
     const scenario = await raiseAssigned(request, '10.106.22');
     await resolveAsAssignee(request, scenario);
     await request.put(`${apiUrl}/api/requests/${scenario.id}/rating`, { headers: scenario.requester, data: { score: 5, comment: null } });
@@ -90,6 +90,7 @@ test.describe('Rating the resolution', () => {
     await signInAs(page, users.admin, '10.106.22.9');
     await page.goto('/dashboard');
 
-    await expect(page.getByTestId('dashboard-satisfaction-text')).toContainText(/Satisfaction \(30d\): [1-5]\.\d \/ 5 · \d+ ratings?/);
+    await expect(page.getByTestId('dashboard-trend-satisfaction-value-text')).toHaveText(/^[1-5]\.\d \/ 5$/);
+    await expect(page.getByTestId('dashboard-trend-satisfaction-caption-text')).toHaveText(/^\s*\d+ ratings? from Requesters\s*$/);
   });
 });

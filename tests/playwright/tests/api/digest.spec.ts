@@ -94,7 +94,15 @@ test.describe('Digest (Admin only)', () => {
 
     const allowed = new Set([String(digest.days), ...digest.numbers.flatMap((row) => numbersOf(row.value))]);
     expect(digest.numbers.map((row) => row.label)).toEqual(
-      expect.arrayContaining(['Period', 'Raised in the period', 'Resolved in the period', 'Open now', 'Average rating']),
+      expect.arrayContaining([
+        'Period',
+        'Raised in the period',
+        'Resolved in the period',
+        'Resolved within their deadline',
+        'Open now',
+        'Open and not assigned to anyone now',
+        'Average rating',
+      ]),
     );
     for (const line of texts(digest)) {
       for (const number of numbersOf(line)) {

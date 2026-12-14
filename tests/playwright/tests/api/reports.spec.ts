@@ -36,6 +36,18 @@ interface VolumeView {
   created: number;
   resolved: number;
   completionPercent: number | null;
+  slaMetPercent: number | null;
+  satisfactionAverage: number | null;
+  satisfactionCount: number;
+  previous: {
+    from: string;
+    to: string;
+    created: number;
+    resolved: number;
+    completionPercent: number | null;
+    slaMetPercent: number | null;
+    satisfactionCount: number;
+  };
   points: { periodStart: string; created: number; resolved: number }[];
   bySubCategory: { subCategoryId: number; name: string; created: number; resolvedOfCreated: number }[];
 }
@@ -180,12 +192,41 @@ test.describe('Admin dashboard and reports', () => {
     expect(report.bySubCategory.find((item) => item.name === 'Hardware')).toBeDefined();
   });
 
+  test('the volume report carries the stretch of equal length just before the range, for comparison', async ({ request }) => {
+    const admin = bearer(await loginAs(request, users.admin, '10.101.7.3'));
+
+    const report = (await (await volumes(request, admin, '?from=2026-12-01&to=2026-12-10')).json()) as VolumeView;
+
+    expect(report.previous.to).toBe('2026-11-30');
+    expect(report.previous.from).toBe('2026-11-21');
+    expect(report.previous.created).toBeGreaterThanOrEqual(0);
+    for (const percent of [report.slaMetPercent, report.previous.slaMetPercent, report.completionPercent]) {
+      if (percent !== null) {
+        expect(percent).toBeGreaterThanOrEqual(0);
+        expect(percent).toBeLessThanOrEqual(100);
+      }
+    }
+    expect(report.satisfactionCount).toBeGreaterThanOrEqual(0);
+  });
+
   test('a range in the past is empty with no completion rate, and a week range groups by Monday', async ({ request }) => {
     const admin = bearer(await loginAs(request, users.admin, '10.101.8.1'));
 
     const empty = (await (await volumes(request, admin, '?from=2020-01-01&to=2020-01-10')).json()) as VolumeView;
     expect(empty.created).toBe(0);
     expect(empty.completionPercent).toBeNull();
+    expect(empty.slaMetPercent).toBeNull();
+    expect(empty.satisfactionAverage).toBeNull();
+    expect(empty.satisfactionCount).toBe(0);
+    expect(empty.previous).toMatchObject({
+      from: '2019-12-22',
+      to: '2019-12-31',
+      created: 0,
+      resolved: 0,
+      completionPercent: null,
+      slaMetPercent: null,
+      satisfactionCount: 0,
+    });
     expect(empty.points).toHaveLength(10);
     expect(empty.bySubCategory).toHaveLength(0);
 
