@@ -11,7 +11,7 @@ function isoDate(daysFromToday: number): string {
 test('a Requester raises a VPN request, sees it wait for the manager, and the manager can open it', async ({ page, browser }) => {
   const title = `VPN for a client project ${Date.now()}`;
   await signInAs(page, users.requester, '10.99.7.1');
-  await page.goto('/requests/new');
+  await page.goto('/requests/new?mode=form');
 
   await expect(page.getByTestId('new-request-vpn-fields')).toHaveCount(0);
   await page.getByTestId('new-request-subcategory-select').selectOption({ label: 'VPN Access' });
@@ -54,7 +54,7 @@ test('a Requester raises a VPN request, sees it wait for the manager, and the ma
 
 test('the form refuses a past start date, a short reason and shows what is wrong', async ({ page }) => {
   await signInAs(page, users.requester, '10.99.7.3');
-  await page.goto('/requests/new');
+  await page.goto('/requests/new?mode=form');
   await page.getByTestId('new-request-subcategory-select').selectOption({ label: 'VPN Access' });
   await page.getByTestId('new-request-title-input').fill('VPN for a short project');
   await page.getByTestId('new-request-description-input').fill('I need to work from the client site.');
@@ -63,14 +63,14 @@ test('the form refuses a past start date, a short reason and shows what is wrong
   await page.getByTestId('new-request-vpn-reason-input').fill('too short');
   await page.getByTestId('new-request-submit-btn').click();
 
-  await expect(page).toHaveURL(/\/requests\/new$/);
+  await expect(page).toHaveURL(/\/requests\/new\?mode=form$/);
   await expect(page.getByText('Start date cannot be in the past.')).toBeVisible();
   await expect(page.getByText('Reason is too short.')).toBeVisible();
 });
 
 test('another sub-category does not show the VPN fields, and Account & Access shows the system field', async ({ page }) => {
   await signInAs(page, users.requester, '10.99.7.4');
-  await page.goto('/requests/new');
+  await page.goto('/requests/new?mode=form');
 
   await page.getByTestId('new-request-subcategory-select').selectOption({ label: 'VPN Access' });
   await expect(page.getByTestId('new-request-vpn-fields')).toBeVisible();

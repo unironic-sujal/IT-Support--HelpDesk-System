@@ -109,7 +109,7 @@ test.describe('Admin catalogue screen', () => {
 
     const requesterPage = await browser.newPage();
     await signInAs(requesterPage, users.requester, '10.103.22.2');
-    await requesterPage.goto('/requests/new');
+    await requesterPage.goto('/requests/new?mode=form');
     await expect(requesterPage.getByTestId('new-request-subcategory-select').locator('option', { hasText: name })).toHaveCount(1);
     await requesterPage.close();
   });
@@ -221,7 +221,7 @@ test.describe('Admin catalogue screen', () => {
     await expect(page.getByTestId('toast-text').filter({ hasText: `${item.name} was deactivated.` })).toBeVisible();
 
     await signInAs(page, users.requester, '10.103.27.2');
-    await page.goto('/requests/new');
+    await page.goto('/requests/new?mode=form');
     await expect(page.getByTestId('new-request-subcategory-select').locator('option', { hasText: 'Hardware' })).toHaveCount(1);
     await expect(page.getByTestId('new-request-subcategory-select').locator('option', { hasText: item.name })).toHaveCount(0);
   });
@@ -245,7 +245,7 @@ test.describe('Admin catalogue screen', () => {
     // Active ones carry no suffix, and Requesters still cannot raise a new request in it.
     await expect(filter.locator('option', { hasText: /^Hardware$/ })).toHaveCount(1);
     await signInAs(page, users.requester, '10.103.28.2');
-    await page.goto('/requests/new');
+    await page.goto('/requests/new?mode=form');
     await expect(page.getByTestId('new-request-subcategory-select').locator('option', { hasText: item.name })).toHaveCount(0);
     await page.goto('/my-requests');
     await expect(page.getByTestId('filter-subcategory-select').locator('option', { hasText: `${item.name} (inactive)` })).toHaveCount(1);
@@ -273,7 +273,7 @@ test.describe('Admin catalogue screen', () => {
       await expect(page.getByTestId('subcats-category-description-text')).toHaveText('Everything to do with IT.');
 
       await signInAs(page, users.requester, '10.103.28.2');
-      await page.goto('/requests/new');
+      await page.goto('/requests/new?mode=form');
       await expect(page.getByTestId('new-request-category-text')).toHaveText(`Category: ${name}`);
       await expect(page.getByTestId('new-request-category-description-text')).toHaveText('Everything to do with IT.');
     } finally {

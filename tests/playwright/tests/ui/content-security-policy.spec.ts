@@ -50,7 +50,7 @@ test.describe('The strict Content-Security-Policy does not break the app', () =>
     await expect(page.getByTestId('notifications-panel')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    await page.goto('/requests/new');
+    await page.goto('/requests/new?mode=form');
     await page.getByTestId('new-request-subcategory-select').selectOption({ label: 'VPN Access' });
     await page.getByTestId('new-request-vpn-reason-input').fill('Client project that needs the internal systems.');
     await page.getByTestId('new-request-reason-check-btn').click();
