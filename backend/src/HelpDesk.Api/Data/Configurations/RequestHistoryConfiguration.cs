@@ -9,7 +9,7 @@ public sealed class RequestHistoryConfiguration : IEntityTypeConfiguration<Reque
     public void Configure(EntityTypeBuilder<RequestHistory> builder)
     {
         builder.ToTable("RequestHistory", table =>
-            table.HasCheckConstraint("CK_RequestHistory_EventType", "[EventType] BETWEEN 1 AND 10"));
+            table.HasCheckConstraint("CK_RequestHistory_EventType", "[EventType] BETWEEN 1 AND 11"));
 
         builder.HasKey(history => history.Id);
         builder.Property(history => history.OldValue).HasMaxLength(100);

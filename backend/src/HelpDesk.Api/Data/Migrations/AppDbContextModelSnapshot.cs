@@ -837,7 +837,33 @@ namespace HelpDesk.Api.Data.Migrations
 
                     b.ToTable("RequestHistory", null, t =>
                         {
-                            t.HasCheckConstraint("CK_RequestHistory_EventType", "[EventType] BETWEEN 1 AND 10");
+                            t.HasCheckConstraint("CK_RequestHistory_EventType", "[EventType] BETWEEN 1 AND 11");
+                        });
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestRating", b =>
+                {
+                    b.Property<int>("RequestId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("RatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte>("Score")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("RequestId");
+
+                    b.HasIndex("RatedAt")
+                        .HasDatabaseName("IX_RequestRatings_RatedAt");
+
+                    b.ToTable("RequestRatings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RequestRatings_Score", "[Score] BETWEEN 1 AND 5");
                         });
                 });
 
@@ -1409,6 +1435,17 @@ namespace HelpDesk.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("ActorUser");
+
+                    b.Navigation("Request");
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestRating", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.Request", "Request")
+                        .WithOne()
+                        .HasForeignKey("HelpDesk.Api.Domain.Entities.RequestRating", "RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Request");
                 });

@@ -43,6 +43,9 @@ public enum HistoryEventType : byte
     Reopened = 8,
     ReminderSent = 9,
     VpnExpirySet = 10,
+
+    /// <summary>The Requester rated the resolution. The score is the new value, the comment the reason.</summary>
+    Rated = 11,
 }
 
 public enum ApprovalKind : byte
