@@ -51,3 +51,6 @@ public sealed record IntakeAnswerDto(
     string Source,
     string Label,
     long? InteractionId);
+
+/// <summary>Which AI features are switched on, so the screens only offer the ones that work.</summary>
+public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion);
