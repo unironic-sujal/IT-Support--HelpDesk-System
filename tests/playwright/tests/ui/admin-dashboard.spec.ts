@@ -95,7 +95,8 @@ test.describe('Admin Operations Dashboard', () => {
 
     await page.getByTestId('dashboard-volume-week-btn').click();
     await expect(page.getByTestId('dashboard-volume-week-btn')).toHaveAttribute('aria-pressed', 'true');
-    expect(await page.getByTestId('dashboard-volume-bar').count()).toBeLessThanOrEqual(2);
+    // The grouping changes after the new numbers arrive, so wait for the bars to settle instead of counting once.
+    await expect.poll(() => page.getByTestId('dashboard-volume-bar').count()).toBeLessThanOrEqual(2);
 
     // A range in the past has no requests: an empty state, not an empty chart.
     await page.getByTestId('dashboard-volume-from-input').fill('2020-01-01');

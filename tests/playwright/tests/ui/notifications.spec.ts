@@ -11,6 +11,10 @@ test.describe('Notification bell', () => {
   test('the Assignee sees a badge, reads the line, opens the request, and the badge goes down', async ({ page, request }) => {
     const scenario = await raiseAssigned(request, '10.105.70');
     const { reference } = await getRequest(request, scenario.assignee, scenario.id);
+    // The Assignee is shared with every other test in the run, so their unread lines pile up and the badge can read "99+".
+    // Start from zero, then add exactly two lines.
+    await request.post(`${apiUrl}/api/notifications/read-all`, { headers: scenario.assignee });
+    await comment(request, scenario.requester, scenario.id, 'First question.');
     await comment(request, scenario.requester, scenario.id, 'Any news on this?');
 
     await signInAs(page, assigneeCredentials(scenario.assigneeName), '10.105.70.9');
@@ -24,7 +28,7 @@ test.describe('Notification bell', () => {
     await page.getByTestId('notifications-bell-btn').click();
     const panel = page.getByTestId('notifications-panel');
     await expect(panel).toBeVisible();
-    const reply = panel.getByTestId('notifications-item').filter({ hasText: reference }).filter({ hasText: 'Ravi Requester replied' });
+    const reply = panel.getByTestId('notifications-item').filter({ hasText: reference }).filter({ hasText: 'Ravi Requester replied' }).filter({ hasText: 'Any news on this?' });
     await expect(reply).toHaveCount(1);
     await expect(reply).toHaveAttribute('data-unread', 'true');
     await expect(reply.getByTestId('notifications-item-body-text')).toHaveText('Any news on this?');
@@ -38,13 +42,15 @@ test.describe('Notification bell', () => {
     await expect(page.getByTestId('notifications-badge-text')).toHaveText(String(before - 1));
 
     await page.getByTestId('notifications-bell-btn').click();
-    await expect(page.getByTestId('notifications-item').filter({ hasText: reference }).filter({ hasText: 'Ravi Requester replied' })).toHaveAttribute('data-unread', 'false');
+    await expect(page.getByTestId('notifications-item').filter({ hasText: reference }).filter({ hasText: 'Any news on this?' })).toHaveAttribute('data-unread', 'false');
   });
 
   test('the badge stays lowered when the server is slow to record the line as read', async ({ page, request }) => {
     const scenario = await raiseAssigned(request, '10.106.30');
     const { reference } = await getRequest(request, scenario.assignee, scenario.id);
+    await request.post(`${apiUrl}/api/notifications/read-all`, { headers: scenario.assignee });
     await comment(request, scenario.requester, scenario.id, 'Slow connection check.');
+    await comment(request, scenario.requester, scenario.id, 'Another line to keep the badge above zero.');
 
     await signInAs(page, assigneeCredentials(scenario.assigneeName), '10.106.30.9');
     await page.goto('/assigned');
