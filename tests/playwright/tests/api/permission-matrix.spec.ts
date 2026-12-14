@@ -21,6 +21,7 @@ interface Row {
   method: 'GET' | 'POST';
   path: () => string;
   body?: object;
+  headers?: Record<string, string>;
   expected: Record<Actor, number>;
 }
 
@@ -90,6 +91,14 @@ const rows: Row[] = [
     expected: { anonymous: 401, requester: 200, otherRequester: 404, assignee: 200, otherAssignee: 404, admin: 200 },
   },
   {
+    name: 'chat with the intake assistant',
+    method: 'POST',
+    path: () => '/api/ai/intake',
+    body: { messages: [{ role: 'user', text: 'My laptop will not boot after the update.' }] },
+    headers: { 'X-Forwarded-For': '10.106.40.250' },
+    expected: { anonymous: 401, requester: 200, otherRequester: 200, assignee: 403, otherAssignee: 403, admin: 403 },
+  },
+  {
     name: 'read who I am',
     method: 'GET',
     path: () => '/api/auth/me',
@@ -100,7 +109,7 @@ const rows: Row[] = [
 for (const row of rows) {
   for (const actor of actors) {
     test(`${row.name} as ${actor} returns ${row.expected[actor]}`, async ({ request }) => {
-      const headers = actor === 'anonymous' ? {} : bearer(tokens[actor]);
+      const headers = { ...(actor === 'anonymous' ? {} : bearer(tokens[actor])), ...row.headers };
 
       const response = await request.fetch(`${apiUrl}${row.path()}`, {
         method: row.method,
