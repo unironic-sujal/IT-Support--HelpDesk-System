@@ -69,6 +69,31 @@ public static class AiPrompt
         return new AiPromptParts(instruction, $"{OpenMarker}\n{string.Join('\n', lines)}\n{CloseMarker}");
     }
 
+    /// <summary>
+    /// The reasons for a suggested assignee. Everything in it is a number or a catalog name, so there is no text of a person to
+    /// guard against; the order is already decided and the model only words it.
+    /// </summary>
+    public static AiPromptParts AssigneeChoice(AssigneeExplainRequest request)
+    {
+        var instruction = """
+            You help an IT help desk Admin who is choosing who to give a request to. The ranking is already decided by the help desk. Your only job is to write one short sentence for each candidate that says why the person suits this request.
+            - Write one sentence per candidate, in the same order, at most 140 characters, in plain text.
+            - Use only the numbers you are given, written as digits, and nothing else. Do not invent skills, history, personality or availability. Do not use names: refer to nobody.
+            - Do not rank, compare people to each other, or say who should be chosen. A candidate marked as the pick may be described as a good fit; a candidate that is not may only be described by its numbers.
+            """;
+
+        var lines = request.Candidates.Select(candidate =>
+        {
+            var rating = candidate.AverageRating is { } value ? AssigneeReasons.Rating(value) : "not enough ratings yet";
+            return $"{candidate.Label}{(candidate.IsRecommended ? " (the pick)" : string.Empty)}: open requests {candidate.OpenRequests.ToString(CultureInfo.InvariantCulture)}, "
+                + $"overdue {candidate.OverdueRequests.ToString(CultureInfo.InvariantCulture)}, "
+                + $"similar requests resolved in the last {request.Days.ToString(CultureInfo.InvariantCulture)} days {candidate.ResolvedSimilar.ToString(CultureInfo.InvariantCulture)}, "
+                + $"average rating {rating}";
+        });
+
+        return new AiPromptParts(instruction, $"Sub-category: {Neutralise(AiText.Clean(request.SubCategory, 100))}\n{string.Join('\n', lines)}");
+    }
+
     private static string CatalogLine(IntakeSubCategory subCategory) =>
         $"- id {subCategory.Id.ToString(CultureInfo.InvariantCulture)}: {Neutralise(AiText.Clean(subCategory.Name, 100))}. {Neutralise(AiText.Clean(subCategory.Description, 300).Replace('\n', ' '))} "
         + $"| asset tag: {Rule(subCategory.AssetTag)} | device type: {Rule(subCategory.DeviceType)} "

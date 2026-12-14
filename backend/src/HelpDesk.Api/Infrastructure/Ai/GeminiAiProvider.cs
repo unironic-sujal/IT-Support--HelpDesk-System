@@ -23,6 +23,7 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
     private const int SummaryTokens = 300;
     private const int CheckTokens = 200;
     private const int IntakeTokens = 700;
+    private const int ReasonTokens = 400;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(300);
 
     public async Task<string> SummarizeAsync(AiRequest request, int maxLines, CancellationToken cancellationToken)
@@ -127,6 +128,38 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
             Text(root, "vpnStartDate"),
             Number(root, "vpnMonths"),
             Text(root, "vpnReason"));
+    }
+
+    public async Task<IReadOnlyList<string>> ExplainAssigneeChoiceAsync(AssigneeExplainRequest request, CancellationToken cancellationToken)
+    {
+        var prompt = AiPrompt.AssigneeChoice(request);
+        var schema = new JsonObject
+        {
+            ["type"] = "OBJECT",
+            ["properties"] = new JsonObject
+            {
+                ["reasons"] = new JsonObject
+                {
+                    ["type"] = "ARRAY",
+                    ["items"] = new JsonObject { ["type"] = "STRING" },
+                    ["minItems"] = request.Candidates.Count,
+                    ["maxItems"] = request.Candidates.Count,
+                },
+            },
+            ["required"] = new JsonArray("reasons"),
+        };
+
+        using var answer = await AskAsync(prompt, schema, ReasonTokens, cancellationToken);
+        if (!answer.RootElement.TryGetProperty("reasons", out var reasons) || reasons.ValueKind != JsonValueKind.Array)
+        {
+            throw new AiProviderException("The answer has no reasons.");
+        }
+
+        return reasons.EnumerateArray()
+            .Select(reason => reason.ValueKind == JsonValueKind.String
+                ? AiText.Clean(reason.GetString()).Replace('\n', ' ')
+                : throw new AiProviderException("A reason is not text."))
+            .ToList();
     }
 
     /// <summary>A string property, cleaned. A missing, null or empty one is null; one of another kind makes the answer unusable.</summary>

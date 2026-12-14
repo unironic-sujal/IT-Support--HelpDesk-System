@@ -57,6 +57,18 @@ public sealed class AiService(
             cancellationToken);
     }
 
+    public Task<AiResult<IReadOnlyList<string>>> ExplainAssigneeChoiceAsync(AssigneeExplainRequest request, CancellationToken cancellationToken = default)
+    {
+        var cleaned = request with { SubCategory = AiText.Clean(request.SubCategory, MaxSubCategoryLength) };
+        return RunAsync(
+            "ExplainAssignee",
+            (provider, token) => provider.ExplainAssigneeChoiceAsync(cleaned, token),
+            reasons => reasons.Count == cleaned.Candidates.Count
+                && reasons.Zip(cleaned.Candidates).All(pair =>
+                    IsSafeText(pair.First, AssigneeReasons.MaxLength) && AssigneeReasons.UsesOnlyGivenNumbers(pair.First, pair.Second, cleaned.Days)),
+            cancellationToken);
+    }
+
     private static bool IsUsableTurn(IntakeTurn turn) =>
         IsSafeText(turn.Reply, MaxReplyLength)
         && IsSafeOptional(turn.Title, MaxDraftTitleLength)
