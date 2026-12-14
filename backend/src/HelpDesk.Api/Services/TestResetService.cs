@@ -27,7 +27,7 @@ public sealed class TestResetService(
     {
         // Children first. Add each new table here when a later sprint creates it.
         await db.Database.ExecuteSqlRawAsync(
-            "DELETE FROM Notifications; DELETE FROM AuditEntries; DELETE FROM Attachments; DELETE FROM RequestApprovals; DELETE FROM RequestComments; DELETE FROM RequestHistory; DELETE FROM Requests; ALTER SEQUENCE dbo.RequestNumberSeq RESTART WITH 1;",
+            "DELETE FROM Notifications; DELETE FROM RequestRatings; DELETE FROM AuditEntries; DELETE FROM Attachments; DELETE FROM RequestApprovals; DELETE FROM RequestComments; DELETE FROM RequestHistory; DELETE FROM Requests; ALTER SEQUENCE dbo.RequestNumberSeq RESTART WITH 1;",
             cancellationToken);
 
         storage.Clear();

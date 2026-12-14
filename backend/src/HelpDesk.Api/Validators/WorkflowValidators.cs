@@ -118,3 +118,12 @@ public sealed class RejectRequestDtoValidator : AbstractValidator<RejectRequestD
         RuleFor(dto => dto.RowVersion).BeARowVersion();
     }
 }
+
+public sealed class RateRequestDtoValidator : AbstractValidator<RateRequestDto>
+{
+    public RateRequestDtoValidator()
+    {
+        RuleFor(dto => dto.Score).InclusiveBetween(1, 5).WithMessage("Choose a rating from 1 to 5 stars.");
+        RuleFor(dto => dto.Comment).MaximumLength(500).WithMessage("The comment can be at most 500 characters.");
+    }
+}

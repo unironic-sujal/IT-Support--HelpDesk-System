@@ -11,6 +11,12 @@ public sealed record ChangeStatusDto(RequestStatus ToStatus, HoldReason? HoldRea
 
 public sealed record ReopenRequestDto(string Reason, string? RowVersion);
 
+/// <summary>The Requester rates the resolution of their own request, 1 to 5, with an optional comment.</summary>
+public sealed record RateRequestDto(int Score, string? Comment);
+
+/// <summary>A rating as the people who can see it get it.</summary>
+public sealed record RatingDto(int Score, string? Comment, DateTimeOffset RatedAt);
+
 public sealed record ChangePriorityDto(Priority Priority, string Reason, string? RowVersion);
 
 /// <summary>An Admin gives the request to this Assignee (US-8.4).</summary>

@@ -14,6 +14,7 @@ public sealed class RequestsController(
     IRequestWorkflowService workflow,
     ICommentService comments,
     IApprovalDecisionService approvals,
+    IRatingService ratings,
     ICurrentUser currentUser) : ControllerBase
 {
     [HttpPost]
@@ -80,6 +81,11 @@ public sealed class RequestsController(
     [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<RequestDetailDto>> Reopen(int id, [FromBody] ReopenRequestDto dto, CancellationToken cancellationToken) =>
         Ok(await workflow.ReopenAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
+
+    [HttpPut("{id:int}/rating")]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestDetailDto>> Rate(int id, [FromBody] RateRequestDto dto, CancellationToken cancellationToken) =>
+        Ok(await ratings.RateAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
 
     [HttpPost("{id:int}/priority")]
     [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
