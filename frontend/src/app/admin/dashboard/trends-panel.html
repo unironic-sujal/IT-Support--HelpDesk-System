@@ -1,0 +1,300 @@
+<section
+  class="flex flex-col gap-gutter-md"
+  aria-labelledby="dashboard-trends-heading"
+  data-testid="dashboard-trends"
+>
+  <header class="flex flex-wrap items-end justify-between gap-gutter-md">
+    <div class="flex max-w-2xl flex-col gap-gutter-xs">
+      <h2 id="dashboard-trends-heading" class="font-headline text-headline-md text-on-surface">
+        Trends
+      </h2>
+      <p class="font-body text-body-md text-on-surface-variant">
+        How demand, speed and quality moved, each set beside the stretch of equal length before it.
+        The range applies to this section only; the queue above is always the situation now.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-gutter-sm">
+      <div
+        class="inline-flex items-center gap-1 rounded-md border border-outline-variant bg-surface-container-low p-1"
+        role="group"
+        aria-label="Range"
+      >
+        @for (item of presets; track item.value) {
+          <button
+            type="button"
+            class="rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change"
+            [class]="
+              preset() === item.value
+                ? 'bg-surface-container-lowest text-primary shadow-sm'
+                : 'text-on-surface-variant hover:text-on-surface'
+            "
+            [attr.aria-pressed]="preset() === item.value"
+            (click)="choose(item.value)"
+            [attr.data-testid]="'dashboard-range-' + item.value + '-btn'"
+          >
+            {{ item.label }}
+          </button>
+        }
+        <button
+          type="button"
+          class="inline-flex items-center gap-gutter-xs rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change"
+          [class]="
+            preset() === 'custom'
+              ? 'bg-surface-container-lowest text-primary shadow-sm'
+              : 'text-on-surface-variant hover:text-on-surface'
+          "
+          [attr.aria-pressed]="preset() === 'custom'"
+          (click)="choose('custom')"
+          data-testid="dashboard-range-custom-btn"
+        >
+          <app-icon name="calendar_month" [size]="16" />
+          Custom
+        </button>
+      </div>
+
+      <div
+        class="inline-flex items-center gap-1 rounded-md border border-outline-variant bg-surface-container-low p-1"
+        role="group"
+        aria-label="Group by"
+      >
+        <button
+          type="button"
+          class="rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change"
+          [class]="
+            granularity() === 'Day'
+              ? 'bg-surface-container-lowest text-primary shadow-sm'
+              : 'text-on-surface-variant hover:text-on-surface'
+          "
+          [attr.aria-pressed]="granularity() === 'Day'"
+          (click)="group('Day')"
+          data-testid="dashboard-group-day-btn"
+        >
+          Day
+        </button>
+        <button
+          type="button"
+          class="rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change"
+          [class]="
+            granularity() === 'Week'
+              ? 'bg-surface-container-lowest text-primary shadow-sm'
+              : 'text-on-surface-variant hover:text-on-surface'
+          "
+          [attr.aria-pressed]="granularity() === 'Week'"
+          (click)="group('Week')"
+          data-testid="dashboard-group-week-btn"
+        >
+          Week
+        </button>
+      </div>
+    </div>
+  </header>
+
+  @if (preset() === 'custom') {
+    <div class="flex flex-wrap items-end gap-gutter-md">
+      <label class="flex flex-col gap-gutter-xs">
+        <span class="field-label">From</span>
+        <input
+          type="date"
+          class="field-control"
+          [value]="custom().from"
+          (change)="changeFrom($event)"
+          data-testid="dashboard-range-from-input"
+        />
+      </label>
+      <label class="flex flex-col gap-gutter-xs">
+        <span class="field-label">To</span>
+        <input
+          type="date"
+          class="field-control"
+          [value]="custom().to"
+          (change)="changeTo($event)"
+          data-testid="dashboard-range-to-input"
+        />
+      </label>
+    </div>
+  }
+  @if (rangeInvalid()) {
+    <p role="alert" class="field-error" data-testid="dashboard-range-error-text">
+      Choose a start date that is not after the end date.
+    </p>
+  }
+
+  @if (error(); as message) {
+    <div class="card" data-testid="dashboard-trend-error">
+      <app-error-state
+        heading="The trends could not be loaded"
+        [message]="message"
+        (retry)="reload()"
+      />
+    </div>
+  } @else if (loading() && !report()) {
+    <div
+      class="grid grid-cols-2 gap-gutter-md lg:grid-cols-3 xl:grid-cols-5"
+      aria-busy="true"
+      data-testid="dashboard-trend-loading"
+    >
+      @for (item of [1, 2, 3, 4, 5]; track item) {
+        <div
+          class="card h-32 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] bg-surface-container-high"
+        ></div>
+      }
+    </div>
+    <div
+      class="card h-80 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] bg-surface-container-high"
+      aria-hidden="true"
+    ></div>
+  } @else if (report(); as data) {
+    <!-- A refetch keeps what is on the screen, dimmed, so the page does not jump while the numbers change. -->
+    <div
+      class="flex flex-col gap-gutter-lg transition-opacity duration-state-change"
+      [class.opacity-60]="loading()"
+      [attr.aria-busy]="loading()"
+    >
+      <p
+        class="font-mono text-mono-sm tabular-nums text-on-surface-variant"
+        data-testid="dashboard-range-text"
+      >
+        {{ rangeText() }}
+      </p>
+
+      @if (tiles(); as tile) {
+        <div
+          class="grid grid-cols-2 items-stretch gap-gutter-md lg:grid-cols-3 xl:grid-cols-5"
+          data-testid="dashboard-trend-tiles"
+        >
+          <app-kpi-tile
+            testId="dashboard-trend-created"
+            label="Requests raised"
+            [value]="tile.created.value"
+            [delta]="tile.created.delta"
+            [context]="tile.context"
+            [series]="tile.created.series"
+            seriesTone="created"
+          />
+          <app-kpi-tile
+            testId="dashboard-trend-resolved"
+            label="Requests resolved"
+            [value]="tile.resolved.value"
+            [delta]="tile.resolved.delta"
+            [context]="tile.context"
+            [caption]="tile.resolved.caption"
+            [series]="tile.resolved.series"
+            seriesTone="resolved"
+          />
+          <app-kpi-tile
+            testId="dashboard-trend-sla"
+            label="Resolved within target"
+            [value]="tile.sla.value"
+            [delta]="tile.sla.delta"
+            [context]="tile.context"
+            [caption]="tile.sla.caption"
+          />
+          <app-kpi-tile
+            testId="dashboard-trend-resolve-time"
+            label="Average time to resolve"
+            [value]="tile.resolveTime.value"
+            [delta]="tile.resolveTime.delta"
+            [context]="tile.context"
+            [caption]="tile.resolveTime.caption"
+          />
+          <app-kpi-tile
+            testId="dashboard-trend-satisfaction"
+            label="Satisfaction"
+            [value]="tile.satisfaction.value"
+            [delta]="tile.satisfaction.delta"
+            [context]="tile.context"
+            [caption]="tile.satisfaction.caption"
+          />
+        </div>
+      }
+
+      @if (isEmpty()) {
+        <div
+          class="card flex flex-col items-center gap-gutter-xs px-gutter-lg py-section text-center"
+          data-testid="dashboard-trend-empty"
+        >
+          <app-icon name="inbox" [size]="28" />
+          <p class="font-title text-title-md text-on-surface">No requests in this range</p>
+          <p class="font-body text-body-md text-on-surface-variant">
+            Nothing was raised or resolved between {{ emptyFrom() }} and {{ emptyTo() }}. Try a
+            longer range.
+          </p>
+        </div>
+      } @else {
+        <div class="grid grid-cols-1 items-start gap-gutter-lg lg:grid-cols-12">
+          <article
+            class="card flex flex-col gap-gutter-sm p-gutter-lg lg:col-span-7"
+            data-testid="dashboard-trend-card"
+          >
+            <header class="flex flex-wrap items-baseline justify-between gap-gutter-sm">
+              <h3 class="font-title text-title-lg text-on-surface">Raised and resolved</h3>
+              <span
+                class="font-mono text-mono-sm tabular-nums text-on-surface-variant"
+                data-testid="dashboard-trend-summary-text"
+                >{{ summaryText() }}</span
+              >
+            </header>
+            <app-trend-chart [points]="data.points" [granularity]="data.granularity" />
+          </article>
+
+          <article
+            class="card flex flex-col gap-gutter-sm p-gutter-lg lg:col-span-5"
+            data-testid="dashboard-subcategory-card"
+          >
+            <header class="flex flex-col gap-gutter-xs">
+              <h3 class="font-title text-title-lg text-on-surface">By sub-category</h3>
+              <p
+                class="flex items-center gap-gutter-sm font-body text-body-sm text-on-surface-variant"
+              >
+                <span class="h-2 w-8 rounded-full bg-chart-1/25" aria-hidden="true"
+                  ><span class="block h-full w-1/2 rounded-full bg-chart-1"></span
+                ></span>
+                Bar length is what was raised, the filled part is what is resolved.
+              </p>
+            </header>
+            <ul
+              class="flex max-h-[420px] flex-col divide-y divide-outline-variant overflow-y-auto"
+              data-testid="dashboard-subcategory-list"
+            >
+              @for (item of subCategories(); track item.subCategoryId) {
+                <li
+                  class="flex flex-col gap-gutter-xs py-gutter-sm"
+                  data-testid="dashboard-subcategory-row"
+                >
+                  <div class="flex items-baseline justify-between gap-gutter-sm">
+                    <a
+                      routerLink="/admin/requests"
+                      [queryParams]="{ subCategoryId: item.subCategoryId }"
+                      class="font-label text-label-lg text-on-surface hover:text-primary hover:underline"
+                      data-testid="dashboard-subcategory-name-link"
+                      >{{ item.name }}</a
+                    >
+                    <span class="font-title text-title-md tabular-nums text-on-surface">{{
+                      item.created
+                    }}</span>
+                  </div>
+                  <span
+                    class="block h-2 rounded-full bg-chart-1/25"
+                    [style.width.%]="item.width"
+                    role="presentation"
+                  >
+                    <span
+                      class="block h-full rounded-full bg-chart-1"
+                      [style.width.%]="item.share"
+                    ></span>
+                  </span>
+                  <span
+                    class="font-body text-body-sm tabular-nums text-on-surface-variant"
+                    data-testid="dashboard-subcategory-count-text"
+                    >{{ item.text }}</span
+                  >
+                </li>
+              }
+            </ul>
+          </article>
+        </div>
+      }
+    </div>
+  }
+</section>

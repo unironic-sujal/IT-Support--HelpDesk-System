@@ -6,26 +6,22 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { Subject, catchError, finalize, of, switchMap, tap } from 'rxjs';
+import { finalize } from 'rxjs';
 import { toApiProblem } from '../core/api/api-problem';
-import {
-  AiUsage,
-  Dashboard,
-  Outage,
-  ReportGranularity,
-  VolumeQuery,
-  VolumeReport,
-} from '../core/api/reports.models';
+import { AiUsage, Dashboard } from '../core/api/reports.models';
 import { ReportsService } from '../core/api/reports.service';
 import { Priority, RequestStatus } from '../core/api/requests.models';
-import { formatMinutes } from '../core/format/duration';
-import { DigestCard } from './digest-card';
 import { Icon } from '../shared/ui/icon';
 import { PageHeader } from '../shared/ui/page-header';
 import { ErrorState } from '../shared/ui/state-panels';
+import { Meter, MeterSegment } from './dashboard/meter';
+import { OutageBar } from './dashboard/outage-bar';
+import { TrendsPanel } from './dashboard/trends-panel';
+import { DigestCard } from './digest-card';
 
 type Params = Record<string, string | number>;
 
@@ -36,64 +32,103 @@ const STATUS_LABELS: Record<RequestStatus, string> = {
   Resolved: 'Resolved',
 };
 
-const PRESETS = [
-  { days: 7, label: 'Last 7 days' },
-  { days: 30, label: 'Last 30 days' },
-  { days: 90, label: 'Last 90 days' },
-];
-
 const PRIORITY_ORDER: Priority[] = ['Critical', 'High', 'Medium', 'Low'];
 
 const PRIORITY_BARS: Record<Priority, string> = {
   Critical: 'bg-error',
-  High: 'bg-error',
+  High: 'bg-error/60',
   Medium: 'bg-warning',
   Low: 'bg-outline',
 };
 
-const DAY_MS = 86_400_000;
-
-function toDateInput(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-}
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /**
- * The Operations Dashboard (US-15.1 to 15.4, US-14.6, US-8.3 AC2): queue health, open outages, Assignee workload,
- * VPN access that ends soon and a request volume report. Every count links to the list it was counted from.
+ * The Operations Dashboard (US-15.1 to 15.4, US-14.6, US-8.3 AC2). The top of the page is the situation now: the open outages in one
+ * bar, the four counts that need a decision, how healthy the SLA clocks are, the queue by status and priority, the Assignee workload
+ * and the VPN access that ends soon. Below it the trends over a range of the Admin's choosing, then the AI help. Every count links to
+ * the list it was counted from.
  */
 @Component({
   selector: 'app-dashboard-page',
-  imports: [DatePipe, DigestCard, ErrorState, Icon, PageHeader, RouterLink],
+  imports: [
+    DatePipe,
+    DigestCard,
+    ErrorState,
+    Icon,
+    Meter,
+    OutageBar,
+    PageHeader,
+    RouterLink,
+    TrendsPanel,
+  ],
   templateUrl: './dashboard-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardPage {
   private readonly reports = inject(ReportsService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly loadVolume$ = new Subject<VolumeQuery>();
+  private readonly trends = viewChild(TrendsPanel);
 
-  protected readonly presets = PRESETS;
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
   protected readonly dashboard = signal<Dashboard | null>(null);
 
-  protected readonly volumeQuery = signal<VolumeQuery>({
-    from: null,
-    to: null,
-    granularity: 'Day',
-  });
-  protected readonly volumeLoading = signal(true);
-  protected readonly volumeError = signal<string | null>(null);
-  protected readonly volume = signal<VolumeReport | null>(null);
-  protected readonly rangeInvalid = signal(false);
+  private countOf(status: RequestStatus): number {
+    return this.dashboard()?.byStatus.find((item) => item.status === status)?.count ?? 0;
+  }
 
-  /** The range as the person sees it: the server's answer once it is known, so the default shows real dates. */
-  protected readonly range = computed(() => ({
-    from: this.volumeQuery().from ?? this.volume()?.from ?? '',
-    to: this.volumeQuery().to ?? this.volume()?.to ?? '',
-  }));
+  /** How the open requests stand against their SLA clocks. Requests on hold have a stopped clock, so they are neither late nor on track. */
+  protected readonly health = computed(() => {
+    const data = this.dashboard();
+    if (!data) {
+      return null;
+    }
+
+    const { open, atRisk, overdue } = data.counts;
+    const onHold = this.countOf('BlockedWaitingForApproval');
+    const onTrack = Math.max(0, open - atRisk - overdue - onHold);
+    const segments: MeterSegment[] = [
+      { value: onTrack, tone: 'ok', label: 'On track' },
+      { value: atRisk, tone: 'risk', label: 'At risk' },
+      { value: overdue, tone: 'late', label: 'Overdue' },
+      { value: onHold, tone: 'idle', label: 'On hold' },
+    ];
+    return {
+      segments,
+      onTrack,
+      onHold,
+      summary:
+        open === 0
+          ? 'Nothing is open right now.'
+          : `${Math.round((100 * onTrack) / open)}% of the ${plural(open, 'open request')} are on track.`,
+    };
+  });
+
+  /** What the four counts that need a decision are made of: the mix of the open queue, and the share each count is of it. */
+  protected readonly queue = computed(() => {
+    const data = this.dashboard();
+    if (!data) {
+      return null;
+    }
+
+    const open = data.counts.open;
+    const share = (count: number) => (open === 0 ? 0 : Math.round((100 * count) / open));
+    const fresh = this.countOf('New');
+    const inProgress = this.countOf('InProgress');
+    const onHold = this.countOf('BlockedWaitingForApproval');
+    const mix: MeterSegment[] = [
+      { value: fresh, tone: 'info', label: 'New' },
+      { value: inProgress, tone: 'brand', label: 'In progress' },
+      { value: onHold, tone: 'idle', label: 'On hold' },
+    ];
+    return {
+      mix,
+      mixText: `${fresh} new · ${inProgress} in progress · ${onHold} on hold`,
+      unassigned: share(data.counts.unassigned),
+      overdue: share(data.counts.overdue),
+    };
+  });
 
   protected readonly statusRows = computed(() => {
     const items = this.dashboard()?.byStatus ?? [];
@@ -119,51 +154,52 @@ export class DashboardPage {
     }));
   });
 
-  /** Bars for the volume chart, scaled to the busiest period. */
-  protected readonly bars = computed(() => {
-    const points = this.volume()?.points ?? [];
-    const peak = Math.max(1, ...points.flatMap((point) => [point.created, point.resolved]));
-    return points.map((point) => ({
-      ...point,
-      createdHeight: (point.created / peak) * 100,
-      resolvedHeight: (point.resolved / peak) * 100,
-    }));
+  /** The busiest Assignee first, with a bar scaled to the busiest, the overdue part of it in red. */
+  protected readonly workload = computed(() => {
+    const people = [...(this.dashboard()?.workload ?? [])].sort(
+      (a, b) => b.open - a.open || a.fullName.localeCompare(b.fullName),
+    );
+    const open = people.reduce((sum, person) => sum + person.open, 0);
+    const overdue = people.reduce((sum, person) => sum + person.overdue, 0);
+    const available = people.filter((person) => person.isAvailable).length;
+    return {
+      peak: Math.max(1, ...people.map((person) => person.open)),
+      people: people.map((person) => {
+        const segments: MeterSegment[] = [
+          { value: person.open - person.overdue, tone: 'brand', label: 'On time' },
+          { value: person.overdue, tone: 'late', label: 'Overdue' },
+        ];
+        return {
+          ...person,
+          segments,
+          name: `${plural(person.open, 'open request')}, ${person.overdue} overdue`,
+        };
+      }),
+      summary: `${open} open · ${overdue} overdue · ${available} of ${people.length} available`,
+    };
   });
 
-  protected readonly maxOpen = computed(() =>
-    Math.max(1, ...(this.dashboard()?.workload ?? []).map((item) => item.open)),
-  );
+  /** VPN grants, soonest first, each with the part of the warning window that is left. */
+  protected readonly vpn = computed(() => {
+    const data = this.dashboard();
+    return (data?.expiringVpn ?? []).map((grant) => {
+      const segments: MeterSegment[] = [
+        {
+          value: grant.daysLeft,
+          tone: grant.daysLeft <= 3 ? 'late' : grant.daysLeft <= 7 ? 'risk' : 'brand',
+          label: 'Days left',
+        },
+      ];
+      return { ...grant, segments, name: `Ends ${this.daysLeftText(grant.daysLeft)}` };
+    });
+  });
 
   constructor() {
-    this.loadVolume$
-      .pipe(
-        tap(() => {
-          this.volumeLoading.set(true);
-          this.volumeError.set(null);
-        }),
-        switchMap((query) =>
-          this.reports.volumes(query).pipe(
-            tap((report) => this.volume.set(report)),
-            catchError((error: unknown) => {
-              this.volumeError.set(
-                toApiProblem(error).detail ?? 'The volume report could not be loaded.',
-              );
-              return of(null);
-            }),
-            finalize(() => this.volumeLoading.set(false)),
-          ),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe();
-
     this.load();
-    this.loadVolume$.next(this.volumeQuery());
   }
 
   /** "8 chat drafts, 5 raised · 1 suggestion, 1 followed", for the features that are on. */
   protected aiUsageText(usage: AiUsage): string {
-    const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
     const parts: string[] = [];
     if (usage.intakeEnabled) {
       parts.push(`${plural(usage.intakeDrafts, 'chat draft')}, ${usage.intakeUsed} raised`);
@@ -202,69 +238,7 @@ export class DashboardPage {
 
   protected refresh(): void {
     this.load();
-    this.loadVolume$.next(this.volumeQuery());
-  }
-
-  protected reloadVolume(): void {
-    this.loadVolume$.next(this.volumeQuery());
-  }
-
-  protected preset(days: number): void {
-    const to = new Date();
-    const from = new Date(to.getTime() - (days - 1) * DAY_MS);
-    this.setRange(toDateInput(from), toDateInput(to));
-  }
-
-  protected isPreset(days: number): boolean {
-    const { from, to } = this.range();
-    if (!from || !to) {
-      return false;
-    }
-
-    const span = Math.round((new Date(to).getTime() - new Date(from).getTime()) / DAY_MS) + 1;
-    return span === days && to === toDateInput(new Date());
-  }
-
-  protected changeFrom(event: Event): void {
-    this.setRange((event.target as HTMLInputElement).value, this.range().to);
-  }
-
-  protected changeTo(event: Event): void {
-    this.setRange(this.range().from, (event.target as HTMLInputElement).value);
-  }
-
-  protected granularity(value: ReportGranularity): void {
-    if (this.volumeQuery().granularity === value) {
-      return;
-    }
-
-    this.volumeQuery.update((query) => ({ ...query, granularity: value }));
-    this.loadVolume$.next(this.volumeQuery());
-  }
-
-  private setRange(from: string, to: string): void {
-    if (!from || !to || from > to) {
-      this.rangeInvalid.set(true);
-      return;
-    }
-
-    this.rangeInvalid.set(false);
-    this.volumeQuery.update((query) => ({ ...query, from, to }));
-    this.loadVolume$.next(this.volumeQuery());
-  }
-
-  protected hours(minutes: number | null): string {
-    return minutes === null ? 'n/a' : formatMinutes(minutes);
-  }
-
-  protected outageSla(outage: Outage): string {
-    if (outage.slaState === 'Paused') {
-      return 'SLA paused';
-    }
-
-    return outage.remainingMinutes >= 0
-      ? `SLA: ${formatMinutes(outage.remainingMinutes)} remaining`
-      : `SLA: ${formatMinutes(-outage.remainingMinutes)} overdue`;
+    this.trends()?.reload();
   }
 
   /** The list of open outages: the open requests of the first outage sub-category. */
@@ -273,17 +247,15 @@ export class DashboardPage {
     return first ? { view: 'Open', subCategoryId: first.subCategoryId } : { view: 'Open' };
   }
 
-  protected workloadWidth(open: number): number {
-    return (open / this.maxOpen()) * 100;
+  protected daysLeftText(daysLeft: number): string {
+    return daysLeft === 0 ? 'today' : daysLeft === 1 ? 'in 1 day' : `in ${daysLeft} days`;
   }
 
   protected expiryTone(daysLeft: number): string {
     return daysLeft <= 3
       ? 'bg-error-container text-on-error-container'
-      : 'bg-warning-container text-on-warning-container';
-  }
-
-  protected daysLeftText(daysLeft: number): string {
-    return daysLeft === 0 ? 'today' : daysLeft === 1 ? 'in 1 day' : `in ${daysLeft} days`;
+      : daysLeft <= 7
+        ? 'bg-warning-container text-on-warning-container'
+        : 'bg-info-container text-on-info-container';
   }
 }
