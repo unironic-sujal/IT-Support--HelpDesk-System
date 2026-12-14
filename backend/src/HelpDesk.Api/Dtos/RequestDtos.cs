@@ -55,6 +55,7 @@ public sealed record RequestDetailDto(
     IReadOnlyList<RequestAction> Actions,
     IReadOnlyList<PriorityOptionDto> PriorityOptions,
     IReadOnlyList<AssigneeOptionDto> AssigneeOptions,
+    RatingDto? Rating,
     string RowVersion);
 
 /// <summary>

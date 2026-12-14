@@ -54,7 +54,8 @@ public sealed class ReportService(AppDbContext db, ISettingsService settings, Ti
             vpnDays,
             await AverageResolveMinutesAsync(now.AddDays(-AverageResolveWindowDays), now, null, cancellationToken),
             AverageResolveWindowDays,
-            settings.GetInt(SettingKeys.ApprovalReminderAfterWorkingDays));
+            settings.GetInt(SettingKeys.ApprovalReminderAfterWorkingDays),
+            await SatisfactionAsync(now.AddDays(-AverageResolveWindowDays), cancellationToken));
     }
 
     public async Task<VolumeReportDto> GetVolumesAsync(VolumeReportQuery query, CancellationToken cancellationToken)
@@ -184,6 +185,16 @@ public sealed class ReportService(AppDbContext db, ISettingsService settings, Ti
             .ToListAsync(cancellationToken);
 
         return rows.Select(row => new ExpiringVpnDto(row.Id, row.Reference, row.RequesterName, row.Title, row.Expiry, row.Expiry.DayNumber - today.DayNumber)).ToList();
+    }
+
+    private async Task<SatisfactionDto> SatisfactionAsync(DateTimeOffset from, CancellationToken cancellationToken)
+    {
+        var scores = await db.RequestRatings.AsNoTracking()
+            .Where(rating => rating.RatedAt >= from)
+            .Select(rating => (int)rating.Score)
+            .ToListAsync(cancellationToken);
+
+        return new SatisfactionDto(scores.Count == 0 ? null : Math.Round(scores.Average(), 1), scores.Count, AverageResolveWindowDays);
     }
 
     private async Task<int?> AverageResolveMinutesAsync(DateTimeOffset from, DateTimeOffset to, int? subCategoryId, CancellationToken cancellationToken)

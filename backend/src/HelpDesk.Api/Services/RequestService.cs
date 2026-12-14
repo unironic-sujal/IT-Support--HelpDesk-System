@@ -378,6 +378,14 @@ public sealed class RequestService(
 
         var approval = await LoadApprovalAsync(request.Id, cancellationToken);
 
+        // The Requester and support see how it was rated. An approver reading someone else's request does not.
+        var rating = userId == request.RequesterId || RequestPermissions.IsStaff(role)
+            ? await db.RequestRatings.AsNoTracking()
+                .Where(item => item.RequestId == request.Id)
+                .Select(item => new RatingDto(item.Score, item.Comment, item.RatedAt))
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
+
         return new RequestDetailDto(
             request.Id,
             request.Reference,
@@ -408,6 +416,7 @@ public sealed class RequestService(
             actions,
             priorityOptions,
             assigneeOptions,
+            rating,
             Convert.ToBase64String(request.RowVersion));
     }
 

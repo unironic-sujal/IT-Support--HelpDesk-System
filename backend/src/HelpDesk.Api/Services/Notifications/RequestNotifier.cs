@@ -53,6 +53,9 @@ public interface IRequestNotifier
     /// conversation, an internal note tells the Assignee and nobody the Requester can see.
     /// </summary>
     Task CommentAddedAsync(int requestId, int commentId);
+
+    /// <summary>The Requester rated the resolution. In-app only: the Assignee who did the work sees the score and the comment.</summary>
+    Task RatedAsync(int requestId, int? actorId = null);
 }
 
 public sealed class RequestNotifier(
@@ -295,6 +298,19 @@ public sealed class RequestNotifier(
                 Record("CommentAdded", request, recipient, title, Clip(comment.Body, 200));
             }
         });
+
+    public Task RatedAsync(int requestId, int? actorId = null) =>
+        RunAsync("Rated", requestId, async request =>
+        {
+            var rating = await db.RequestRatings.AsNoTracking().FirstOrDefaultAsync(item => item.RequestId == requestId);
+            if (rating is null || request.Assignee is null)
+            {
+                return;
+            }
+
+            var stars = new string('★', rating.Score) + new string('☆', 5 - rating.Score);
+            Record("Rated", request, request.Assignee, $"{request.Requester!.FullName} rated the resolution {rating.Score} of 5", string.IsNullOrWhiteSpace(rating.Comment) ? stars : Clip(rating.Comment, 200));
+        }, actorId);
 
     private async Task SendApprovalRequestedAsync(Request request, bool includeRequester = true)
     {

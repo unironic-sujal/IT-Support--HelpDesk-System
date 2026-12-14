@@ -15,6 +15,9 @@ public sealed record WorkloadDto(int AssigneeId, string FullName, bool IsAvailab
 /// <summary>An approved VPN grant that ends soon (US-15.4 AC1).</summary>
 public sealed record ExpiringVpnDto(int RequestId, string Reference, string RequesterName, string Title, DateOnly ExpiryDate, int DaysLeft);
 
+/// <summary>How Requesters rated the requests resolved in the last days. The average is null while nobody has rated.</summary>
+public sealed record SatisfactionDto(double? Average, int Count, int WindowDays);
+
 /// <summary>Everything the Operations Dashboard shows (US-15.1 to 15.4, US-14.6).</summary>
 public sealed record DashboardDto(
     DateTimeOffset GeneratedAt,
@@ -28,7 +31,8 @@ public sealed record DashboardDto(
     int VpnExpiringWithinDays,
     int? AverageResolveMinutes,
     int AverageResolveWindowDays,
-    int ApprovalReminderAfterWorkingDays);
+    int ApprovalReminderAfterWorkingDays,
+    SatisfactionDto Satisfaction);
 
 public enum ReportGranularity
 {
