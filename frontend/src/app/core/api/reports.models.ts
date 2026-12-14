@@ -52,6 +52,14 @@ export interface Dashboard {
   averageResolveMinutes: number | null;
   averageResolveWindowDays: number;
   approvalReminderAfterWorkingDays: number;
+  satisfaction: Satisfaction;
+}
+
+/** How Requesters rated the requests they had resolved in the last days. The average is null until someone rates. */
+export interface Satisfaction {
+  average: number | null;
+  count: number;
+  windowDays: number;
 }
 
 export type ReportGranularity = 'Day' | 'Week';

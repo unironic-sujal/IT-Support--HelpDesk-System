@@ -35,6 +35,7 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
   averageResolveMinutes: 378,
   averageResolveWindowDays: 30,
   approvalReminderAfterWorkingDays: 2,
+  satisfaction: { average: 4.5, count: 2, windowDays: 30 },
   ...over,
 });
 
@@ -173,6 +174,19 @@ describe('DashboardPage', () => {
     TestBed.resetTestingModule();
     const second = await render({ dashboard: dashboard({ averageResolveMinutes: null }) });
     expect(text(second.element, 'dashboard-average-resolve-text')).toContain('n/a');
+  });
+
+  it('shows how Requesters rated the last thirty days, or says nobody has yet', async () => {
+    const first = await render();
+    expect(text(first.element, 'dashboard-satisfaction-text')).toBe('Satisfaction (30d): 4.5 / 5 · 2 ratings');
+
+    TestBed.resetTestingModule();
+    const single = await render({ dashboard: dashboard({ satisfaction: { average: 5, count: 1, windowDays: 30 } }) });
+    expect(text(single.element, 'dashboard-satisfaction-text')).toBe('Satisfaction (30d): 5.0 / 5 · 1 rating');
+
+    TestBed.resetTestingModule();
+    const none = await render({ dashboard: dashboard({ satisfaction: { average: null, count: 0, windowDays: 30 } }) });
+    expect(text(none.element, 'dashboard-satisfaction-text')).toBe('Satisfaction (30d): no ratings yet');
   });
 
   it('shows the volume report with a completion rate and a row per sub-category', async () => {
