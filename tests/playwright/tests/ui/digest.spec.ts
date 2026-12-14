@@ -24,7 +24,7 @@ test.describe('Digest on the Operations Dashboard', () => {
     await expect(page.getByTestId('digest-numbers')).toBeVisible();
     await expect(page.getByTestId('digest-number-label-text').first()).toHaveText('Period');
     await expect(page.getByTestId('digest-number-value-text').first()).toHaveText('the last 7 days');
-    await expect(page.getByTestId('digest-number-label-text').filter({ hasText: /^Raised in the period$/ })).toHaveCount(1);
+    await expect(page.getByTestId('digest-number-label-text').filter({ hasText: /^\s*Raised in the period\s*$/ })).toHaveCount(1);
     await page.getByTestId('digest-numbers-toggle-btn').click();
     await expect(page.getByTestId('digest-numbers')).toHaveCount(0);
   });
