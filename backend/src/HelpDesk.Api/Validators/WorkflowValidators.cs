@@ -96,6 +96,8 @@ public sealed class AddCommentDtoValidator : AbstractValidator<AddCommentDto>
             .Cascade(CascadeMode.Stop)
             .NotEmpty().WithMessage("Write a comment first.")
             .MaximumLength(2000).WithMessage("A comment can be at most 2,000 characters.");
+
+        RuleFor(dto => dto.DraftInteractionId).GreaterThan(0).When(dto => dto.DraftInteractionId is not null);
     }
 }
 

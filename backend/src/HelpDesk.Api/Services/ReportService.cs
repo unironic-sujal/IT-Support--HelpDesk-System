@@ -85,7 +85,10 @@ public sealed class ReportService(AppDbContext db, ISettingsService settings, Ti
             Count(AiInteractionKind.AssigneeSuggestion, AiInteractionOutcome.Used),
             aiFeatures.WorkbenchEnabled,
             Count(AiInteractionKind.PrioritySuggestion),
-            Count(AiInteractionKind.PrioritySuggestion, AiInteractionOutcome.Used));
+            Count(AiInteractionKind.PrioritySuggestion, AiInteractionOutcome.Used),
+            Count(AiInteractionKind.CatchUp),
+            Count(AiInteractionKind.ReplyDraft),
+            Count(AiInteractionKind.ReplyDraft, AiInteractionOutcome.Used));
     }
 
     public async Task<VolumeReportDto> GetVolumesAsync(VolumeReportQuery query, CancellationToken cancellationToken)

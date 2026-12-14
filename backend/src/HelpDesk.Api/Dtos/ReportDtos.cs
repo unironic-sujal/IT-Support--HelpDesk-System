@@ -49,7 +49,10 @@ public sealed record AiUsageDto(
     int SuggestionsUsed,
     bool WorkbenchEnabled,
     int PrioritySuggestions,
-    int PrioritySuggestionsUsed);
+    int PrioritySuggestionsUsed,
+    int CatchUps,
+    int ReplyDrafts,
+    int ReplyDraftsUsed);
 
 public enum ReportGranularity
 {

@@ -30,7 +30,11 @@ public sealed record ChangePriorityDto(Priority Priority, string Reason, string?
 /// </summary>
 public sealed record AssignRequestDto(int AssigneeId, string? RowVersion, long? SuggestionInteractionId = null);
 
-public sealed record AddCommentDto(string Body, bool IsInternal);
+/// <summary>
+/// A comment. DraftInteractionId is sent only when a public reply was started from an AI draft, so the use of the draft can be
+/// counted. It never changes who can see the comment or what is saved.
+/// </summary>
+public sealed record AddCommentDto(string Body, bool IsInternal, long? DraftInteractionId = null);
 
 public sealed record CommentDto(
     int Id,

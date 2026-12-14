@@ -14,6 +14,11 @@ public sealed class AiService(
     private const int MaxIntakeMessages = 20;
     private const int MaxReplyLength = 600;
     private const int MaxUrgencyTextLength = 4000;
+    private const int MaxThreadMessages = 30;
+    private const int MaxCatchUpLines = 3;
+    private const int MaxCatchUpLineLength = 220;
+    private const int MaxReplyDraftLength = 1200;
+    private const int MaxHintLength = 300;
     private const int MaxDraftTitleLength = 300;
     private const int MaxDraftDescriptionLength = 4000;
     private const int MaxDraftFieldLength = 500;
@@ -77,6 +82,48 @@ public sealed class AiService(
         // The answer is four booleans fixed by the response schema, so there is no text to check: anything else already failed to parse.
         return RunAsync("ReadUrgency", (provider, token) => provider.ReadUrgencyAsync(cleaned, token), _ => true, cancellationToken);
     }
+
+    public Task<AiResult<IReadOnlyList<string>>> CatchUpAsync(ThreadRequest request, CancellationToken cancellationToken = default)
+    {
+        var cleaned = CleanThread(request);
+        var known = ThreadTexts(cleaned);
+
+        // The lines may only use the placeholders the thread itself had, so a model cannot make one up (such as "[Your name]").
+        return RunAsync(
+            "CatchUp",
+            (provider, token) => provider.CatchUpAsync(cleaned, token),
+            lines => lines.Count is >= 1 and <= MaxCatchUpLines
+                && lines.All(line => IsSafeText(line, MaxCatchUpLineLength) && AiPlaceholders.OnlyKnown(line, known)),
+            cancellationToken);
+    }
+
+    public Task<AiResult<string>> DraftReplyAsync(ReplyDraftRequest request, CancellationToken cancellationToken = default)
+    {
+        var hint = AiText.Clean(request.Hint, MaxHintLength);
+        var cleaned = new ReplyDraftRequest(CleanThread(request.Thread), hint.Length == 0 ? null : hint);
+        var known = ThreadTexts(cleaned.Thread).Concat(cleaned.Hint is null ? [] : [cleaned.Hint]).ToList();
+
+        return RunAsync(
+            "DraftReply",
+            (provider, token) => provider.DraftReplyAsync(cleaned, token),
+            body => IsSafeText(body, MaxReplyDraftLength) && AiPlaceholders.OnlyKnown(body, known),
+            cancellationToken);
+    }
+
+    /// <summary>The thread is cleaned again here, so no caller can hand a provider hidden characters or an endless conversation.</summary>
+    private static ThreadRequest CleanThread(ThreadRequest request) => new(
+        AiText.Clean(request.Title, 150),
+        AiText.Clean(request.Description, 2000),
+        AiText.Clean(request.Status, 40),
+        AiText.Clean(request.SubCategory, MaxSubCategoryLength),
+        request.Messages
+            .Select(message => message with { When = AiText.Clean(message.When, 20), Text = AiText.Clean(message.Text, 500) })
+            .Where(message => message.Text.Length > 0)
+            .TakeLast(MaxThreadMessages)
+            .ToList());
+
+    private static List<string> ThreadTexts(ThreadRequest thread) =>
+        [thread.Title, thread.Description, .. thread.Messages.Select(message => message.Text)];
 
     private static bool IsUsableTurn(IntakeTurn turn) =>
         IsSafeText(turn.Reply, MaxReplyLength)

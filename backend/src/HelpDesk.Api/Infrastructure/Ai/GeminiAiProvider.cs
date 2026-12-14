@@ -25,6 +25,8 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
     private const int IntakeTokens = 700;
     private const int ReasonTokens = 400;
     private const int UrgencyTokens = 100;
+    private const int CatchUpTokens = 400;
+    private const int ReplyTokens = 500;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(300);
 
     public async Task<string> SummarizeAsync(AiRequest request, int maxLines, CancellationToken cancellationToken)
@@ -190,6 +192,54 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
                 : throw new AiProviderException($"The property {name} is not true or false.");
 
         return new UrgencyCues(Flag("blocksWork"), Flag("affectsMany"), Flag("hasDeadline"), Flag("hasWorkaround"));
+    }
+
+    public async Task<IReadOnlyList<string>> CatchUpAsync(ThreadRequest request, CancellationToken cancellationToken)
+    {
+        var prompt = AiPrompt.CatchUp(request);
+        var schema = new JsonObject
+        {
+            ["type"] = "OBJECT",
+            ["properties"] = new JsonObject
+            {
+                ["lines"] = new JsonObject
+                {
+                    ["type"] = "ARRAY",
+                    ["items"] = new JsonObject { ["type"] = "STRING" },
+                    ["minItems"] = 1,
+                    ["maxItems"] = 3,
+                },
+            },
+            ["required"] = new JsonArray("lines"),
+        };
+
+        using var answer = await AskAsync(prompt, schema, CatchUpTokens, cancellationToken);
+        if (!answer.RootElement.TryGetProperty("lines", out var lines) || lines.ValueKind != JsonValueKind.Array)
+        {
+            throw new AiProviderException("The answer has no lines.");
+        }
+
+        return lines.EnumerateArray()
+            .Select(line => line.ValueKind == JsonValueKind.String
+                ? AiText.Clean(line.GetString()).Replace('\n', ' ')
+                : throw new AiProviderException("A line is not text."))
+            .Where(line => line.Length > 0)
+            .ToList();
+    }
+
+    public async Task<string> DraftReplyAsync(ReplyDraftRequest request, CancellationToken cancellationToken)
+    {
+        var prompt = AiPrompt.ReplyDraft(request);
+        var schema = new JsonObject
+        {
+            ["type"] = "OBJECT",
+            ["properties"] = new JsonObject { ["reply"] = new JsonObject { ["type"] = "STRING" } },
+            ["required"] = new JsonArray("reply"),
+        };
+
+        using var answer = await AskAsync(prompt, schema, ReplyTokens, cancellationToken);
+        var reply = Text(answer.RootElement, "reply");
+        return string.IsNullOrWhiteSpace(reply) ? throw new AiProviderException("The answer has no reply.") : reply;
     }
 
     /// <summary>A string property, cleaned. A missing, null or empty one is null; one of another kind makes the answer unusable.</summary>
