@@ -36,7 +36,7 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
   averageResolveWindowDays: 30,
   approvalReminderAfterWorkingDays: 2,
   satisfaction: { average: 4.5, count: 2, windowDays: 30 },
-  aiUsage: { windowDays: 30, intakeEnabled: true, intakeDrafts: 8, intakeUsed: 5, suggestionsEnabled: true, suggestions: 1, suggestionsUsed: 1, workbenchEnabled: true, prioritySuggestions: 3, prioritySuggestionsUsed: 2 },
+  aiUsage: { windowDays: 30, intakeEnabled: true, intakeDrafts: 8, intakeUsed: 5, suggestionsEnabled: true, suggestions: 1, suggestionsUsed: 1, workbenchEnabled: true, prioritySuggestions: 3, prioritySuggestionsUsed: 2, catchUps: 4, replyDrafts: 3, replyDraftsUsed: 1 },
   ...over,
 });
 
@@ -192,11 +192,11 @@ describe('DashboardPage', () => {
 
   it('shows how much the AI help was used, only for the features that are on, and nothing when both are off', async () => {
     const both = await render();
-    expect(text(both.element, 'dashboard-ai-usage-text')).toBe('AI help (30d): 8 chat drafts, 5 raised · 1 suggestion, 1 followed · 3 priority suggestions, 2 followed');
+    expect(text(both.element, 'dashboard-ai-usage-text')).toBe('AI help (30d): 8 chat drafts, 5 raised · 1 suggestion, 1 followed · 3 priority suggestions, 2 followed · 4 catch-ups · 3 reply drafts, 1 posted');
 
     TestBed.resetTestingModule();
     const chatOnly = await render({
-      dashboard: dashboard({ aiUsage: { windowDays: 30, intakeEnabled: true, intakeDrafts: 1, intakeUsed: 0, suggestionsEnabled: false, suggestions: 0, suggestionsUsed: 0, workbenchEnabled: false, prioritySuggestions: 0, prioritySuggestionsUsed: 0 } }),
+      dashboard: dashboard({ aiUsage: { windowDays: 30, intakeEnabled: true, intakeDrafts: 1, intakeUsed: 0, suggestionsEnabled: false, suggestions: 0, suggestionsUsed: 0, workbenchEnabled: false, prioritySuggestions: 0, prioritySuggestionsUsed: 0, catchUps: 0, replyDrafts: 0, replyDraftsUsed: 0 } }),
     });
     expect(text(chatOnly.element, 'dashboard-ai-usage-text')).toBe('AI help (30d): 1 chat draft, 0 raised');
 

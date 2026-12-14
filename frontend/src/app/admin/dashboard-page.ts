@@ -1,10 +1,24 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subject, catchError, finalize, of, switchMap, tap } from 'rxjs';
 import { toApiProblem } from '../core/api/api-problem';
-import { AiUsage, Dashboard, Outage, ReportGranularity, VolumeQuery, VolumeReport } from '../core/api/reports.models';
+import {
+  AiUsage,
+  Dashboard,
+  Outage,
+  ReportGranularity,
+  VolumeQuery,
+  VolumeReport,
+} from '../core/api/reports.models';
 import { ReportsService } from '../core/api/reports.service';
 import { Priority, RequestStatus } from '../core/api/requests.models';
 import { formatMinutes } from '../core/format/duration';
@@ -64,7 +78,11 @@ export class DashboardPage {
   protected readonly loadError = signal<string | null>(null);
   protected readonly dashboard = signal<Dashboard | null>(null);
 
-  protected readonly volumeQuery = signal<VolumeQuery>({ from: null, to: null, granularity: 'Day' });
+  protected readonly volumeQuery = signal<VolumeQuery>({
+    from: null,
+    to: null,
+    granularity: 'Day',
+  });
   protected readonly volumeLoading = signal(true);
   protected readonly volumeError = signal<string | null>(null);
   protected readonly volume = signal<VolumeReport | null>(null);
@@ -79,23 +97,41 @@ export class DashboardPage {
   protected readonly statusRows = computed(() => {
     const items = this.dashboard()?.byStatus ?? [];
     const peak = Math.max(1, ...items.map((item) => item.count));
-    return items.map((item) => ({ ...item, label: STATUS_LABELS[item.status], width: (item.count / peak) * 100, params: { status: item.status } as Params }));
+    return items.map((item) => ({
+      ...item,
+      label: STATUS_LABELS[item.status],
+      width: (item.count / peak) * 100,
+      params: { status: item.status } as Params,
+    }));
   });
 
   protected readonly priorityRows = computed(() => {
-    const items = [...(this.dashboard()?.openByPriority ?? [])].sort((a, b) => PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority));
+    const items = [...(this.dashboard()?.openByPriority ?? [])].sort(
+      (a, b) => PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority),
+    );
     const peak = Math.max(1, ...items.map((item) => item.count));
-    return items.map((item) => ({ ...item, bar: PRIORITY_BARS[item.priority], width: (item.count / peak) * 100, params: { view: 'Open', priority: item.priority } as Params }));
+    return items.map((item) => ({
+      ...item,
+      bar: PRIORITY_BARS[item.priority],
+      width: (item.count / peak) * 100,
+      params: { view: 'Open', priority: item.priority } as Params,
+    }));
   });
 
   /** Bars for the volume chart, scaled to the busiest period. */
   protected readonly bars = computed(() => {
     const points = this.volume()?.points ?? [];
     const peak = Math.max(1, ...points.flatMap((point) => [point.created, point.resolved]));
-    return points.map((point) => ({ ...point, createdHeight: (point.created / peak) * 100, resolvedHeight: (point.resolved / peak) * 100 }));
+    return points.map((point) => ({
+      ...point,
+      createdHeight: (point.created / peak) * 100,
+      resolvedHeight: (point.resolved / peak) * 100,
+    }));
   });
 
-  protected readonly maxOpen = computed(() => Math.max(1, ...(this.dashboard()?.workload ?? []).map((item) => item.open)));
+  protected readonly maxOpen = computed(() =>
+    Math.max(1, ...(this.dashboard()?.workload ?? []).map((item) => item.open)),
+  );
 
   constructor() {
     this.loadVolume$
@@ -108,7 +144,9 @@ export class DashboardPage {
           this.reports.volumes(query).pipe(
             tap((report) => this.volume.set(report)),
             catchError((error: unknown) => {
-              this.volumeError.set(toApiProblem(error).detail ?? 'The volume report could not be loaded.');
+              this.volumeError.set(
+                toApiProblem(error).detail ?? 'The volume report could not be loaded.',
+              );
               return of(null);
             }),
             finalize(() => this.volumeLoading.set(false)),
@@ -135,6 +173,8 @@ export class DashboardPage {
     if (usage.workbenchEnabled) {
       parts.push(
         `${plural(usage.prioritySuggestions, 'priority suggestion')}, ${usage.prioritySuggestionsUsed} followed`,
+        `${plural(usage.catchUps, 'catch-up')}`,
+        `${plural(usage.replyDrafts, 'reply draft')}, ${usage.replyDraftsUsed} posted`,
       );
     }
     return `AI help (${usage.windowDays}d): ${parts.join(' · ')}`;
@@ -145,10 +185,14 @@ export class DashboardPage {
     this.loadError.set(null);
     this.reports
       .dashboard()
-      .pipe(finalize(() => this.loading.set(false)), takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        finalize(() => this.loading.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         next: (data) => this.dashboard.set(data),
-        error: (error: unknown) => this.loadError.set(toApiProblem(error).detail ?? 'The dashboard could not be loaded.'),
+        error: (error: unknown) =>
+          this.loadError.set(toApiProblem(error).detail ?? 'The dashboard could not be loaded.'),
       });
   }
 
@@ -214,7 +258,9 @@ export class DashboardPage {
       return 'SLA paused';
     }
 
-    return outage.remainingMinutes >= 0 ? `SLA: ${formatMinutes(outage.remainingMinutes)} remaining` : `SLA: ${formatMinutes(-outage.remainingMinutes)} overdue`;
+    return outage.remainingMinutes >= 0
+      ? `SLA: ${formatMinutes(outage.remainingMinutes)} remaining`
+      : `SLA: ${formatMinutes(-outage.remainingMinutes)} overdue`;
   }
 
   /** The list of open outages: the open requests of the first outage sub-category. */
@@ -228,7 +274,9 @@ export class DashboardPage {
   }
 
   protected expiryTone(daysLeft: number): string {
-    return daysLeft <= 3 ? 'bg-error-container text-on-error-container' : 'bg-warning-container text-on-warning-container';
+    return daysLeft <= 3
+      ? 'bg-error-container text-on-error-container'
+      : 'bg-warning-container text-on-warning-container';
   }
 
   protected daysLeftText(daysLeft: number): string {
