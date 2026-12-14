@@ -1,5 +1,6 @@
 using FluentValidation.TestHelper;
 using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Services;
@@ -318,5 +319,35 @@ public class ReportServiceTests
         [Fact]
         public void An_unknown_granularity_is_refused() =>
             Validator.TestValidate(new VolumeReportQuery { Granularity = (ReportGranularity)9 }).ShouldHaveValidationErrorFor(query => query.Granularity);
+    }
+
+
+    [Fact]
+    public async Task The_dashboard_counts_how_often_the_AI_help_was_shown_and_followed_over_the_last_thirty_days()
+    {
+        var host = await CreateAsync();
+        var now = host.Clock.GetUtcNow();
+        host.Db.AiInteractions.AddRange(
+            new AiInteraction { Kind = AiInteractionKind.Intake, UserId = Ravi, Provider = "Gemini", Outcome = AiInteractionOutcome.Used, CreatedAt = now.AddDays(-2) },
+            new AiInteraction { Kind = AiInteractionKind.Intake, UserId = Ravi, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-3) },
+            new AiInteraction { Kind = AiInteractionKind.Intake, UserId = Priya, Provider = "RuleBased", IsFallback = true, Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-4) },
+            new AiInteraction { Kind = AiInteractionKind.Intake, UserId = Priya, Provider = "Gemini", Outcome = AiInteractionOutcome.Used, CreatedAt = now.AddDays(-31) },
+            new AiInteraction { Kind = AiInteractionKind.AssigneeSuggestion, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Used, CreatedAt = now.AddDays(-1) },
+            new AiInteraction { Kind = AiInteractionKind.AssigneeSuggestion, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-1) });
+        await host.Db.SaveChangesAsync();
+
+        var usage = (await DashboardAsync(host)).AiUsage;
+
+        Assert.Equal(new AiUsageDto(30, true, 3, 1, true, 2, 1), usage);
+    }
+
+    [Fact]
+    public async Task The_dashboard_has_no_AI_figures_when_both_AI_features_are_off()
+    {
+        var host = await CreateAsync();
+        var off = new Moq.Mock<IAiFeatures>();
+        var reports = new ReportService(host.Db, host.Settings, host.Clock, off.Object);
+
+        Assert.Null((await reports.GetDashboardAsync(default)).AiUsage);
     }
 }
