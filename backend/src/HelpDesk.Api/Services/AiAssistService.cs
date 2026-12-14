@@ -19,6 +19,10 @@ public interface IAiAssistService
 
 public sealed class AiAssistService(AppDbContext db, IAiService ai) : IAiAssistService
 {
+    /// <summary>A redaction session that knows the people in the directory, so a name in a reason is not sent to a model.</summary>
+    private async Task<AiRedactionSession> NewSessionAsync(CancellationToken cancellationToken) =>
+        new(await db.Users.AsNoTracking().Where(user => user.IsActive).Select(user => user.FullName).ToListAsync(cancellationToken));
+
     public const string SuggestionLabel = "AI suggestion";
     public const int SummaryLines = 2;
 
@@ -30,12 +34,13 @@ public sealed class AiAssistService(AppDbContext db, IAiService ai) : IAiAssistS
             .Select(item => item.Name)
             .FirstOrDefaultAsync(cancellationToken);
 
-        var result = await ai.CheckReasonAsync(dto.Reason, subCategory, cancellationToken);
+        var session = await NewSessionAsync(cancellationToken);
+        var result = await ai.CheckReasonAsync(session.Redact(dto.Reason, 500), subCategory, cancellationToken);
 
         // When the AI failed, the rule-based answer stands in for it in the logs only: the screen shows nothing (US-11.3 AC3).
         return result.IsFallback
             ? new ReasonCheckDto(false, null, null, SuggestionLabel)
-            : new ReasonCheckDto(true, result.Value.IsClear, result.Value.Tip, SuggestionLabel);
+            : new ReasonCheckDto(true, result.Value.IsClear, session.Restore(result.Value.Tip), SuggestionLabel);
     }
 
     public async Task<string?> SummariseReasonAsync(string? reason, string subCategory, CancellationToken cancellationToken)
@@ -45,13 +50,14 @@ public sealed class AiAssistService(AppDbContext db, IAiService ai) : IAiAssistS
             return null;
         }
 
-        var result = await ai.SummarizeAsync(reason, SummaryLines, subCategory, cancellationToken);
+        var session = await NewSessionAsync(cancellationToken);
+        var result = await ai.SummarizeAsync(session.Redact(reason, 500), SummaryLines, subCategory, cancellationToken);
         if (result.IsFallback)
         {
             return null;
         }
 
-        var summary = result.Value.Trim();
+        var summary = session.Restore(result.Value).Trim();
         return summary.Length == 0 || IsSameText(summary, reason) ? null : summary;
     }
 
