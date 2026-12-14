@@ -53,6 +53,7 @@ public static class SeedData
         Setting("Ai.IntakeEnabled", "true", "bool", "Requesters can describe a problem to the assistant, which drafts the request for them."),
         Setting("Ai.AssigneeSuggestionEnabled", "true", "bool", "Admins are shown a suggested Assignee when they assign or reassign a request."),
         Setting("Ai.WorkbenchEnabled", "true", "bool", "Assignees and Admins get AI help on a request, such as a suggested priority."),
+        Setting("Ai.DigestEnabled", "true", "bool", "Admins can ask for a short written digest of the last days on the Operations Dashboard."),
     ];
 
     private static SubCategory Sub(

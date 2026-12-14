@@ -10,7 +10,7 @@ public sealed class AiInteractionConfiguration : IEntityTypeConfiguration<AiInte
     {
         builder.ToTable("AiInteractions", table =>
         {
-            table.HasCheckConstraint("CK_AiInteractions_Kind", "[Kind] BETWEEN 1 AND 5");
+            table.HasCheckConstraint("CK_AiInteractions_Kind", "[Kind] BETWEEN 1 AND 6");
             table.HasCheckConstraint("CK_AiInteractions_Outcome", "[Outcome] BETWEEN 1 AND 2");
         });
 

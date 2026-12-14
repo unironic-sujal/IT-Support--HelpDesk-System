@@ -17,6 +17,9 @@ public enum AiInteractionKind
 
     /// <summary>An Assignee or Admin asked for a draft of a public reply.</summary>
     ReplyDraft = 5,
+
+    /// <summary>An Admin asked for the digest of the last days.</summary>
+    Digest = 6,
 }
 
 public enum AiInteractionOutcome
