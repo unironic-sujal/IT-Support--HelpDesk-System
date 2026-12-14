@@ -76,6 +76,7 @@ public class EndpointAccessTests
         "PUT /api/admin/catalog/sub-categories/{id:int} => role Admin",
         "PUT /api/admin/routing => role Admin",
         "PUT /api/admin/users/{id:int} => role Admin",
+        "PUT /api/requests/{id:int}/rating => signed-in",
     ];
 
     [Fact]
