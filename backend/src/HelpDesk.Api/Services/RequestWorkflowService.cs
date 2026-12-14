@@ -113,10 +113,10 @@ public sealed class RequestWorkflowService(
         }
 
         await SaveAsync(cancellationToken);
-        await notifier.StatusChangedAsync(request.Id, from, dto.Comment);
+        await notifier.StatusChangedAsync(request.Id, from, dto.Comment, actorId);
         if (startedHold)
         {
-            await notifier.ApprovalRequestedAsync(request.Id);
+            await notifier.ApprovalRequestedAsync(request.Id, actorId);
         }
 
         return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
@@ -161,7 +161,7 @@ public sealed class RequestWorkflowService(
         });
 
         await SaveAsync(cancellationToken);
-        await notifier.ReopenedAsync(request.Id, dto.Reason);
+        await notifier.ReopenedAsync(request.Id, dto.Reason, actorId);
         return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
     }
 
@@ -287,7 +287,7 @@ public sealed class RequestWorkflowService(
         }
 
         await SaveAsync(cancellationToken);
-        await notifier.AssignedAsync(request.Id);
+        await notifier.AssignedAsync(request.Id, actorId);
         return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
     }
 

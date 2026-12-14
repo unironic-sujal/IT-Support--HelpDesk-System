@@ -15,7 +15,8 @@ namespace HelpDesk.Api.Services.Notifications;
 /// after the change was saved, never throws, and never waits for the mail server, so an email problem cannot undo
 /// or fail the action. The calls do not take the caller's cancellation token: once the change is saved, the emails
 /// go out even if the caller hung up (US-13.1 AC4, US-13.4). Emails carry the reference, title, status, a link and
-/// the public comment of the change; internal notes, passwords and tokens never go in (US-13.2 AC6).
+/// the public comment of the change; internal notes, passwords and tokens never go in (US-13.2 AC6). Each email also
+/// leaves a line in the recipient's notification bell, except for the person who did the action.
 /// </summary>
 public interface IRequestNotifier
 {
@@ -27,33 +28,45 @@ public interface IRequestNotifier
     Task RequestCreatedAsync(int requestId);
 
     /// <summary>The status changed. A resolution goes to the Requester as the "resolved" email with the resolution comment.</summary>
-    Task StatusChangedAsync(int requestId, RequestStatus from, string? comment);
+    Task StatusChangedAsync(int requestId, RequestStatus from, string? comment, int? actorId = null);
 
-    Task ReopenedAsync(int requestId, string reason);
+    Task ReopenedAsync(int requestId, string reason, int? actorId = null);
 
     /// <summary>An Admin assigned or reassigned the request: the new Assignee and the Requester are told.</summary>
-    Task AssignedAsync(int requestId);
+    Task AssignedAsync(int requestId, int? actorId = null);
 
     /// <summary>An Assignee put the request on hold for approval: the Admin who decides is asked (US-9.7). The Requester already gets the status email.</summary>
-    Task ApprovalRequestedAsync(int requestId);
+    Task ApprovalRequestedAsync(int requestId, int? actorId = null);
 
     /// <summary>
     /// An approval was decided (US-13.3). The Requester is told the outcome with the reason. After an approval the new
     /// Assignee is told, or, when nobody was available, the Admins are alerted. After a decision on an Assignee's hold the
     /// Assignee is told.
     /// </summary>
-    Task ApprovalDecidedAsync(int requestId, int approvalId);
+    Task ApprovalDecidedAsync(int requestId, int approvalId, int? actorId = null);
 
     /// <summary>An approval waited 2 working days without a decision: the approver gets one reminder (US-9.6).</summary>
     Task ApprovalReminderAsync(int requestId, int approvalId);
+
+    /// <summary>
+    /// A comment or internal note was saved. In-app only, no email: a public comment tells the other side of the
+    /// conversation, an internal note tells the Assignee and nobody the Requester can see.
+    /// </summary>
+    Task CommentAddedAsync(int requestId, int commentId);
 }
 
 public sealed class RequestNotifier(
     AppDbContext db,
     IEmailOutbox outbox,
     IOptions<NotificationOptions> options,
+    TimeProvider clock,
     ILogger<RequestNotifier> logger) : IRequestNotifier
 {
+    /// <summary>The person who did the action of the call being prepared. They are not told about their own action.</summary>
+    private int? actor;
+
+    private readonly List<Notification> bell = [];
+
     public Task RequestCreatedAsync(int requestId) =>
         RunAsync("Created", requestId, async request =>
         {
@@ -79,9 +92,9 @@ public sealed class RequestNotifier(
             {
                 await NotifyAdminsAsync(request);
             }
-        });
+        }, byRequester: true);
 
-    public Task StatusChangedAsync(int requestId, RequestStatus from, string? comment) =>
+    public Task StatusChangedAsync(int requestId, RequestStatus from, string? comment, int? actorId = null) =>
         RunAsync("StatusChanged", requestId, request =>
         {
             var oldLabel = StatusTransitions.Label(from);
@@ -110,9 +123,9 @@ public sealed class RequestNotifier(
 
             Send("StatusChanged", request, request.Assignee, StatusChangedContent(request, oldLabel, newLabel, facts, quote));
             return Task.CompletedTask;
-        });
+        }, actorId);
 
-    public Task AssignedAsync(int requestId) =>
+    public Task AssignedAsync(int requestId, int? actorId = null) =>
         RunAsync("Assigned", requestId, request =>
         {
             if (request.Assignee is not null)
@@ -121,9 +134,9 @@ public sealed class RequestNotifier(
             }
 
             return Task.CompletedTask;
-        });
+        }, actorId);
 
-    public Task ReopenedAsync(int requestId, string reason) =>
+    public Task ReopenedAsync(int requestId, string reason, int? actorId = null) =>
         RunAsync("Reopened", requestId, request =>
         {
             var content = new EmailContent(
@@ -138,7 +151,7 @@ public sealed class RequestNotifier(
             Send("Reopened", request, request.Requester, content);
             Send("Reopened", request, request.Assignee, content);
             return Task.CompletedTask;
-        });
+        }, actorId);
 
     private EmailContent StatusChangedContent(
         Request request,
@@ -155,8 +168,8 @@ public sealed class RequestNotifier(
             Link(request),
             quote);
 
-    public Task ApprovalRequestedAsync(int requestId) =>
-        RunAsync("ApprovalRequested", requestId, request => SendApprovalRequestedAsync(request, includeRequester: false));
+    public Task ApprovalRequestedAsync(int requestId, int? actorId = null) =>
+        RunAsync("ApprovalRequested", requestId, request => SendApprovalRequestedAsync(request, includeRequester: false), actorId);
 
     public Task ApprovalReminderAsync(int requestId, int approvalId) =>
         RunAsync("ApprovalReminder", requestId, async request =>
@@ -186,7 +199,7 @@ public sealed class RequestNotifier(
             }
         });
 
-    public Task ApprovalDecidedAsync(int requestId, int approvalId) =>
+    public Task ApprovalDecidedAsync(int requestId, int approvalId, int? actorId = null) =>
         RunAsync("ApprovalDecided", requestId, async request =>
         {
             var approval = await db.RequestApprovals
@@ -250,6 +263,36 @@ public sealed class RequestNotifier(
             else
             {
                 await NotifyAdminsAsync(request);
+            }
+        }, actorId);
+
+    public Task CommentAddedAsync(int requestId, int commentId) =>
+        RunAsync("CommentAdded", requestId, async request =>
+        {
+            var comment = await db.RequestComments
+                .AsNoTracking()
+                .Include(item => item.Author)
+                .FirstOrDefaultAsync(item => item.Id == commentId && item.RequestId == requestId);
+            if (comment is null)
+            {
+                return;
+            }
+
+            actor = comment.AuthorId;
+            var author = comment.Author?.FullName ?? "Someone";
+            var byRequester = comment.AuthorId == request.RequesterId;
+            var title = comment.IsInternal ? $"{author} added an internal note" : byRequester ? $"{author} replied" : $"{author} commented";
+
+            // An internal note never reaches the Requester. A reply from the Requester goes to the Assignee, support's goes to the Requester.
+            var recipients = new List<ApplicationUser?> { request.Assignee };
+            if (!comment.IsInternal && !byRequester)
+            {
+                recipients.Add(request.Requester);
+            }
+
+            foreach (var recipient in recipients.Where(item => item is not null).DistinctBy(item => item!.Id))
+            {
+                Record("CommentAdded", request, recipient, title, Clip(comment.Body, 200));
             }
         });
 
@@ -392,7 +435,7 @@ public sealed class RequestNotifier(
         }
     }
 
-    private async Task RunAsync(string name, int requestId, Func<Request, Task> compose)
+    private async Task RunAsync(string name, int requestId, Func<Request, Task> compose, int? actorId = null, bool byRequester = false)
     {
         try
         {
@@ -405,6 +448,7 @@ public sealed class RequestNotifier(
 
             if (request is not null)
             {
+                actor = byRequester ? request.RequesterId : actorId;
                 await compose(request);
             }
         }
@@ -412,12 +456,77 @@ public sealed class RequestNotifier(
         {
             logger.LogError(exception, "Emails for {Event} on request {RequestId} could not be prepared", name, requestId);
         }
+        finally
+        {
+            await SaveBellAsync(name, requestId);
+            actor = null;
+        }
+    }
+
+    /// <summary>Saves the bell lines the call queued. A failure is logged and never reaches the caller.</summary>
+    private async Task SaveBellAsync(string name, int requestId)
+    {
+        if (bell.Count == 0)
+        {
+            return;
+        }
+
+        var lines = bell.ToList();
+        bell.Clear();
+        try
+        {
+            db.Notifications.AddRange(lines);
+            await db.SaveChangesAsync();
+        }
+        catch (Exception exception)
+        {
+            foreach (var line in lines)
+            {
+                db.Entry(line).State = EntityState.Detached;
+            }
+
+            logger.LogError(exception, "Notifications for {Event} on request {RequestId} could not be saved", name, requestId);
+        }
+    }
+
+    /// <summary>Leaves one line in a person's bell. The person who did the action, and anyone who cannot sign in, get none.</summary>
+    private void Record(string name, Request request, ApplicationUser? recipient, string title, string? body)
+    {
+        if (recipient is null || !recipient.IsActive || recipient.Id == actor)
+        {
+            return;
+        }
+
+        bell.Add(new Notification
+        {
+            UserId = recipient.Id,
+            Type = name,
+            Title = Clip(title, 150)!,
+            Body = Clip(body, 300),
+            RequestId = request.Id,
+            Reference = request.Reference,
+            RequestTitle = Clip(request.Title, 200),
+            CreatedAt = clock.GetUtcNow(),
+        });
+    }
+
+    private static string? Clip(string? text, int max)
+    {
+        var clean = text?.Trim();
+        return clean is { Length: > 0 } && clean.Length > max ? clean[..(max - 1)].TrimEnd() + "…" : clean;
     }
 
     /// <summary>Queues one email. A missing or inactive recipient is skipped; one bad recipient never stops the rest.</summary>
     private void Send(string name, Request request, ApplicationUser? recipient, EmailContent content)
     {
-        if (recipient is null || !recipient.IsActive || string.IsNullOrWhiteSpace(recipient.Email))
+        if (recipient is null || !recipient.IsActive)
+        {
+            return;
+        }
+
+        Record(name, request, recipient, content.Heading, content.Intro);
+
+        if (string.IsNullOrWhiteSpace(recipient.Email))
         {
             return;
         }
