@@ -27,6 +27,9 @@ public sealed class RuleBasedAiProvider : IAiProvider
         return Task.FromResult(string.Join('\n', lines));
     }
 
+    public Task<IntakeTurn> IntakeTurnAsync(IntakeRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(RuleBasedIntake.Run(request));
+
     public Task<ReasonCheck> CheckReasonAsync(AiRequest request, CancellationToken cancellationToken)
     {
         var reason = AiText.Clean(request.Text);
