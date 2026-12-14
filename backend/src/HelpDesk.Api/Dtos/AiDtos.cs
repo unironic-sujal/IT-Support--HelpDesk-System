@@ -66,6 +66,21 @@ public sealed record PrioritySuggestionDto(
     long? InteractionId,
     string? Note);
 
+/// <summary>
+/// A short summary of a request's conversation for a member of staff: up to three plain lines. MessageCount is how many messages
+/// it is based on (the last 30 at most). Source is "ai" or "basic" and Label says so.
+/// </summary>
+public sealed record CatchUpDto(IReadOnlyList<string> Lines, int MessageCount, string Source, string Label, long InteractionId);
+
+/// <summary>What the member of staff wants the reply to say, in a few words. Optional.</summary>
+public sealed record ReplyDraftDto(string? Hint);
+
+/// <summary>
+/// A draft of a public reply, ready for the member of staff to read and change: a greeting, a body and a sign-off. Nothing is
+/// sent. InteractionId is sent back when the reply is posted, so the use of the draft can be counted.
+/// </summary>
+public sealed record ReplyDraftAnswerDto(string Text, string Source, string Label, long InteractionId);
+
 /// <summary>Which AI features are switched on, so the screens only offer the ones that work.</summary>
 public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion, bool Workbench);
 

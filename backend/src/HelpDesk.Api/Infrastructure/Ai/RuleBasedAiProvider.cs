@@ -33,6 +33,12 @@ public sealed class RuleBasedAiProvider : IAiProvider
     public Task<IReadOnlyList<string>> ExplainAssigneeChoiceAsync(AssigneeExplainRequest request, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<string>>(request.Candidates.Select(candidate => AssigneeReasons.Describe(candidate, request.Days)).ToList());
 
+    public Task<IReadOnlyList<string>> CatchUpAsync(ThreadRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(ThreadTemplates.CatchUp(request));
+
+    public Task<string> DraftReplyAsync(ReplyDraftRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(ThreadTemplates.ReplyDraft(request));
+
     public Task<UrgencyCues> ReadUrgencyAsync(UrgencyRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(UrgencyKeywords.Read(request.Text));
 

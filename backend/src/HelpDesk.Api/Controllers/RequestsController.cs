@@ -21,6 +21,7 @@ public sealed class RequestsController(
     IAiInteractionLog aiInteractions,
     IAssigneeSuggestionService suggestions,
     IPrioritySuggestionService prioritySuggestions,
+    IThreadAssistService threadAssist,
     ICurrentUser currentUser,
     ILogger<RequestsController> logger) : ControllerBase
 {
@@ -168,6 +169,27 @@ public sealed class RequestsController(
     public async Task<ActionResult<CommentDto>> AddComment(int id, [FromBody] AddCommentDto dto, CancellationToken cancellationToken)
     {
         var created = await comments.AddAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken);
+
+        // Only a public reply counts as the use of a draft: an internal note is never one.
+        if (!dto.IsInternal)
+        {
+            await CountUseAsync(dto.DraftInteractionId, AiInteractionKind.ReplyDraft, id, cancellationToken);
+        }
+
         return CreatedAtAction(nameof(GetComments), new { id }, created);
     }
+
+    /// <summary>A short summary of the conversation, internal notes included. Assignee or Admin only. Nothing is changed.</summary>
+    [HttpGet("{id:int}/catch-up")]
+    [EnableRateLimiting(SecurityServiceCollectionExtensions.AiRateLimitPolicy)]
+    [ProducesResponseType<CatchUpDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<CatchUpDto>> GetCatchUp(int id, CancellationToken cancellationToken) =>
+        Ok(await threadAssist.CatchUpAsync(currentUser.Id, currentUser.Role, id, cancellationToken));
+
+    /// <summary>A draft of a public reply to the Requester, written from the public conversation only. Assignee or Admin only. Nothing is sent.</summary>
+    [HttpPost("{id:int}/reply-draft")]
+    [EnableRateLimiting(SecurityServiceCollectionExtensions.AiRateLimitPolicy)]
+    [ProducesResponseType<ReplyDraftAnswerDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ReplyDraftAnswerDto>> DraftReply(int id, [FromBody] ReplyDraftDto dto, CancellationToken cancellationToken) =>
+        Ok(await threadAssist.DraftReplyAsync(currentUser.Id, currentUser.Role, id, dto.Hint, cancellationToken));
 }

@@ -55,3 +55,14 @@ public sealed class IntakeDtoValidator : AbstractValidator<IntakeDto>
             .WithMessage("The interaction id is not valid.");
     }
 }
+
+public sealed class ReplyDraftDtoValidator : AbstractValidator<ReplyDraftDto>
+{
+    public const int MaximumHintLength = 300;
+
+    public ReplyDraftDtoValidator()
+    {
+        RuleFor(dto => dto.Hint)
+            .MaximumLength(MaximumHintLength).WithMessage($"What the reply should say can be at most {MaximumHintLength} characters.");
+    }
+}

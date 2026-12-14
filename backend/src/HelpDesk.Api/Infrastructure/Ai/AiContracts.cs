@@ -32,6 +32,23 @@ public sealed record UrgencyRequest(string Text, string SubCategory);
 /// </summary>
 public sealed record UrgencyCues(bool BlocksWork, bool AffectsMany, bool HasDeadline, bool HasWorkaround);
 
+/// <summary>Who wrote a message on a request. An internal note is for support staff only.</summary>
+public enum ThreadVoice
+{
+    Requester,
+    Support,
+    InternalNote,
+}
+
+/// <summary>One message of a request's conversation. When is a date and time in UTC; the text is already redacted.</summary>
+public sealed record ThreadMessage(ThreadVoice Voice, string When, string Text);
+
+/// <summary>A request and its conversation as a model sees them: redacted, oldest message first.</summary>
+public sealed record ThreadRequest(string Title, string Description, string Status, string SubCategory, IReadOnlyList<ThreadMessage> Messages);
+
+/// <summary>A conversation to answer, and what the member of staff wants the reply to say (redacted, may be empty).</summary>
+public sealed record ReplyDraftRequest(ThreadRequest Thread, string? Hint);
+
 /// <summary>One message of an intake conversation. The text is already redacted.</summary>
 public sealed record IntakeMessage(bool FromUser, string Text);
 
@@ -71,6 +88,12 @@ public interface IAiProvider
 
     /// <summary>Whether the text says the work is blocked, that many people are affected, that there is a deadline or that a workaround exists.</summary>
     Task<UrgencyCues> ReadUrgencyAsync(UrgencyRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Up to three short lines that bring a member of staff up to date on a request's conversation.</summary>
+    Task<IReadOnlyList<string>> CatchUpAsync(ThreadRequest request, CancellationToken cancellationToken);
+
+    /// <summary>The body of a public reply to the Requester: no greeting and no sign-off, which the caller adds.</summary>
+    Task<string> DraftReplyAsync(ReplyDraftRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>What the rest of the application uses. It never throws because of the provider.</summary>
@@ -85,4 +108,8 @@ public interface IAiService
     Task<AiResult<IReadOnlyList<string>>> ExplainAssigneeChoiceAsync(AssigneeExplainRequest request, CancellationToken cancellationToken = default);
 
     Task<AiResult<UrgencyCues>> ReadUrgencyAsync(UrgencyRequest request, CancellationToken cancellationToken = default);
+
+    Task<AiResult<IReadOnlyList<string>>> CatchUpAsync(ThreadRequest request, CancellationToken cancellationToken = default);
+
+    Task<AiResult<string>> DraftReplyAsync(ReplyDraftRequest request, CancellationToken cancellationToken = default);
 }
