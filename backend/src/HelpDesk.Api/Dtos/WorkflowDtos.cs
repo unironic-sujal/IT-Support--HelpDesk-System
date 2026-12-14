@@ -20,7 +20,11 @@ public sealed record RatingDto(int Score, string? Comment, DateTimeOffset RatedA
 public sealed record ChangePriorityDto(Priority Priority, string Reason, string? RowVersion);
 
 /// <summary>An Admin gives the request to this Assignee (US-8.4).</summary>
-public sealed record AssignRequestDto(int AssigneeId, string? RowVersion);
+/// <summary>
+/// An Admin gives the request to this Assignee (US-8.4). SuggestionInteractionId is sent only when the Assignee is the one the
+/// suggestion picked, so the use of the suggestion can be counted. It never changes who is assigned.
+/// </summary>
+public sealed record AssignRequestDto(int AssigneeId, string? RowVersion, long? SuggestionInteractionId = null);
 
 public sealed record AddCommentDto(string Body, bool IsInternal);
 

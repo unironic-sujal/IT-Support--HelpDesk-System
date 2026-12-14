@@ -46,6 +46,7 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IRatingService, RatingService>();
 builder.Services.AddScoped<IAiInteractionLog, AiInteractionLog>();
 builder.Services.AddScoped<IIntakeService, IntakeService>();
+builder.Services.AddScoped<IAssigneeSuggestionService, AssigneeSuggestionService>();
 builder.Services.AddSingleton<IAiFeatures, AiFeatures>();
 builder.Services.AddScoped<IUserAdminService, UserAdminService>();
 builder.Services.AddHostedService<ApprovalReminderWorker>();
