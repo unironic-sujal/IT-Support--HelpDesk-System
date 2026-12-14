@@ -354,6 +354,132 @@ public class AiServiceTests
         Assert.Equal(2, result.Value.Count);
     }
 
+    private static ThreadRequest Thread(string text = "It still does not boot. Mail me on [EMAIL_1].") => new(
+        "Laptop will not boot",
+        "Black screen after the update.",
+        "In Progress",
+        "Hardware",
+        [new ThreadMessage(ThreadVoice.Requester, "2026-12-01 09:00", text)]);
+
+    private static Mock<IAiProvider> ProviderCatchingUp(params string[] lines)
+    {
+        var provider = new Mock<IAiProvider>();
+        provider.Setup(p => p.CatchUpAsync(It.IsAny<ThreadRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(lines);
+        return provider;
+    }
+
+    private static Mock<IAiProvider> ProviderDrafting(string reply)
+    {
+        var provider = new Mock<IAiProvider>();
+        provider.Setup(p => p.DraftReplyAsync(It.IsAny<ReplyDraftRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(reply);
+        return provider;
+    }
+
+    [Fact]
+    public async Task Catch_up_lines_from_a_model_are_returned_when_they_are_plain_and_use_known_placeholders()
+    {
+        var result = await CreateSut(ProviderCatchingUp("The requester cannot boot it.", "Reach them on [EMAIL_1].")).CatchUpAsync(Thread());
+
+        Assert.False(result.IsFallback);
+        Assert.Equal(2, result.Value.Count);
+    }
+
+    [Theory]
+    [InlineData("<b>Bold</b> line.")]
+    [InlineData("Write to [EMAIL_7] now.")]
+    [InlineData("Regards, [Your name]")]
+    [InlineData("")]
+    public async Task A_catch_up_line_with_markup_an_invented_placeholder_or_nothing_uses_the_fallback(string line)
+    {
+        var result = await CreateSut(ProviderCatchingUp("Fine line.", line)).CatchUpAsync(Thread());
+
+        Assert.True(result.IsFallback);
+        Assert.StartsWith("1 message so far", result.Value[0]);
+    }
+
+    [Fact]
+    public async Task No_catch_up_lines_or_more_than_three_use_the_fallback()
+    {
+        Assert.True((await CreateSut(ProviderCatchingUp()).CatchUpAsync(Thread())).IsFallback);
+        Assert.True((await CreateSut(ProviderCatchingUp("a.", "b.", "c.", "d.")).CatchUpAsync(Thread())).IsFallback);
+        Assert.False((await CreateSut(ProviderCatchingUp("a.", "b.", "c.")).CatchUpAsync(Thread())).IsFallback);
+    }
+
+    [Fact]
+    public async Task The_thread_is_cleaned_and_capped_before_a_provider_sees_it()
+    {
+        ThreadRequest? seen = null;
+        var provider = new Mock<IAiProvider>();
+        provider.Setup(p => p.CatchUpAsync(It.IsAny<ThreadRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((ThreadRequest request, CancellationToken _) => seen = request)
+            .ReturnsAsync(["A line."]);
+        var messages = Enumerable.Range(1, 40).Select(number => new ThreadMessage(ThreadVoice.Support, "2026-12-01 09:00", $"Message\u200B {number}\u0007")).ToList();
+        messages.Add(new ThreadMessage(ThreadVoice.Support, "2026-12-01 09:00", "   "));
+
+        await CreateSut(provider).CatchUpAsync(new ThreadRequest("T", "D", "New", "Hardware", messages));
+
+        Assert.Equal(30, seen!.Messages.Count);
+        Assert.Equal("Message 11", seen.Messages[0].Text);
+        Assert.Equal("Message 40", seen.Messages[^1].Text);
+    }
+
+    [Fact]
+    public async Task A_draft_from_a_model_is_returned_when_it_is_plain_and_uses_known_placeholders()
+    {
+        var result = await CreateSut(ProviderDrafting("Thanks. I will mail [EMAIL_1] today.")).DraftReplyAsync(new ReplyDraftRequest(Thread(), "say we will mail"));
+
+        Assert.False(result.IsFallback);
+        Assert.Equal("Thanks. I will mail [EMAIL_1] today.", result.Value);
+    }
+
+    [Fact]
+    public async Task A_placeholder_from_the_staff_note_is_known_too()
+    {
+        var result = await CreateSut(ProviderDrafting("Thanks, [NAME_2] will call you.")).DraftReplyAsync(new ReplyDraftRequest(Thread("Hello"), "[NAME_2] will call"));
+
+        Assert.False(result.IsFallback);
+    }
+
+    [Theory]
+    [InlineData("<script>alert(1)</script>")]
+    [InlineData("Dear [Your name], thanks.")]
+    [InlineData("Write to [EMAIL_9].")]
+    [InlineData("")]
+    public async Task A_draft_with_markup_an_invented_placeholder_or_nothing_uses_the_fallback(string reply)
+    {
+        var result = await CreateSut(ProviderDrafting(reply)).DraftReplyAsync(new ReplyDraftRequest(Thread(), "ask for a photo"));
+
+        Assert.True(result.IsFallback);
+        Assert.Equal("Thanks for your request. Ask for a photo.", result.Value);
+    }
+
+    [Fact]
+    public async Task A_draft_over_the_length_limit_uses_the_fallback()
+    {
+        var result = await CreateSut(ProviderDrafting(new string('a', 1201))).DraftReplyAsync(new ReplyDraftRequest(Thread(), null));
+
+        Assert.True(result.IsFallback);
+        Assert.Equal(ThreadTemplates.GenericReply, result.Value);
+    }
+
+    [Fact]
+    public async Task The_staff_note_is_cleaned_and_capped_and_a_blank_one_is_dropped()
+    {
+        var requests = new List<ReplyDraftRequest>();
+        var provider = new Mock<IAiProvider>();
+        provider.Setup(p => p.DraftReplyAsync(It.IsAny<ReplyDraftRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((ReplyDraftRequest request, CancellationToken _) => requests.Add(request))
+            .ReturnsAsync("A reply.");
+        var sut = CreateSut(provider);
+
+        await sut.DraftReplyAsync(new ReplyDraftRequest(Thread(), "ask\u200B " + new string('x', 400)));
+        await sut.DraftReplyAsync(new ReplyDraftRequest(Thread(), "   "));
+
+        Assert.Equal(300, requests[0].Hint!.Length);
+        Assert.StartsWith("ask xxx", requests[0].Hint);
+        Assert.Null(requests[1].Hint);
+    }
+
     private static UrgencyRequest Urgency(string text = "My laptop will not start and my whole team is waiting.") => new(text, "Hardware");
 
     [Fact]

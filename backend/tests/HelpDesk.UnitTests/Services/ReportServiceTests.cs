@@ -336,12 +336,17 @@ public class ReportServiceTests
             new AiInteraction { Kind = AiInteractionKind.AssigneeSuggestion, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-1) },
             new AiInteraction { Kind = AiInteractionKind.PrioritySuggestion, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Used, CreatedAt = now.AddDays(-1) },
             new AiInteraction { Kind = AiInteractionKind.PrioritySuggestion, UserId = Asha, Provider = "RuleBased", IsFallback = true, Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-2) },
-            new AiInteraction { Kind = AiInteractionKind.PrioritySuggestion, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-45) });
+            new AiInteraction { Kind = AiInteractionKind.PrioritySuggestion, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-45) },
+            new AiInteraction { Kind = AiInteractionKind.CatchUp, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-1) },
+            new AiInteraction { Kind = AiInteractionKind.CatchUp, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-3) },
+            new AiInteraction { Kind = AiInteractionKind.CatchUp, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-60) },
+            new AiInteraction { Kind = AiInteractionKind.ReplyDraft, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Used, CreatedAt = now.AddDays(-2) },
+            new AiInteraction { Kind = AiInteractionKind.ReplyDraft, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-2) });
         await host.Db.SaveChangesAsync();
 
         var usage = (await DashboardAsync(host)).AiUsage;
 
-        Assert.Equal(new AiUsageDto(30, true, 3, 1, true, 2, 1, true, 2, 1), usage);
+        Assert.Equal(new AiUsageDto(30, true, 3, 1, true, 2, 1, true, 2, 1, 2, 2, 1), usage);
     }
 
     [Fact]
@@ -364,6 +369,6 @@ public class ReportServiceTests
 
         var usage = (await reports.GetDashboardAsync(default)).AiUsage;
 
-        Assert.Equal(new AiUsageDto(30, false, 0, 0, false, 0, 0, true, 0, 0), usage);
+        Assert.Equal(new AiUsageDto(30, false, 0, 0, false, 0, 0, true, 0, 0, 0, 0, 0), usage);
     }
 }
