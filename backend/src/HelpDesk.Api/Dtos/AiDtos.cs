@@ -54,3 +54,37 @@ public sealed record IntakeAnswerDto(
 
 /// <summary>Which AI features are switched on, so the screens only offer the ones that work.</summary>
 public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion);
+
+/// <summary>
+/// One Assignee as the suggestion ranks them. Rank 1 is the best fit. IsRecommended marks the pick: only an available Assignee who
+/// is linked to the sub-category and does not already hold the request can be picked. Reason is a sentence made from the numbers,
+/// given for the first few candidates only. AverageRating is null until there are enough ratings to mean something.
+/// </summary>
+public sealed record AssigneeSuggestionDto(
+    int AssigneeId,
+    string FullName,
+    int Rank,
+    bool IsRecommended,
+    bool IsCurrent,
+    bool IsAvailable,
+    bool LinkedToSubCategory,
+    int OpenRequests,
+    int OverdueRequests,
+    int ResolvedSimilar,
+    int RatingCount,
+    double? AverageRating,
+    string? Reason);
+
+/// <summary>
+/// The ranking for one request. The order and the pick are decided by the code from workload, overdue work, similar requests
+/// resolved and ratings; the AI only words the reasons. Source is "ai" or "basic", and Label says so (US-11.1 AC8).
+/// InteractionId is sent back when the Admin assigns the pick, so its use can be counted.
+/// </summary>
+public sealed record AssigneeSuggestionsDto(
+    IReadOnlyList<AssigneeSuggestionDto> Candidates,
+    int? RecommendedAssigneeId,
+    string Source,
+    string Label,
+    long? InteractionId,
+    int WindowDays,
+    string? Note);

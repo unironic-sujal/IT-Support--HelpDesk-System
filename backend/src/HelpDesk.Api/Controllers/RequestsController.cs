@@ -2,9 +2,11 @@ using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Infrastructure.Auth;
+using HelpDesk.Api.Infrastructure.Security;
 using HelpDesk.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace HelpDesk.Api.Controllers;
 
@@ -17,6 +19,7 @@ public sealed class RequestsController(
     IApprovalDecisionService approvals,
     IRatingService ratings,
     IAiInteractionLog aiInteractions,
+    IAssigneeSuggestionService suggestions,
     ICurrentUser currentUser,
     ILogger<RequestsController> logger) : ControllerBase
 {
@@ -26,28 +29,28 @@ public sealed class RequestsController(
     public async Task<ActionResult<RequestDetailDto>> Create([FromBody] CreateRequestDto dto, CancellationToken cancellationToken)
     {
         var created = await requests.CreateAsync(currentUser.Id, dto, cancellationToken);
-        await CountAssistantDraftAsync(dto, created.Id, cancellationToken);
+        await CountUseAsync(dto.AssistantInteractionId, AiInteractionKind.Intake, created.Id, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
     /// <summary>
-    /// A request raised from a draft the assistant made is counted as such. The count is only for the dashboard, so a failure
-    /// here is logged and never turns a request that was saved into an error.
+    /// AI help that was followed (a draft raised as a request, a suggested Assignee given the request) is counted as used. The count
+    /// is only for the dashboard, so a failure here is logged and never turns an action that was saved into an error.
     /// </summary>
-    private async Task CountAssistantDraftAsync(CreateRequestDto dto, int requestId, CancellationToken cancellationToken)
+    private async Task CountUseAsync(long? interactionId, AiInteractionKind kind, int requestId, CancellationToken cancellationToken)
     {
-        if (dto.AssistantInteractionId is not { } interactionId)
+        if (interactionId is not { } id)
         {
             return;
         }
 
         try
         {
-            await aiInteractions.MarkUsedAsync(interactionId, currentUser.Id, AiInteractionKind.Intake, requestId, cancellationToken);
+            await aiInteractions.MarkUsedAsync(id, currentUser.Id, kind, requestId, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogWarning(exception, "Counting an assistant draft failed for request {RequestId}.", requestId);
+            logger.LogWarning(exception, "Counting the use of AI help ({Kind}) failed for request {RequestId}.", kind, requestId);
         }
     }
 
@@ -119,8 +122,19 @@ public sealed class RequestsController(
 
     [HttpPost("{id:int}/assign")]
     [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<RequestDetailDto>> Assign(int id, [FromBody] AssignRequestDto dto, CancellationToken cancellationToken) =>
-        Ok(await workflow.AssignAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
+    public async Task<ActionResult<RequestDetailDto>> Assign(int id, [FromBody] AssignRequestDto dto, CancellationToken cancellationToken)
+    {
+        var assigned = await workflow.AssignAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken);
+        await CountUseAsync(dto.SuggestionInteractionId, AiInteractionKind.AssigneeSuggestion, id, cancellationToken);
+        return Ok(assigned);
+    }
+
+    /// <summary>The Assignees ranked for this request, with the pick and a reason for each of the first few. Admin only. Nothing is assigned.</summary>
+    [HttpGet("{id:int}/assignee-suggestions")]
+    [EnableRateLimiting(SecurityServiceCollectionExtensions.AiRateLimitPolicy)]
+    [ProducesResponseType<AssigneeSuggestionsDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AssigneeSuggestionsDto>> GetAssigneeSuggestions(int id, CancellationToken cancellationToken) =>
+        Ok(await suggestions.SuggestAsync(currentUser.Id, currentUser.Role, id, cancellationToken));
 
     [HttpPost("{id:int}/approve")]
     [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
