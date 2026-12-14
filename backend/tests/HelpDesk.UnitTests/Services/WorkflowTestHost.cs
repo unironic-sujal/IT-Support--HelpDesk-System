@@ -76,6 +76,7 @@ public sealed class WorkflowTestHost
         Workflow = new RequestWorkflowService(db, Requests, approvalService, settings, clock, notifier);
         Approvals = new ApprovalDecisionService(db, Requests, assignment, settings, clock, notifier);
         Comments = new CommentService(db, clock, notifier);
+        Ratings = new RatingService(db, Requests, clock, notifier);
         Reports = new ReportService(db, settings, clock);
         Storage = new InMemoryStorage();
         Attachments = new AttachmentService(db, Storage, settings, clock, NullLogger<AttachmentService>.Instance);
@@ -96,6 +97,8 @@ public sealed class WorkflowTestHost
     public ApprovalDecisionService Approvals { get; }
 
     public CommentService Comments { get; }
+
+    public RatingService Ratings { get; }
 
     public ApprovalReminderService Reminders { get; }
 

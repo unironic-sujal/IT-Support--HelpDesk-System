@@ -73,11 +73,11 @@ public class RequestPermissionsTests
     }
 
     [Fact]
-    public void The_requester_can_reopen_their_resolved_request_and_do_nothing_else()
+    public void The_requester_can_reopen_rate_and_comment_on_their_resolved_request_and_do_nothing_else()
     {
         var actions = RequestPermissions.ActionsFor(State(RequestStatus.Resolved, resolution: ResolutionType.Completed), Ravi, Roles.Requester);
 
-        Assert.Equal(new[] { RequestAction.Reopen, RequestAction.Comment }, actions);
+        Assert.Equal(new[] { RequestAction.Reopen, RequestAction.Rate, RequestAction.Comment }, actions);
     }
 
     [Fact]
