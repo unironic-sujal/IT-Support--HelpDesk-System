@@ -26,6 +26,7 @@ public class EndpointAccessTests
         "GET /api/admin/users/summary => role Admin",
         "GET /api/admin/users/{id:int} => role Admin",
         "GET /api/admin/users/{id:int}/audit => role Admin",
+        "GET /api/ai/features => signed-in",
         "GET /api/approvals/pending => signed-in",
         "GET /api/approvals/summary => signed-in",
         "GET /api/attachments/rules => signed-in",
