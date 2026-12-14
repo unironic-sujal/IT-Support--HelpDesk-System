@@ -26,17 +26,25 @@ export interface Scenario {
   assigneeName: string;
 }
 
-/** Raises a Hardware (or Outage) request as Ravi. It is assigned automatically; the scenario holds the Assignee's token. */
+/**
+ * Raises a Hardware (or Outage) request as Ravi. It is assigned automatically; the scenario holds the Assignee's token.
+ * A test that cares what the request says passes its own description.
+ */
 export async function raiseAssigned(
   request: APIRequestContext,
   ipBase: string,
   kind: 'hardware' | 'outage' = 'hardware',
+  description?: string,
 ): Promise<Scenario> {
   const requester = bearer(await loginAs(request, users.requester, `${ipBase}.1`));
   const body =
     kind === 'hardware'
-      ? validHardwareRequest(`Workflow check ${Date.now()}`)
-      : { title: `Outage check ${Date.now()}`, description: 'Nobody in the office can send mail.', subCategoryId: SubCategory.Outage };
+      ? { ...validHardwareRequest(`Workflow check ${Date.now()}`), ...(description ? { description } : {}) }
+      : {
+          title: `Outage check ${Date.now()}`,
+          description: description ?? 'Nobody in the office can send mail.',
+          subCategoryId: SubCategory.Outage,
+        };
 
   const response = await request.post(`${apiUrl}/api/requests`, { headers: requester, data: body });
   expect(response.status()).toBe(201);

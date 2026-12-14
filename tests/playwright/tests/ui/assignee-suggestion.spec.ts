@@ -69,5 +69,6 @@ test.describe('Assignee suggestion on the request page', () => {
     await expect(page.getByTestId('dashboard-ai-usage-text')).toContainText('AI help (30d)');
     await expect(page.getByTestId('dashboard-ai-usage-text')).toContainText('chat draft');
     await expect(page.getByTestId('dashboard-ai-usage-text')).toContainText('suggestion');
+    await expect(page.getByTestId('dashboard-ai-usage-text')).toContainText('priority suggestion');
   });
 });
