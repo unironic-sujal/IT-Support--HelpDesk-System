@@ -36,6 +36,7 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
   averageResolveWindowDays: 30,
   approvalReminderAfterWorkingDays: 2,
   satisfaction: { average: 4.5, count: 2, windowDays: 30 },
+  aiUsage: { windowDays: 30, intakeEnabled: true, intakeDrafts: 8, intakeUsed: 5, suggestionsEnabled: true, suggestions: 1, suggestionsUsed: 1 },
   ...over,
 });
 
@@ -187,6 +188,21 @@ describe('DashboardPage', () => {
     TestBed.resetTestingModule();
     const none = await render({ dashboard: dashboard({ satisfaction: { average: null, count: 0, windowDays: 30 } }) });
     expect(text(none.element, 'dashboard-satisfaction-text')).toBe('Satisfaction (30d): no ratings yet');
+  });
+
+  it('shows how much the AI help was used, only for the features that are on, and nothing when both are off', async () => {
+    const both = await render();
+    expect(text(both.element, 'dashboard-ai-usage-text')).toBe('AI help (30d): 8 chat drafts, 5 raised · 1 suggestion, 1 followed');
+
+    TestBed.resetTestingModule();
+    const chatOnly = await render({
+      dashboard: dashboard({ aiUsage: { windowDays: 30, intakeEnabled: true, intakeDrafts: 1, intakeUsed: 0, suggestionsEnabled: false, suggestions: 0, suggestionsUsed: 0 } }),
+    });
+    expect(text(chatOnly.element, 'dashboard-ai-usage-text')).toBe('AI help (30d): 1 chat draft, 0 raised');
+
+    TestBed.resetTestingModule();
+    const off = await render({ dashboard: dashboard({ aiUsage: null }) });
+    expect(off.element.querySelector('[data-testid="dashboard-ai-usage-text"]')).toBeNull();
   });
 
   it('shows the volume report with a completion rate and a row per sub-category', async () => {
