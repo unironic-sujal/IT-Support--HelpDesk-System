@@ -11,7 +11,8 @@ public sealed record CreateRequestDto(
     string? TargetSystem,
     decimal? VpnDurationMonths = null,
     DateOnly? VpnStartDate = null,
-    string? VpnReason = null);
+    string? VpnReason = null,
+    long? AssistantInteractionId = null);
 
 public sealed record RequestListItemDto(
     int Id,
