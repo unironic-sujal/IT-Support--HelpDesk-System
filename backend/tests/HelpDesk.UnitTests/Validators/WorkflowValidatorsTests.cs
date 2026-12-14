@@ -95,4 +95,24 @@ public class WorkflowValidatorsTests
         Assert.True(validator.Validate(new AddCommentDto(new string('a', 2000), false)).IsValid);
         Assert.False(validator.Validate(new AddCommentDto(new string('a', 2001), false)).IsValid);
     }
+
+    [Fact]
+    public void A_reply_that_began_as_a_draft_carries_its_id()
+    {
+        var validator = new AddCommentDtoValidator();
+
+        Assert.True(validator.Validate(new AddCommentDto("Hello", false, 12)).IsValid);
+        Assert.Contains(validator.Validate(new AddCommentDto("Hello", false, 0)).Errors, error => error.PropertyName == "DraftInteractionId");
+        Assert.Contains(validator.Validate(new AddCommentDto("Hello", false, -5)).Errors, error => error.PropertyName == "DraftInteractionId");
+    }
+
+    [Fact]
+    public void A_note_for_the_draft_is_optional_and_at_most_300_characters()
+    {
+        var validator = new ReplyDraftDtoValidator();
+
+        Assert.True(validator.Validate(new ReplyDraftDto(null)).IsValid);
+        Assert.True(validator.Validate(new ReplyDraftDto(new string('a', 300))).IsValid);
+        Assert.False(validator.Validate(new ReplyDraftDto(new string('a', 301))).IsValid);
+    }
 }

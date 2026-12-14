@@ -461,6 +461,64 @@ public class GeminiAiProviderTests
         Assert.DoesNotContain(Key, handler.Body);
     }
 
+    private static ThreadRequest Thread() => new(
+        "Laptop will not boot",
+        "Black screen.",
+        "In Progress",
+        "Hardware",
+        [new ThreadMessage(ThreadVoice.Requester, "2026-12-01 09:00", "Still broken.")]);
+
+    [Fact]
+    public async Task Catch_up_lines_are_read_cleaned_and_limited_to_three_by_the_schema()
+    {
+        var (sut, handler) = Create(_ => Answer("""{"lines": ["Cannot boot.\u200B", " Asked to restart. ", ""]}"""));
+
+        var lines = await sut.CatchUpAsync(Thread(), CancellationToken.None);
+
+        Assert.Equal(["Cannot boot.", "Asked to restart."], lines);
+        using var body = JsonDocument.Parse(handler.Body!);
+        var schema = body.RootElement.GetProperty("generationConfig").GetProperty("responseSchema").GetProperty("properties").GetProperty("lines");
+        Assert.Equal(1, schema.GetProperty("minItems").GetInt32());
+        Assert.Equal(3, schema.GetProperty("maxItems").GetInt32());
+        Assert.DoesNotContain(Key, handler.Body);
+    }
+
+    [Theory]
+    [InlineData("""{"other": []}""")]
+    [InlineData("""{"lines": "text"}""")]
+    [InlineData("""{"lines": [1]}""")]
+    public async Task Catch_up_answers_that_are_not_the_agreed_shape_are_refused(string json)
+    {
+        var (sut, _) = Create(_ => Answer(json));
+
+        await Assert.ThrowsAsync<AiProviderException>(() => sut.CatchUpAsync(Thread(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_reply_is_read_and_keeps_its_paragraphs()
+    {
+        var (sut, handler) = Create(_ => Answer("""{"reply": "Thanks for the details.\n\nPlease restart it."}"""));
+
+        var reply = await sut.DraftReplyAsync(new ReplyDraftRequest(Thread(), "ask to restart"), CancellationToken.None);
+
+        Assert.Equal("Thanks for the details.\nPlease restart it.", reply);
+        using var body = JsonDocument.Parse(handler.Body!);
+        var data = body.RootElement.GetProperty("contents")[0].GetProperty("parts")[0].GetProperty("text").GetString()!;
+        Assert.Contains("ask to restart", data);
+        Assert.DoesNotContain(Key, handler.Body);
+    }
+
+    [Theory]
+    [InlineData("""{"other": "x"}""")]
+    [InlineData("""{"reply": ""}""")]
+    [InlineData("""{"reply": 5}""")]
+    public async Task A_reply_that_is_not_the_agreed_shape_is_refused(string json)
+    {
+        var (sut, _) = Create(_ => Answer(json));
+
+        await Assert.ThrowsAsync<AiProviderException>(() => sut.DraftReplyAsync(new ReplyDraftRequest(Thread(), null), CancellationToken.None));
+    }
+
     [Fact]
     public async Task Urgency_is_read_as_four_booleans_and_the_schema_allows_nothing_else()
     {
