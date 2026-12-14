@@ -17,7 +17,7 @@ public sealed class AiController(IAiAssistService assist, IIntakeService intake,
     /// <summary>Which AI features are on. The screens read it once and hide an entry point that would only answer 404.</summary>
     [HttpGet("features")]
     [ProducesResponseType<AiFeaturesDto>(StatusCodes.Status200OK)]
-    public ActionResult<AiFeaturesDto> Features() => Ok(new AiFeaturesDto(features.IntakeEnabled, features.AssigneeSuggestionEnabled));
+    public ActionResult<AiFeaturesDto> Features() => Ok(new AiFeaturesDto(features.IntakeEnabled, features.AssigneeSuggestionEnabled, features.WorkbenchEnabled));
 
     [HttpPost("check-reason")]
     [EnableRateLimiting(SecurityServiceCollectionExtensions.AiRateLimitPolicy)]

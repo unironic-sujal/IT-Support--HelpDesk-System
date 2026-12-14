@@ -13,6 +13,7 @@ public sealed class AiService(
     private const int MaxSubCategoryLength = 100;
     private const int MaxIntakeMessages = 20;
     private const int MaxReplyLength = 600;
+    private const int MaxUrgencyTextLength = 4000;
     private const int MaxDraftTitleLength = 300;
     private const int MaxDraftDescriptionLength = 4000;
     private const int MaxDraftFieldLength = 500;
@@ -67,6 +68,14 @@ public sealed class AiService(
                 && reasons.Zip(cleaned.Candidates).All(pair =>
                     IsSafeText(pair.First, AssigneeReasons.MaxLength) && AssigneeReasons.UsesOnlyGivenNumbers(pair.First, pair.Second, cleaned.Days)),
             cancellationToken);
+    }
+
+    public Task<AiResult<UrgencyCues>> ReadUrgencyAsync(UrgencyRequest request, CancellationToken cancellationToken = default)
+    {
+        var cleaned = new UrgencyRequest(AiText.Clean(request.Text, MaxUrgencyTextLength), AiText.Clean(request.SubCategory, MaxSubCategoryLength));
+
+        // The answer is four booleans fixed by the response schema, so there is no text to check: anything else already failed to parse.
+        return RunAsync("ReadUrgency", (provider, token) => provider.ReadUrgencyAsync(cleaned, token), _ => true, cancellationToken);
     }
 
     private static bool IsUsableTurn(IntakeTurn turn) =>

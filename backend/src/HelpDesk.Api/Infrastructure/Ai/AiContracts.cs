@@ -23,6 +23,15 @@ public sealed record AssigneeFacts(string Label, int OpenRequests, int OverdueRe
 /// <summary>The numbers for the top candidates, the name of the sub-category and the length in days of the "similar requests" window.</summary>
 public sealed record AssigneeExplainRequest(string SubCategory, int Days, IReadOnlyList<AssigneeFacts> Candidates);
 
+/// <summary>What a provider reads to judge how urgent a request sounds: its redacted text and the name of the sub-category.</summary>
+public sealed record UrgencyRequest(string Text, string SubCategory);
+
+/// <summary>
+/// What the text says about urgency, as four yes/no answers and nothing else. A provider never picks a priority: the help desk's
+/// own rules turn these answers into a recommendation, so the worst a hostile text can do is flip one of four switches.
+/// </summary>
+public sealed record UrgencyCues(bool BlocksWork, bool AffectsMany, bool HasDeadline, bool HasWorkaround);
+
 /// <summary>One message of an intake conversation. The text is already redacted.</summary>
 public sealed record IntakeMessage(bool FromUser, string Text);
 
@@ -59,6 +68,9 @@ public interface IAiProvider
 
     /// <summary>One sentence per candidate, in the order given, saying why that person suits the request. It cannot change the order.</summary>
     Task<IReadOnlyList<string>> ExplainAssigneeChoiceAsync(AssigneeExplainRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Whether the text says the work is blocked, that many people are affected, that there is a deadline or that a workaround exists.</summary>
+    Task<UrgencyCues> ReadUrgencyAsync(UrgencyRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>What the rest of the application uses. It never throws because of the provider.</summary>
@@ -71,4 +83,6 @@ public interface IAiService
     Task<AiResult<IntakeTurn>> IntakeTurnAsync(IntakeRequest request, CancellationToken cancellationToken = default);
 
     Task<AiResult<IReadOnlyList<string>>> ExplainAssigneeChoiceAsync(AssigneeExplainRequest request, CancellationToken cancellationToken = default);
+
+    Task<AiResult<UrgencyCues>> ReadUrgencyAsync(UrgencyRequest request, CancellationToken cancellationToken = default);
 }
