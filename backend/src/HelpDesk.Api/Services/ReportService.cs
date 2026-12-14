@@ -18,7 +18,7 @@ public interface IReportService
 /// The Admin's Dashboard and reports (Module 15). Every figure comes from a grouped query, never one query per row (US-15.5 AC2).
 /// The queue counts come from <see cref="AdminQueue"/>, the same code the All Requests tabs use.
 /// </summary>
-public sealed class ReportService(AppDbContext db, ISettingsService settings, TimeProvider clock) : IReportService
+public sealed class ReportService(AppDbContext db, ISettingsService settings, TimeProvider clock, IAiFeatures aiFeatures) : IReportService
 {
     public const int AverageResolveWindowDays = 30;
     public const int MaxRangeDays = 366;
@@ -55,7 +55,34 @@ public sealed class ReportService(AppDbContext db, ISettingsService settings, Ti
             await AverageResolveMinutesAsync(now.AddDays(-AverageResolveWindowDays), now, null, cancellationToken),
             AverageResolveWindowDays,
             settings.GetInt(SettingKeys.ApprovalReminderAfterWorkingDays),
-            await SatisfactionAsync(now.AddDays(-AverageResolveWindowDays), cancellationToken));
+            await SatisfactionAsync(now.AddDays(-AverageResolveWindowDays), cancellationToken),
+            await AiUsageAsync(now.AddDays(-AverageResolveWindowDays), cancellationToken));
+    }
+
+    private async Task<AiUsageDto?> AiUsageAsync(DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        if (!aiFeatures.IntakeEnabled && !aiFeatures.AssigneeSuggestionEnabled)
+        {
+            return null;
+        }
+
+        var rows = await db.AiInteractions.AsNoTracking()
+            .Where(item => item.CreatedAt >= since)
+            .GroupBy(item => new { item.Kind, item.Outcome })
+            .Select(group => new { group.Key.Kind, group.Key.Outcome, Count = group.Count() })
+            .ToListAsync(cancellationToken);
+
+        int Count(AiInteractionKind kind, AiInteractionOutcome? outcome = null) =>
+            rows.Where(row => row.Kind == kind && (outcome is null || row.Outcome == outcome)).Sum(row => row.Count);
+
+        return new AiUsageDto(
+            AverageResolveWindowDays,
+            aiFeatures.IntakeEnabled,
+            Count(AiInteractionKind.Intake),
+            Count(AiInteractionKind.Intake, AiInteractionOutcome.Used),
+            aiFeatures.AssigneeSuggestionEnabled,
+            Count(AiInteractionKind.AssigneeSuggestion),
+            Count(AiInteractionKind.AssigneeSuggestion, AiInteractionOutcome.Used));
     }
 
     public async Task<VolumeReportDto> GetVolumesAsync(VolumeReportQuery query, CancellationToken cancellationToken)

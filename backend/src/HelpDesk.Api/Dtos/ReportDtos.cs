@@ -32,7 +32,14 @@ public sealed record DashboardDto(
     int? AverageResolveMinutes,
     int AverageResolveWindowDays,
     int ApprovalReminderAfterWorkingDays,
-    SatisfactionDto Satisfaction);
+    SatisfactionDto Satisfaction,
+    AiUsageDto? AiUsage);
+
+/// <summary>
+/// How much the AI help was used over the last days: drafts the assistant made and how many became requests, suggestions shown to an
+/// Admin and how many were followed. Counts only. Null when both features are switched off.
+/// </summary>
+public sealed record AiUsageDto(int WindowDays, bool IntakeEnabled, int IntakeDrafts, int IntakeUsed, bool SuggestionsEnabled, int Suggestions, int SuggestionsUsed);
 
 public enum ReportGranularity
 {
