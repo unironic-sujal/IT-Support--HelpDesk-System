@@ -57,6 +57,7 @@ public class SettingsServiceTests
 
         Assert.True(sut.GetBool(SettingKeys.AiIntakeEnabled));
         Assert.True(sut.GetBool(SettingKeys.AiAssigneeSuggestionEnabled));
+        Assert.True(sut.GetBool(SettingKeys.AiWorkbenchEnabled));
     }
 
     [Fact]

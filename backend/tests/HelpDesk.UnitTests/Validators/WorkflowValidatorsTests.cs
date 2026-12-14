@@ -77,6 +77,16 @@ public class WorkflowValidatorsTests
     }
 
     [Fact]
+    public void A_priority_change_that_followed_a_suggestion_carries_its_id()
+    {
+        var validator = new ChangePriorityDtoValidator();
+
+        Assert.True(validator.Validate(new ChangePriorityDto(Priority.High, "Urgent", null, 12)).IsValid);
+        Assert.Contains(validator.Validate(new ChangePriorityDto(Priority.High, "Urgent", null, 0)).Errors, error => error.PropertyName == "SuggestionInteractionId");
+        Assert.Contains(validator.Validate(new ChangePriorityDto(Priority.High, "Urgent", null, -3)).Errors, error => error.PropertyName == "SuggestionInteractionId");
+    }
+
+    [Fact]
     public void A_comment_must_be_one_to_2000_characters()
     {
         var validator = new AddCommentDtoValidator();

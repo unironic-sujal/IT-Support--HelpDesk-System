@@ -333,21 +333,37 @@ public class ReportServiceTests
             new AiInteraction { Kind = AiInteractionKind.Intake, UserId = Priya, Provider = "RuleBased", IsFallback = true, Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-4) },
             new AiInteraction { Kind = AiInteractionKind.Intake, UserId = Priya, Provider = "Gemini", Outcome = AiInteractionOutcome.Used, CreatedAt = now.AddDays(-31) },
             new AiInteraction { Kind = AiInteractionKind.AssigneeSuggestion, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Used, CreatedAt = now.AddDays(-1) },
-            new AiInteraction { Kind = AiInteractionKind.AssigneeSuggestion, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-1) });
+            new AiInteraction { Kind = AiInteractionKind.AssigneeSuggestion, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-1) },
+            new AiInteraction { Kind = AiInteractionKind.PrioritySuggestion, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Used, CreatedAt = now.AddDays(-1) },
+            new AiInteraction { Kind = AiInteractionKind.PrioritySuggestion, UserId = Asha, Provider = "RuleBased", IsFallback = true, Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-2) },
+            new AiInteraction { Kind = AiInteractionKind.PrioritySuggestion, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-45) });
         await host.Db.SaveChangesAsync();
 
         var usage = (await DashboardAsync(host)).AiUsage;
 
-        Assert.Equal(new AiUsageDto(30, true, 3, 1, true, 2, 1), usage);
+        Assert.Equal(new AiUsageDto(30, true, 3, 1, true, 2, 1, true, 2, 1), usage);
     }
 
     [Fact]
-    public async Task The_dashboard_has_no_AI_figures_when_both_AI_features_are_off()
+    public async Task The_dashboard_has_no_AI_figures_when_every_AI_feature_is_off()
     {
         var host = await CreateAsync();
         var off = new Moq.Mock<IAiFeatures>();
         var reports = new ReportService(host.Db, host.Settings, host.Clock, off.Object);
 
         Assert.Null((await reports.GetDashboardAsync(default)).AiUsage);
+    }
+
+    [Fact]
+    public async Task The_dashboard_still_shows_the_AI_figures_when_only_the_request_help_is_on()
+    {
+        var host = await CreateAsync();
+        var onlyWorkbench = new Moq.Mock<IAiFeatures>();
+        onlyWorkbench.SetupGet(item => item.WorkbenchEnabled).Returns(true);
+        var reports = new ReportService(host.Db, host.Settings, host.Clock, onlyWorkbench.Object);
+
+        var usage = (await reports.GetDashboardAsync(default)).AiUsage;
+
+        Assert.Equal(new AiUsageDto(30, false, 0, 0, false, 0, 0, true, 0, 0), usage);
     }
 }

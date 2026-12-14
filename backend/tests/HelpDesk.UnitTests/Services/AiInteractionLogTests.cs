@@ -83,11 +83,13 @@ public class AiInteractionLogTests
         var settings = new Mock<ISettingsService>();
         settings.Setup(item => item.GetBool(SettingKeys.AiIntakeEnabled)).Returns(on);
         settings.Setup(item => item.GetBool(SettingKeys.AiAssigneeSuggestionEnabled)).Returns(!on);
+        settings.Setup(item => item.GetBool(SettingKeys.AiWorkbenchEnabled)).Returns(on);
 
         var features = new AiFeatures(settings.Object);
 
         Assert.Equal(on, features.IntakeEnabled);
         Assert.Equal(!on, features.AssigneeSuggestionEnabled);
+        Assert.Equal(on, features.WorkbenchEnabled);
     }
 
     [Fact]
