@@ -73,4 +73,20 @@ public class AiPromptTests
         Assert.Equal(3, parts.Data.Split('\n').Length);
         Assert.DoesNotContain("<b>", parts.Data);
     }
+
+
+    [Fact]
+    public void The_assignee_prompt_holds_numbers_and_labels_and_no_name_and_says_the_ranking_is_decided()
+    {
+        var parts = AiPrompt.AssigneeChoice(new AssigneeExplainRequest(
+            "Hardware",
+            90,
+            [new AssigneeFacts("Candidate A", 0, 0, 14, 4.6, true), new AssigneeFacts("Candidate B", 2, 1, 0, null, false)]));
+
+        Assert.Contains("ranking is already decided", parts.Instruction);
+        Assert.Contains("Do not use names", parts.Instruction);
+        Assert.Contains("Sub-category: Hardware", parts.Data);
+        Assert.Contains("Candidate A (the pick): open requests 0, overdue 0, similar requests resolved in the last 90 days 14, average rating 4.6", parts.Data);
+        Assert.Contains("Candidate B: open requests 2, overdue 1, similar requests resolved in the last 90 days 0, average rating not enough ratings yet", parts.Data);
+    }
 }

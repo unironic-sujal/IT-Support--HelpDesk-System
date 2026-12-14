@@ -42,6 +42,7 @@ public class EndpointAccessTests
         "GET /api/requests/mine => role Requester",
         "GET /api/requests/mine/summary => role Requester",
         "GET /api/requests/{id:int} => signed-in",
+        "GET /api/requests/{id:int}/assignee-suggestions => signed-in",
         "GET /api/requests/{id:int}/comments => signed-in",
         "GET /api/requests/{id:int}/history => signed-in",
         "GET /api/requests/{requestId:int}/attachments => signed-in",

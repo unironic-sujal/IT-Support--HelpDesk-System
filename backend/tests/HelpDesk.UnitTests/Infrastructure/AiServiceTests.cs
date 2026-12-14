@@ -310,4 +310,59 @@ public class AiServiceTests
         Assert.Equal("line 25", seen.Messages[^1].Text);
         Assert.DoesNotContain(seen.Messages, message => message.Text.Length == 0);
     }
+
+
+    private static AssigneeExplainRequest Explain() => new(
+        "Hardware",
+        90,
+        [new AssigneeFacts("Candidate A", 0, 0, 14, 4.6, true), new AssigneeFacts("Candidate B", 2, 1, 0, null, false)]);
+
+    private static Mock<IAiProvider> ProviderExplaining(params string[] reasons)
+    {
+        var provider = new Mock<IAiProvider>();
+        provider.Setup(p => p.ExplainAssigneeChoiceAsync(It.IsAny<AssigneeExplainRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(reasons);
+        return provider;
+    }
+
+    [Fact]
+    public async Task Reasons_from_a_model_that_use_only_the_given_numbers_are_returned()
+    {
+        var result = await CreateSut(ProviderExplaining("A good fit: no open work and 14 similar requests resolved.", "2 open requests, 1 overdue.")).ExplainAssigneeChoiceAsync(Explain());
+
+        Assert.False(result.IsFallback);
+        Assert.Equal(2, result.Value.Count);
+    }
+
+    [Fact]
+    public async Task A_reason_with_an_invented_number_sends_the_whole_answer_to_the_fallback()
+    {
+        var result = await CreateSut(ProviderExplaining("Has 9 years of experience.", "2 open requests.")).ExplainAssigneeChoiceAsync(Explain());
+
+        Assert.True(result.IsFallback);
+        Assert.Equal("No open requests, 14 similar requests resolved in 90 days, rated 4.6 on average.", result.Value[0]);
+    }
+
+    [Theory]
+    [InlineData("Only one reason.")]
+    [InlineData("<b>Bold</b> reason.", "Fine.")]
+    [InlineData("", "Fine.")]
+    public async Task A_wrong_number_of_reasons_markup_or_an_empty_reason_use_the_fallback(params string[] reasons)
+    {
+        var result = await CreateSut(ProviderExplaining(reasons)).ExplainAssigneeChoiceAsync(Explain());
+
+        Assert.True(result.IsFallback);
+        Assert.Equal(2, result.Value.Count);
+    }
+
+    [Fact]
+    public async Task A_failing_provider_still_gives_reasons()
+    {
+        var provider = new Mock<IAiProvider>();
+        provider.Setup(p => p.ExplainAssigneeChoiceAsync(It.IsAny<AssigneeExplainRequest>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("boom"));
+
+        var result = await CreateSut(provider).ExplainAssigneeChoiceAsync(Explain());
+
+        Assert.True(result.IsFallback);
+        Assert.Equal(2, result.Value.Count);
+    }
 }

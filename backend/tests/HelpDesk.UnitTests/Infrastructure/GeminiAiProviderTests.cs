@@ -437,4 +437,38 @@ public class GeminiAiProviderTests
 
         await Assert.ThrowsAsync<AiProviderException>(() => sut.IntakeTurnAsync(Chat(), CancellationToken.None));
     }
+
+
+    private static AssigneeExplainRequest Explain() => new(
+        "Hardware",
+        90,
+        [new AssigneeFacts("Candidate A", 0, 0, 14, 4.6, true), new AssigneeFacts("Candidate B", 2, 1, 0, null, false)]);
+
+    [Fact]
+    public async Task Assignee_reasons_are_read_in_order_and_the_answer_is_forced_to_one_sentence_per_candidate()
+    {
+        var (sut, handler) = Create(_ => Answer("""{"reasons": ["No open work.\u200B", "Two open."]}"""));
+
+        var reasons = await sut.ExplainAssigneeChoiceAsync(Explain(), CancellationToken.None);
+
+        Assert.Equal(["No open work.", "Two open."], reasons);
+        using var body = JsonDocument.Parse(handler.Body!);
+        var schema = body.RootElement.GetProperty("generationConfig").GetProperty("responseSchema").GetProperty("properties").GetProperty("reasons");
+        Assert.Equal(2, schema.GetProperty("minItems").GetInt32());
+        Assert.Equal(2, schema.GetProperty("maxItems").GetInt32());
+        var data = body.RootElement.GetProperty("contents")[0].GetProperty("parts")[0].GetProperty("text").GetString()!;
+        Assert.Contains("Candidate A (the pick)", data);
+        Assert.DoesNotContain(Key, handler.Body);
+    }
+
+    [Theory]
+    [InlineData("""{"other": []}""")]
+    [InlineData("""{"reasons": "text"}""")]
+    [InlineData("""{"reasons": [1, 2]}""")]
+    public async Task Assignee_reasons_that_are_not_the_agreed_shape_are_refused(string json)
+    {
+        var (sut, _) = Create(_ => Answer(json));
+
+        await Assert.ThrowsAsync<AiProviderException>(() => sut.ExplainAssigneeChoiceAsync(Explain(), CancellationToken.None));
+    }
 }

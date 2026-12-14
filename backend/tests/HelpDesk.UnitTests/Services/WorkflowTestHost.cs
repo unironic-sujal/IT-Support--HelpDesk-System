@@ -58,6 +58,7 @@ public sealed class WorkflowTestHost
     {
         Db = db;
         Clock = clock;
+        Settings = settings;
         var notifier = new RequestNotifier(
             db,
             Outbox,
@@ -77,13 +78,15 @@ public sealed class WorkflowTestHost
         Approvals = new ApprovalDecisionService(db, Requests, assignment, settings, clock, notifier);
         Comments = new CommentService(db, clock, notifier);
         Ratings = new RatingService(db, Requests, clock, notifier);
-        Reports = new ReportService(db, settings, clock);
+        Reports = new ReportService(db, settings, clock, new AiFeatures(settings));
         Storage = new InMemoryStorage();
         Attachments = new AttachmentService(db, Storage, settings, clock, NullLogger<AttachmentService>.Instance);
         Reminders = new ApprovalReminderService(db, settings, clock, notifier, NullLogger<ApprovalReminderService>.Instance);
     }
 
     public AppDbContext Db { get; }
+
+    public ISettingsService Settings { get; }
 
     /// <summary>Every email the automation queued, in order.</summary>
     public RecordingOutbox Outbox { get; } = new();
@@ -137,6 +140,8 @@ public sealed class WorkflowTestHost
         await db.SaveChangesAsync();
 
         var settings = new Mock<ISettingsService>();
+        settings.Setup(s => s.GetBool(SettingKeys.AiIntakeEnabled)).Returns(true);
+        settings.Setup(s => s.GetBool(SettingKeys.AiAssigneeSuggestionEnabled)).Returns(true);
         settings.Setup(s => s.GetInt(SettingKeys.SlaAtRiskPercent)).Returns(80);
         settings.Setup(s => s.GetInt(SettingKeys.ApprovalReminderAfterWorkingDays)).Returns(2);
         settings.Setup(s => s.GetInt(SettingKeys.ReportsVpnExpiringSoonDays)).Returns(14);
