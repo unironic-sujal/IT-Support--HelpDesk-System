@@ -341,12 +341,15 @@ public class ReportServiceTests
             new AiInteraction { Kind = AiInteractionKind.CatchUp, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-3) },
             new AiInteraction { Kind = AiInteractionKind.CatchUp, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-60) },
             new AiInteraction { Kind = AiInteractionKind.ReplyDraft, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Used, CreatedAt = now.AddDays(-2) },
-            new AiInteraction { Kind = AiInteractionKind.ReplyDraft, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-2) });
+            new AiInteraction { Kind = AiInteractionKind.ReplyDraft, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-2) },
+            new AiInteraction { Kind = AiInteractionKind.Digest, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-1) },
+            new AiInteraction { Kind = AiInteractionKind.Digest, UserId = Asha, Provider = "RuleBased", IsFallback = true, Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-5) },
+            new AiInteraction { Kind = AiInteractionKind.Digest, UserId = Asha, Provider = "Gemini", Outcome = AiInteractionOutcome.Shown, CreatedAt = now.AddDays(-40) });
         await host.Db.SaveChangesAsync();
 
         var usage = (await DashboardAsync(host)).AiUsage;
 
-        Assert.Equal(new AiUsageDto(30, true, 3, 1, true, 2, 1, true, 2, 1, 2, 2, 1), usage);
+        Assert.Equal(new AiUsageDto(30, true, 3, 1, true, 2, 1, true, 2, 1, 2, 2, 1, true, 2), usage);
     }
 
     [Fact]
@@ -369,6 +372,19 @@ public class ReportServiceTests
 
         var usage = (await reports.GetDashboardAsync(default)).AiUsage;
 
-        Assert.Equal(new AiUsageDto(30, false, 0, 0, false, 0, 0, true, 0, 0, 0, 0, 0), usage);
+        Assert.Equal(new AiUsageDto(30, false, 0, 0, false, 0, 0, true, 0, 0, 0, 0, 0, false, 0), usage);
+    }
+
+    [Fact]
+    public async Task The_dashboard_still_shows_the_AI_figures_when_only_the_digest_is_on()
+    {
+        var host = await CreateAsync();
+        var onlyDigest = new Moq.Mock<IAiFeatures>();
+        onlyDigest.SetupGet(item => item.DigestEnabled).Returns(true);
+        var reports = new ReportService(host.Db, host.Settings, host.Clock, onlyDigest.Object);
+
+        var usage = (await reports.GetDashboardAsync(default)).AiUsage;
+
+        Assert.Equal(new AiUsageDto(30, false, 0, 0, false, 0, 0, false, 0, 0, 0, 0, 0, true, 0), usage);
     }
 }
