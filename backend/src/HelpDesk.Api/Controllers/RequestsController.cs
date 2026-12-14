@@ -1,4 +1,5 @@
 using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Infrastructure.Auth;
 using HelpDesk.Api.Services;
@@ -15,7 +16,9 @@ public sealed class RequestsController(
     ICommentService comments,
     IApprovalDecisionService approvals,
     IRatingService ratings,
-    ICurrentUser currentUser) : ControllerBase
+    IAiInteractionLog aiInteractions,
+    ICurrentUser currentUser,
+    ILogger<RequestsController> logger) : ControllerBase
 {
     [HttpPost]
     [Authorize(Roles = Roles.Requester)]
@@ -23,7 +26,29 @@ public sealed class RequestsController(
     public async Task<ActionResult<RequestDetailDto>> Create([FromBody] CreateRequestDto dto, CancellationToken cancellationToken)
     {
         var created = await requests.CreateAsync(currentUser.Id, dto, cancellationToken);
+        await CountAssistantDraftAsync(dto, created.Id, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+    }
+
+    /// <summary>
+    /// A request raised from a draft the assistant made is counted as such. The count is only for the dashboard, so a failure
+    /// here is logged and never turns a request that was saved into an error.
+    /// </summary>
+    private async Task CountAssistantDraftAsync(CreateRequestDto dto, int requestId, CancellationToken cancellationToken)
+    {
+        if (dto.AssistantInteractionId is not { } interactionId)
+        {
+            return;
+        }
+
+        try
+        {
+            await aiInteractions.MarkUsedAsync(interactionId, currentUser.Id, AiInteractionKind.Intake, requestId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "Counting an assistant draft failed for request {RequestId}.", requestId);
+        }
     }
 
     [HttpGet("mine")]
