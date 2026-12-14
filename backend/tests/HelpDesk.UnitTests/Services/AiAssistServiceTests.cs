@@ -104,4 +104,34 @@ public class AiAssistServiceTests
 
         Assert.Null(await sut.SummariseReasonAsync("Client project that needs the internal systems.", "VPN Access", CancellationToken.None));
     }
+
+    [Fact]
+    public async Task Names_and_addresses_in_a_reason_never_reach_the_ai_and_come_back_in_what_it_says()
+    {
+        var (sut, ai) = await CreateAsync();
+        string? sent = null;
+        ai.Setup(item => item.SummarizeAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback((string text, int _, string? _, CancellationToken _) => sent = text)
+            .ReturnsAsync(Summary("[NAME_1] needs the client network. Contact [EMAIL_1]."));
+
+        var summary = await sut.SummariseReasonAsync("Ravi Requester needs the client network, mail ravi@example.com.", "VPN Access", CancellationToken.None);
+
+        Assert.Equal("[NAME_1] needs the client network, mail [EMAIL_1].", sent);
+        Assert.Equal("Ravi Requester needs the client network. Contact ravi@example.com.", summary);
+    }
+
+    [Fact]
+    public async Task A_reason_check_is_redacted_too_and_the_tip_is_restored()
+    {
+        var (sut, ai) = await CreateAsync();
+        string? sent = null;
+        ai.Setup(item => item.CheckReasonAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback((string text, string? _, CancellationToken _) => sent = text)
+            .ReturnsAsync(Check(false, "Say why [NAME_1] needs it."));
+
+        var result = await sut.CheckReasonAsync(new CheckReasonDto("Sam Assignee asked me to set it up.", Vpn), CancellationToken.None);
+
+        Assert.Equal("[NAME_1] asked me to set it up.", sent);
+        Assert.Equal("Say why Sam Assignee needs it.", result.Tip);
+    }
 }

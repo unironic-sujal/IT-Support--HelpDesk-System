@@ -89,4 +89,21 @@ public class AiInteractionLogTests
         Assert.Equal(on, features.IntakeEnabled);
         Assert.Equal(!on, features.AssigneeSuggestionEnabled);
     }
+
+    [Fact]
+    public async Task Help_is_open_only_for_the_person_it_was_shown_to_until_it_is_used()
+    {
+        var (host, sut) = await CreateAsync();
+        var requestId = await host.RaiseHardwareAsync();
+        var id = await sut.ShownAsync(AiInteractionKind.Intake, Ravi, "Gemini", false, null, CancellationToken.None);
+
+        Assert.True(await sut.IsOpenAsync(id, Ravi, AiInteractionKind.Intake, CancellationToken.None));
+        Assert.False(await sut.IsOpenAsync(id, Priya, AiInteractionKind.Intake, CancellationToken.None));
+        Assert.False(await sut.IsOpenAsync(id, Ravi, AiInteractionKind.AssigneeSuggestion, CancellationToken.None));
+        Assert.False(await sut.IsOpenAsync(id + 1, Ravi, AiInteractionKind.Intake, CancellationToken.None));
+
+        await sut.MarkUsedAsync(id, Ravi, AiInteractionKind.Intake, requestId, CancellationToken.None);
+
+        Assert.False(await sut.IsOpenAsync(id, Ravi, AiInteractionKind.Intake, CancellationToken.None));
+    }
 }

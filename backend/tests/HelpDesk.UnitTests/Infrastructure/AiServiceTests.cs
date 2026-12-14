@@ -222,4 +222,92 @@ public class AiServiceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             CreateSut(provider).SummarizeAsync(SampleText, 2, null, source.Token));
     }
+
+    private static readonly IntakeSubCategory[] Catalog =
+    [
+        new(1, "Hardware", "Faults with laptops.", HelpDesk.Api.Domain.Enums.FieldRule.Required, HelpDesk.Api.Domain.Enums.FieldRule.Required, false, false),
+        new(6, "Password Reset & Account Unlock", "Locked out.", HelpDesk.Api.Domain.Enums.FieldRule.Hidden, HelpDesk.Api.Domain.Enums.FieldRule.Hidden, false, false),
+    ];
+
+    private static IntakeRequest Chat(params string[] userMessages) =>
+        new(userMessages.Select(text => new IntakeMessage(true, text)).ToList(), Catalog, new DateOnly(2026, 12, 14));
+
+    private static Mock<IAiProvider> ProviderAnswering(IntakeTurn turn)
+    {
+        var provider = new Mock<IAiProvider>();
+        provider.Setup(p => p.IntakeTurnAsync(It.IsAny<IntakeRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(turn);
+        return provider;
+    }
+
+    private static IntakeTurn GoodTurn(string reply = "Which laptop is it?", string? title = "Laptop will not boot") =>
+        new(reply, 1, title, "It will not boot.", null, "Laptop", null, null, null, null);
+
+    [Fact]
+    public async Task A_good_intake_turn_is_returned_as_the_models()
+    {
+        var result = await CreateSut(ProviderAnswering(GoodTurn())).IntakeTurnAsync(Chat("My laptop will not boot"));
+
+        Assert.False(result.IsFallback);
+        Assert.Equal("Test", result.Source);
+        Assert.Equal("Which laptop is it?", result.Value.Reply);
+    }
+
+    [Theory]
+    [InlineData("Try <script>alert(1)</script>")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task An_intake_reply_that_is_empty_or_holds_markup_uses_the_fallback(string reply)
+    {
+        var result = await CreateSut(ProviderAnswering(GoodTurn(reply))).IntakeTurnAsync(Chat("My laptop will not boot"));
+
+        Assert.True(result.IsFallback);
+        Assert.Equal(RuleBasedAiProvider.Name, result.Source);
+        Assert.Equal(1, result.Value.SubCategoryId);
+    }
+
+    [Fact]
+    public async Task A_draft_field_with_markup_or_far_too_long_uses_the_fallback()
+    {
+        var markup = await CreateSut(ProviderAnswering(GoodTurn(title: "<img src=x onerror=alert(1)>"))).IntakeTurnAsync(Chat("My laptop will not boot"));
+        var tooLong = await CreateSut(ProviderAnswering(GoodTurn() with { Description = new string('d', 5000) })).IntakeTurnAsync(Chat("My laptop will not boot"));
+
+        Assert.True(markup.IsFallback);
+        Assert.True(tooLong.IsFallback);
+    }
+
+    [Fact]
+    public async Task An_intake_provider_that_fails_or_times_out_uses_the_fallback()
+    {
+        var failing = new Mock<IAiProvider>();
+        failing.Setup(p => p.IntakeTurnAsync(It.IsAny<IntakeRequest>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("boom"));
+        var slow = new Mock<IAiProvider>();
+        slow.Setup(p => p.IntakeTurnAsync(It.IsAny<IntakeRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(async (IntakeRequest _, CancellationToken token) =>
+            {
+                await Task.Delay(Timeout.Infinite, token);
+                return GoodTurn();
+            });
+
+        Assert.True((await CreateSut(failing).IntakeTurnAsync(Chat("I forgot my password"))).IsFallback);
+        Assert.True((await CreateSut(slow, timeoutSeconds: 1).IntakeTurnAsync(Chat("I forgot my password"))).IsFallback);
+        Assert.Null(await Record.ExceptionAsync(() => CreateSut(null).IntakeTurnAsync(Chat("I forgot my password"))));
+    }
+
+    [Fact]
+    public async Task The_provider_gets_cleaned_messages_and_only_the_last_twenty()
+    {
+        IntakeRequest? seen = null;
+        var provider = new Mock<IAiProvider>();
+        provider.Setup(p => p.IntakeTurnAsync(It.IsAny<IntakeRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((IntakeRequest request, CancellationToken _) => seen = request)
+            .ReturnsAsync(GoodTurn());
+        var messages = Enumerable.Range(1, 25).Select(index => $"line\u200B {index}").Append("\u200B").ToArray();
+
+        await CreateSut(provider).IntakeTurnAsync(Chat(messages));
+
+        Assert.NotNull(seen);
+        Assert.Equal(20, seen.Messages.Count);
+        Assert.Equal("line 25", seen.Messages[^1].Text);
+        Assert.DoesNotContain(seen.Messages, message => message.Text.Length == 0);
+    }
 }

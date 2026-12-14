@@ -53,6 +53,7 @@ public class EndpointAccessTests
         "POST /api/admin/users/{id:int}/password => role Admin",
         "POST /api/admin/users/{id:int}/unlock => role Admin",
         "POST /api/ai/check-reason => signed-in",
+        "POST /api/ai/intake => role Requester",
         "POST /api/auth/login => anonymous",
         "POST /api/dev/ai-check => anonymous [dev only]",
         "POST /api/dev/ai-summary => anonymous [dev only]",
