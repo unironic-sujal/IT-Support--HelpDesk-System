@@ -1,0 +1,224 @@
+<section
+  class="grid grid-cols-1 items-start gap-gutter-xl lg:grid-cols-12"
+  data-testid="intake-chat"
+>
+  <article class="card flex flex-col lg:col-span-8" data-testid="intake-chat-card">
+    <header
+      class="flex items-start justify-between gap-gutter-md border-b border-outline-variant px-gutter-xl py-gutter-md"
+    >
+      <div class="flex flex-col gap-gutter-xs">
+        <h2 class="font-title text-title-lg text-on-surface">Describe it to the assistant</h2>
+        <p class="font-body text-body-sm text-on-surface-variant">
+          It asks a few questions and drafts the request. You review it before anything is sent.
+        </p>
+      </div>
+      @if (lines().length > 0) {
+        <button
+          type="button"
+          class="btn-ghost"
+          (click)="startOver()"
+          data-testid="intake-reset-btn"
+        >
+          <app-icon name="refresh" [size]="18" />
+          Start over
+        </button>
+      }
+    </header>
+
+    <div
+      #log
+      role="log"
+      aria-live="polite"
+      aria-relevant="additions"
+      aria-label="Conversation with the assistant"
+      class="flex max-h-[28rem] min-h-[16rem] flex-col gap-gutter-md overflow-y-auto px-gutter-xl py-gutter-lg"
+      data-testid="intake-chat-log"
+    >
+      <div class="flex items-start gap-gutter-sm" data-testid="intake-greeting">
+        <span
+          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-variant text-primary"
+          ><app-icon name="support_agent" [size]="18"
+        /></span>
+        <p
+          class="max-w-[85%] rounded-md bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-md text-on-surface"
+        >
+          {{ greeting }}
+        </p>
+      </div>
+
+      @for (line of lines(); track $index) {
+        @if (line.role === 'user') {
+          <div class="flex justify-end" data-testid="intake-message" data-role="user">
+            <p
+              class="max-w-[85%] whitespace-pre-line break-words rounded-md bg-primary px-gutter-md py-gutter-sm font-body text-body-md text-on-primary"
+            >
+              <span class="sr-only">You said: </span
+              ><span data-testid="intake-message-text">{{ line.text }}</span>
+            </p>
+          </div>
+        } @else {
+          <div
+            class="flex items-start gap-gutter-sm"
+            data-testid="intake-message"
+            data-role="assistant"
+          >
+            <span
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-variant text-primary"
+              ><app-icon name="support_agent" [size]="18"
+            /></span>
+            <p
+              class="max-w-[85%] whitespace-pre-line break-words rounded-md bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-md text-on-surface"
+            >
+              <span class="sr-only">Assistant said: </span
+              ><span data-testid="intake-message-text">{{ line.text }}</span>
+            </p>
+          </div>
+        }
+      }
+
+      @if (thinking()) {
+        <p
+          class="flex items-center gap-gutter-sm font-body text-body-sm text-on-surface-variant"
+          role="status"
+          data-testid="intake-thinking-text"
+        >
+          <app-icon name="hourglass_top" [size]="16" />
+          The assistant is thinking...
+        </p>
+      }
+
+      @if (failure(); as kind) {
+        <div
+          class="flex flex-col gap-gutter-sm rounded-sm border border-error/30 bg-error-container px-gutter-md py-gutter-sm"
+          role="alert"
+          data-testid="intake-error"
+        >
+          <p class="font-body text-body-sm text-on-error-container" data-testid="intake-error-text">
+            @if (kind === 'busy') {
+              You are sending messages quickly. Wait a minute, then try again.
+            } @else {
+              The assistant could not answer just now. Try again, or continue in the form.
+            }
+          </p>
+          <div class="flex flex-wrap gap-gutter-sm">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="retry()"
+              data-testid="intake-retry-btn"
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="useForm.emit()"
+              data-testid="intake-error-form-btn"
+            >
+              Use the form
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+
+    @if (lines().length === 0) {
+      <div
+        class="flex flex-wrap gap-gutter-sm px-gutter-xl pb-gutter-md"
+        data-testid="intake-quick-starts"
+      >
+        @for (text of quickStarts; track text) {
+          <button
+            type="button"
+            class="chip-link"
+            (click)="quickStart(text)"
+            data-testid="intake-quick-btn"
+          >
+            {{ text }}
+          </button>
+        }
+      </div>
+    }
+
+    <div
+      class="flex flex-col gap-gutter-sm border-t border-outline-variant px-gutter-xl py-gutter-md"
+    >
+      @if (!canSend()) {
+        <p class="font-body text-body-sm text-on-surface-variant" data-testid="intake-limit-text">
+          This chat is long enough. Continue in the form to finish, or start over.
+        </p>
+      }
+      <div class="flex items-end gap-gutter-sm">
+        <textarea
+          #composer
+          class="field-control"
+          rows="2"
+          [maxLength]="maxLength"
+          [value]="text()"
+          [disabled]="!canSend()"
+          (input)="onInput($event)"
+          (keydown.enter)="onEnter($event)"
+          aria-label="Your message"
+          placeholder="For example: my laptop will not turn on since this morning"
+          data-testid="intake-composer-input"
+        ></textarea>
+        <button
+          type="button"
+          class="btn-primary"
+          [disabled]="!canSubmit()"
+          (click)="send()"
+          data-testid="intake-send-btn"
+        >
+          <span>Send</span>
+          <app-icon name="send" [size]="18" class="icon-nudge" />
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+        <p class="font-body text-body-sm text-on-surface-variant" data-testid="intake-privacy-text">
+          Emails, phone numbers, names and asset tags are hidden before your message reaches an AI
+          model.
+        </p>
+        <span
+          class="font-mono text-mono-md tabular-nums text-on-surface-variant"
+          data-testid="intake-counter-text"
+          >{{ text().length }} / {{ maxLength }}</span
+        >
+      </div>
+    </div>
+  </article>
+
+  <aside class="flex flex-col gap-gutter-md lg:col-span-4">
+    @if (answer(); as current) {
+      <app-intake-draft-card
+        [draft]="current.draft"
+        [missing]="current.missing"
+        [ready]="current.ready"
+        [subCategory]="chosenSubCategory()"
+        [label]="current.label"
+        (use)="handOver()"
+      />
+    } @else {
+      <article class="card flex flex-col gap-gutter-sm p-gutter-lg" data-testid="intake-how-card">
+        <h3 class="font-title text-title-lg text-on-surface">How it works</h3>
+        <ol
+          class="flex list-decimal flex-col gap-gutter-xs pl-gutter-lg font-body text-body-sm text-on-surface-variant"
+        >
+          <li>Say what is wrong or what you need.</li>
+          <li>Answer a few short questions.</li>
+          <li>Review the draft, then raise the request from the form.</li>
+        </ol>
+        <p class="font-body text-body-sm text-on-surface-variant">
+          The priority comes from the kind of request. The assistant does not set it.
+        </p>
+        <button
+          type="button"
+          class="btn-secondary self-start"
+          (click)="useForm.emit()"
+          data-testid="intake-side-form-btn"
+        >
+          I would rather use the form
+        </button>
+      </article>
+    }
+  </aside>
+</section>
