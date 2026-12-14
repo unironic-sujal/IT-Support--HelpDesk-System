@@ -41,6 +41,13 @@ test.beforeAll(async ({ playwright }) => {
   requestId = body.id;
   expect(body.assigneeName, 'the request should be assigned automatically').toBeTruthy();
 
+  // The catch-up needs something written on the request.
+  const written = await request.post(`${apiUrl}/api/requests/${requestId}/comments`, {
+    headers: bearer(requester),
+    data: { body: 'It still does not start after the restart.', isInternal: false },
+  });
+  expect(written.status()).toBe(201);
+
   const other = assigneeNames.find((name) => name !== body.assigneeName)!;
   tokens = {
     requester,
@@ -102,6 +109,21 @@ const rows: Row[] = [
     method: 'GET',
     path: () => `/api/requests/${requestId}/priority-suggestion`,
     headers: { 'X-Forwarded-For': '10.106.72.250' },
+    expected: { anonymous: 401, requester: 403, otherRequester: 404, assignee: 200, otherAssignee: 404, admin: 200 },
+  },
+  {
+    name: 'ask for a catch-up',
+    method: 'GET',
+    path: () => `/api/requests/${requestId}/catch-up`,
+    headers: { 'X-Forwarded-For': '10.106.85.250' },
+    expected: { anonymous: 401, requester: 403, otherRequester: 404, assignee: 200, otherAssignee: 404, admin: 200 },
+  },
+  {
+    name: 'ask for a reply draft',
+    method: 'POST',
+    path: () => `/api/requests/${requestId}/reply-draft`,
+    body: {},
+    headers: { 'X-Forwarded-For': '10.106.85.251' },
     expected: { anonymous: 401, requester: 403, otherRequester: 404, assignee: 200, otherAssignee: 404, admin: 200 },
   },
   {
