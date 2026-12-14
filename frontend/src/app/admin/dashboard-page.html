@@ -23,6 +23,9 @@
           }
         </span>
       }
+      @if (dashboard()?.aiUsage; as usage) {
+        <span class="rounded border border-outline-variant bg-surface-container-low px-gutter-md py-gutter-xs font-mono text-mono-sm tabular-nums text-on-surface-variant" data-testid="dashboard-ai-usage-text">{{ aiUsageText(usage) }}</span>
+      }
       <button type="button" class="btn-secondary" (click)="refresh()" [disabled]="loading()" data-testid="dashboard-refresh-btn">
         <app-icon name="refresh" [size]="18" />
         Refresh
