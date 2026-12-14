@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { HistoryEntry, RequestComment, RequestDetail } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
@@ -112,8 +112,10 @@ const history: HistoryEntry[] = [
 ];
 
 let lastFixture: ComponentFixture<RequestDetailPage>;
+let routeParams: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
 async function render(service: Partial<RequestsService>, role = 'Requester') {
+  routeParams = new BehaviorSubject(convertToParamMap({ id: '12' }));
   await TestBed.configureTestingModule({
     imports: [RequestDetailPage],
     providers: [
@@ -124,7 +126,7 @@ async function render(service: Partial<RequestsService>, role = 'Requester') {
         provide: AuthService,
         useValue: { user: () => ({ role }), landingPath: () => '/my-requests' },
       },
-      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map([['id', '12']]) } } },
+      { provide: ActivatedRoute, useValue: { paramMap: routeParams } },
     ],
   }).compileComponents();
 
@@ -157,6 +159,43 @@ describe('RequestDetailPage', () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toContain('Status changed: New to In Progress');
     expect(items[1]).toContain('Request IT-000012 created');
+  });
+
+  it('shows another request when the address changes to its id while this page is open', async () => {
+    const other: RequestDetail = { ...detail, id: 13, reference: 'IT-000013', title: 'Printer is jammed' };
+    const getById = vi.fn((id: number) => of(id === 13 ? other : detail));
+    const getHistory = vi.fn(() => of(history));
+    const element = await render({ getById, getHistory });
+    expect(find(element, 'request-detail-title-text')?.textContent).toContain('Docking station');
+
+    routeParams.next(convertToParamMap({ id: '13' }));
+    lastFixture.detectChanges();
+    await lastFixture.whenStable();
+    lastFixture.detectChanges();
+
+    expect(getById).toHaveBeenLastCalledWith(13);
+    expect(getHistory).toHaveBeenLastCalledWith(13);
+    expect(find(element, 'request-detail-reference-text')?.textContent).toContain('IT-000013');
+    expect(find(element, 'request-detail-title-text')?.textContent).toContain('Printer is jammed');
+  });
+
+  it('does not load again when the address changes to the same id, and ignores a late answer for a request it left', async () => {
+    const slow = new Subject<RequestDetail>();
+    const other: RequestDetail = { ...detail, id: 13, reference: 'IT-000013', title: 'Printer is jammed' };
+    const getById = vi.fn((id: number) => (id === 12 ? slow : of(other)));
+    const element = await render({ getById, getHistory: () => of(history) });
+
+    routeParams.next(convertToParamMap({ id: '12' }));
+    expect(getById).toHaveBeenCalledTimes(1);
+
+    routeParams.next(convertToParamMap({ id: '13' }));
+    lastFixture.detectChanges();
+    await lastFixture.whenStable();
+    slow.next(detail);
+    slow.complete();
+    lastFixture.detectChanges();
+
+    expect(find(element, 'request-detail-title-text')?.textContent).toContain('Printer is jammed');
   });
 
   it('shows who must approve a request that is waiting, with the VPN dates, the planned end and the reason', async () => {

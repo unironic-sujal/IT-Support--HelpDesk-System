@@ -1,7 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { finalize, forkJoin } from 'rxjs';
+import { distinctUntilChanged, finalize, forkJoin, map } from 'rxjs';
 import { toApiProblem } from '../core/api/api-problem';
 import { HistoryEntry, RequestAction, RequestDetail } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
@@ -105,8 +106,21 @@ export class RequestDetailPage {
 
   protected readonly slaToneText = SLA_TONE_TEXT;
 
+  /** The request on screen. It changes when a link opens another request while this page is already showing one. */
+  private requestId = 0;
+  /** Counts loads, so a slow answer for the request that was left behind cannot replace the one now on screen. */
+  private loads = 0;
+
   constructor() {
-    this.load(Number(this.route.snapshot.paramMap.get('id')));
+    // The router keeps this page alive when only the id in the address changes (a notification, a link in a comment),
+    // so the id is followed, not read once.
+    this.route.paramMap
+      .pipe(
+        map((params) => Number(params.get('id'))),
+        distinctUntilChanged(),
+        takeUntilDestroyed(),
+      )
+      .subscribe((id) => this.open(id));
   }
 
   protected approverRole(type: ApproverType): string {
@@ -209,9 +223,13 @@ export class RequestDetailPage {
 
   /** Reload quietly (no loading state) after the request changed under the user. */
   protected refresh(): void {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
+    const id = this.requestId;
     forkJoin({ detail: this.requestsService.getById(id), history: this.requestsService.getHistory(id) }).subscribe({
       next: ({ detail, history }) => {
+        if (id !== this.requestId) {
+          return;
+        }
+
         this.detail.set(detail);
         this.history.set(history);
         this.conversationKey.update((value) => value + 1);
@@ -220,22 +238,48 @@ export class RequestDetailPage {
   }
 
   protected reload(): void {
-    this.load(Number(this.route.snapshot.paramMap.get('id')));
+    this.load(this.requestId);
+  }
+
+  /** Another request: forget everything about the last one before the new one loads. */
+  private open(id: number): void {
+    this.requestId = id;
+    this.detail.set(null);
+    this.history.set([]);
+    this.panel.set(null);
+    this.actionError.set(null);
+    this.acting.set(false);
+    this.load(id);
   }
 
   private load(id: number): void {
+    const load = ++this.loads;
     this.loading.set(true);
     this.errorMessage.set(null);
     this.notFound.set(false);
 
     forkJoin({ detail: this.requestsService.getById(id), history: this.requestsService.getHistory(id) })
-      .pipe(finalize(() => this.loading.set(false)))
+      .pipe(
+        finalize(() => {
+          if (load === this.loads) {
+            this.loading.set(false);
+          }
+        }),
+      )
       .subscribe({
         next: ({ detail, history }) => {
+          if (load !== this.loads) {
+            return;
+          }
+
           this.detail.set(detail);
           this.history.set(history);
         },
         error: (error: unknown) => {
+          if (load !== this.loads) {
+            return;
+          }
+
           const problem = toApiProblem(error);
           if (problem.status === 404) {
             this.notFound.set(true);
