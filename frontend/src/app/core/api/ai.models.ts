@@ -45,3 +45,36 @@ export interface IntakeAnswer {
   label: string;
   interactionId: number | null;
 }
+
+/**
+ * One Assignee as the suggestion ranks them. Rank 1 fits best. Only the one marked as the pick can be suggested. The reason is made
+ * from the numbers and is given for the first few candidates. The rating is null until there are enough ratings to mean something.
+ */
+export interface AssigneeSuggestion {
+  assigneeId: number;
+  fullName: string;
+  rank: number;
+  isRecommended: boolean;
+  isCurrent: boolean;
+  isAvailable: boolean;
+  linkedToSubCategory: boolean;
+  openRequests: number;
+  overdueRequests: number;
+  resolvedSimilar: number;
+  ratingCount: number;
+  averageRating: number | null;
+  reason: string | null;
+}
+
+export interface AssigneeSuggestions {
+  candidates: AssigneeSuggestion[];
+  recommendedAssigneeId: number | null;
+  source: 'ai' | 'basic';
+  /** "AI suggestion" or "Basic suggestion": the pick is advice, the Admin decides. */
+  label: string;
+  /** Sent back when the Admin assigns the pick, so its use can be counted. */
+  interactionId: number | null;
+  windowDays: number;
+  /** Why there is no pick, when there is none. */
+  note: string | null;
+}

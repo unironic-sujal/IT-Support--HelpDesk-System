@@ -85,8 +85,13 @@ export class RequestsService {
     return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/priority`, payload);
   }
 
-  assign(id: number, assigneeId: number, rowVersion: string): Observable<RequestDetail> {
-    return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/assign`, { assigneeId, rowVersion });
+  /** suggestionInteractionId is sent only when the Assignee is the one a suggestion picked, so its use is counted. */
+  assign(id: number, assigneeId: number, rowVersion: string, suggestionInteractionId: number | null = null): Observable<RequestDetail> {
+    return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/assign`, {
+      assigneeId,
+      rowVersion,
+      ...(suggestionInteractionId === null ? {} : { suggestionInteractionId }),
+    });
   }
 
   getComments(id: number): Observable<RequestComment[]> {
