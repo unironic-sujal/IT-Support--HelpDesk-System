@@ -293,6 +293,8 @@ export interface ChangePriorityPayload {
   priority: Priority;
   reason: string;
   rowVersion: string;
+  /** Sent only when the priority is the one a suggestion recommended, so its use is counted. */
+  suggestionInteractionId?: number;
 }
 
 export type CommentRole = 'Requester' | 'Assignee' | 'Admin';

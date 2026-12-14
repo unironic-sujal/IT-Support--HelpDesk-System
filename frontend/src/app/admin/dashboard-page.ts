@@ -132,6 +132,11 @@ export class DashboardPage {
     if (usage.suggestionsEnabled) {
       parts.push(`${plural(usage.suggestions, 'suggestion')}, ${usage.suggestionsUsed} followed`);
     }
+    if (usage.workbenchEnabled) {
+      parts.push(
+        `${plural(usage.prioritySuggestions, 'priority suggestion')}, ${usage.prioritySuggestionsUsed} followed`,
+      );
+    }
     return `AI help (${usage.windowDays}d): ${parts.join(' · ')}`;
   }
 

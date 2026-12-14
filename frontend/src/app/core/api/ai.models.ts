@@ -1,9 +1,11 @@
-import { DeviceType } from './requests.models';
+import { DeviceType, Priority } from './requests.models';
 
 /** Which AI features are switched on. A feature that is off is not offered on screen. */
 export interface AiFeatures {
   intake: boolean;
   assigneeSuggestion: boolean;
+  /** The help Assignees and Admins get on a request: for now the suggested priority. */
+  workbench: boolean;
 }
 
 export type IntakeRole = 'user' | 'assistant';
@@ -76,5 +78,21 @@ export interface AssigneeSuggestions {
   interactionId: number | null;
   windowDays: number;
   /** Why there is no pick, when there is none. */
+  note: string | null;
+}
+
+/**
+ * The priority the help desk's rules recommend for a request, with the reasons. The recommended priority is null when nothing in the
+ * request suggests a change; then the note says so. The reasons are plain sentences made by the help desk, never text of a model.
+ */
+export interface PrioritySuggestion {
+  current: Priority;
+  recommended: Priority | null;
+  reasons: string[];
+  source: 'ai' | 'basic' | null;
+  /** "AI suggestion" or "Basic suggestion": the priority is advice, the person decides. */
+  label: string | null;
+  /** Sent back when the recommended priority is applied, so its use can be counted. */
+  interactionId: number | null;
   note: string | null;
 }
