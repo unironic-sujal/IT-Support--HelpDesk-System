@@ -106,13 +106,27 @@ shows the figures for everyone. The AI only words a one-sentence reason for the 
 it was not given is replaced by a template. The suggestion only fills in the Assignee list: the Admin still presses Assign
 (`GET /api/requests/{id}/assignee-suggestions`, Admin only; 409 for a resolved request).
 
+An Assignee or an Admin who changes a priority can press "Suggest a priority" (US-11.5). The model does not choose the
+priority. It reads the request and what the Requester wrote after it and answers four yes or no questions: is the work
+blocked, are several people affected, is there a deadline, is there a workaround or is it "not urgent". The code turns the
+answers into a priority: it starts from the priority the sub-category gives a new request, moves up one step for each sign
+of urgency (two at most; a pile-up of 3 or more other open requests for the same sub-category in the last 24 hours counts as
+one sign) and down one for a workaround, and never goes below what the sub-category allows (an outage stays High or above).
+It never argues against a person's own choice: a request someone already made as urgent as the signs say, or more, is
+left alone. The reasons on screen are sentences made by the code, so no text of the model reaches the screen, and a text that
+gives orders can only flip one of the four answers. Internal notes and staff replies are never sent. "Use High" only fills in
+the priority and a reason; the person still presses "Update priority" (`GET /api/requests/{id}/priority-suggestion`,
+Assignee or Admin only; 409 for a resolved request; nothing is shown when no change is suggested).
+
 What the AI may see: AI is called only from the API, never from the browser. For the summary, the reason check and the chat
 it sees redacted text. Before anything leaves the API, web addresses, email addresses, IP addresses, phone numbers, long
 numbers, asset tags and the full names of people in the directory are replaced by placeholders such as `[EMAIL_1]` or
 `[ASSET_1]`, the same value always getting the same placeholder, and they are put back in what comes back, so the draft
 holds the Requester's own asset tag. The chat also sends the list of sub-categories with their names, descriptions and
-rules, and today's date. The suggestion sends counts only (open, overdue, similar resolved, average rating), under labels
-such as "Candidate A": no names and no text a person wrote. Nothing else is sent: no passwords, tokens or other requests.
+rules, and today's date. The assignee suggestion sends counts only (open, overdue, similar resolved, average rating), under
+labels such as "Candidate A": no names and no text a person wrote. The priority suggestion sends the redacted title and
+description and the Requester's last three messages (never an internal note or a staff reply), and the name of the
+sub-category. Nothing else is sent: no passwords, tokens or other requests.
 Redaction is by pattern, so a name that is not in the directory, or a secret written in plain words, is not recognised;
 tell people not to type passwords into the chat. The text is cleaned (control and invisible characters removed, length
 capped), kept apart from the instructions (the conversation sits between markers and cannot close them), and the answer is
@@ -122,11 +136,12 @@ and words the reasons without a model; the failure is logged without the text. T
 came from ("AI suggestion" or "Basic assistant" and "Basic suggestion"). The default provider is rule-based and needs no
 key. The AI calls per client per minute are limited by `Ai__CheckRateLimitPerMinute` (default 20).
 
-Each AI feature has a switch in the `AppSettings` table, `Ai.IntakeEnabled` and `Ai.AssigneeSuggestionEnabled` (both
-`true`). Like every setting it is read when the API starts, so change it and restart the API, for example
+Each AI feature has a switch in the `AppSettings` table: `Ai.IntakeEnabled`, `Ai.AssigneeSuggestionEnabled` and
+`Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request, for now the priority suggestion), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
 `UPDATE AppSettings SET Value = 'false' WHERE [Key] = 'Ai.IntakeEnabled'`. A feature that is off has no button or tab and
 its endpoint answers 404. The Operations Dashboard shows how much the help was used over the last 30 days ("AI help: chat
-drafts and how many became requests, suggestions and how many were followed"). The counts live in the `AiInteractions`
+drafts and how many became requests, suggestions and how many were followed, priority suggestions and how many were
+followed"). The counts live in the `AiInteractions`
 table, which holds the kind, the person, the provider, whether the fallback answered and the outcome, and never any text.
 
 To use a real model, set `AI_PROVIDER=Gemini` and `AI_API_KEY` in your own `.env` (a free key comes from
