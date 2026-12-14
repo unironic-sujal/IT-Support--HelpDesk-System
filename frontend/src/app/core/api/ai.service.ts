@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { AiFeatures, AssigneeSuggestions, IntakeAnswer, IntakeMessage } from './ai.models';
+import { AiFeatures, AssigneeSuggestions, IntakeAnswer, IntakeMessage, PrioritySuggestion } from './ai.models';
 import { ReasonCheck } from './requests.models';
 
 /** AI help. The browser only ever talks to the HelpDesk API, never to an AI provider (US-11.1 AC1). */
@@ -18,6 +18,11 @@ export class AiService {
   /** The Assignees ranked for a request, with a pick and a reason for the first few. Admin only. Nothing is assigned. */
   assigneeSuggestions(requestId: number): Observable<AssigneeSuggestions> {
     return this.http.get<AssigneeSuggestions>(`${environment.apiBaseUrl}/api/requests/${requestId}/assignee-suggestions`);
+  }
+
+  /** The priority the rules recommend for a request, with the reasons. Assignee or Admin only. Nothing is changed. */
+  prioritySuggestion(requestId: number): Observable<PrioritySuggestion> {
+    return this.http.get<PrioritySuggestion>(`${environment.apiBaseUrl}/api/requests/${requestId}/priority-suggestion`);
   }
 
   /** Asks whether a VPN reason is clear. The answer is advice only (US-11.3). */

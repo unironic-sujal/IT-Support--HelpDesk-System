@@ -66,6 +66,9 @@ export interface AiUsage {
   suggestionsEnabled: boolean;
   suggestions: number;
   suggestionsUsed: number;
+  workbenchEnabled: boolean;
+  prioritySuggestions: number;
+  prioritySuggestionsUsed: number;
 }
 
 /** How Requesters rated the requests they had resolved in the last days. The average is null until someone rates. */
