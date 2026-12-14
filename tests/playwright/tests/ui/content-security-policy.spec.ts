@@ -46,6 +46,9 @@ test.describe('The strict Content-Security-Policy does not break the app', () =>
 
     await page.goto('/my-requests');
     await settle(page, 'my-requests-title-text');
+    await page.getByTestId('notifications-bell-btn').click();
+    await expect(page.getByTestId('notifications-panel')).toBeVisible();
+    await page.keyboard.press('Escape');
 
     await page.goto('/requests/new');
     await page.getByTestId('new-request-subcategory-select').selectOption({ label: 'VPN Access' });
