@@ -47,6 +47,7 @@ const detail: RequestDetail = {
   actions: ['Comment'],
   priorityOptions: [],
   assigneeOptions: [],
+  rating: null,
   rowVersion: 'AAAAAAAAB9E=',
 };
 

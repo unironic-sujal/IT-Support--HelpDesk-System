@@ -14,7 +14,8 @@ export type RequestAction =
   | 'Approve'
   | 'Reject'
   | 'Comment'
-  | 'Attach';
+  | 'Attach'
+  | 'Rate';
 export type FieldRule = 'Hidden' | 'Optional' | 'Required';
 export type DeviceType = 'Laptop' | 'Desktop' | 'Monitor' | 'Printer' | 'Mobile' | 'Other';
 
@@ -156,8 +157,16 @@ export interface RequestDetail {
   priorityOptions: PriorityOption[];
   /** The active Assignees, for an Admin who may assign. Empty for everybody else. */
   assigneeOptions: AssigneeOption[];
+  /** How the Requester rated the resolution. Seen by the Requester and by support, never by an approver. */
+  rating: RequestRating | null;
   /** Sent back with a change so a request edited by someone else in between is refused. */
   rowVersion: string;
+}
+
+export interface RequestRating {
+  score: number;
+  comment: string | null;
+  ratedAt: string;
 }
 
 export interface HistoryEntry {

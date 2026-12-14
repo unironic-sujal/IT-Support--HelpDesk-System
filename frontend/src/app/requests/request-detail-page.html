@@ -115,6 +115,10 @@
           <app-workflow-panel [kind]="kind" [request]="request" (done)="applyChange($event)" (cancelled)="panel.set(null)" (stale)="refresh()" />
         }
 
+        @if (request.rating || can('Rate')) {
+          <app-rating-card [request]="request" (done)="applyChange($event)" (stale)="refresh()" />
+        }
+
         @if (holdNotice(); as notice) {
           <div
             class="flex items-start gap-gutter-sm rounded-md border border-warning/30 bg-warning-container p-gutter-md text-on-warning-container"

@@ -69,6 +69,10 @@ export class RequestsService {
     return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/reopen`, { reason, rowVersion });
   }
 
+  rate(id: number, score: number, comment: string | null): Observable<RequestDetail> {
+    return this.http.put<RequestDetail>(`${this.baseUrl}/${id}/rating`, { score, comment });
+  }
+
   approve(id: number, reason: string | null, rowVersion: string | null): Observable<RequestDetail> {
     return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/approve`, { reason, rowVersion });
   }
