@@ -11,7 +11,52 @@
     </p>
   }
 
-  <div class="grid grid-cols-1 items-start gap-gutter-xl lg:grid-cols-12">
+  @if (intakeAvailable()) {
+    <div class="inline-flex w-fit items-center gap-1 rounded-md border border-outline-variant bg-surface-container-low p-1" role="group" aria-label="How to raise the request" data-testid="new-request-mode">
+      <button
+        type="button"
+        class="inline-flex items-center gap-gutter-xs rounded-sm px-gutter-md py-1.5 font-label text-label-md"
+        [class]="mode() === 'chat' ? 'bg-surface-container-lowest text-primary' : 'text-on-surface-variant hover:text-on-surface'"
+        [attr.aria-pressed]="mode() === 'chat'"
+        (click)="setMode('chat')"
+        data-testid="new-request-mode-chat-btn"
+      >
+        <app-icon name="auto_awesome" [size]="16" />
+        Describe it to the assistant
+      </button>
+      <button
+        type="button"
+        class="rounded-sm px-gutter-md py-1.5 font-label text-label-md"
+        [class]="mode() === 'form' ? 'bg-surface-container-lowest text-primary' : 'text-on-surface-variant hover:text-on-surface'"
+        [attr.aria-pressed]="mode() === 'form'"
+        (click)="setMode('form')"
+        data-testid="new-request-mode-form-btn"
+      >
+        Use the form
+      </button>
+    </div>
+  }
+
+  @if (intakeAvailable()) {
+    <app-intake-chat
+      [hidden]="mode() !== 'chat'"
+      [subCategories]="subCategories()"
+      (useDraft)="useDraft($event)"
+      (useForm)="setMode('form')"
+      (unavailable)="onIntakeUnavailable()"
+    />
+  }
+
+  @if (draftApplied() && mode() === 'form') {
+    <div class="flex items-start gap-gutter-sm rounded-sm bg-surface-container-low px-gutter-md py-gutter-sm" data-testid="new-request-draft-note">
+      <app-icon name="auto_awesome" [size]="18" class="mt-0.5 text-primary" />
+      <p class="font-body text-body-sm text-on-surface-variant" data-testid="new-request-draft-note-text">
+        The assistant filled this in from your chat. Check every field, change what is wrong, then submit. You can go back to the chat from the switch above.
+      </p>
+    </div>
+  }
+
+  <div class="grid grid-cols-1 items-start gap-gutter-xl lg:grid-cols-12" [hidden]="mode() !== 'form'">
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-gutter-lg lg:col-span-8" data-testid="new-request-form">
       <article class="card flex flex-col gap-gutter-lg p-gutter-xl" data-testid="new-request-card">
         <header class="flex flex-col gap-gutter-xs border-b border-outline-variant pb-gutter-md">

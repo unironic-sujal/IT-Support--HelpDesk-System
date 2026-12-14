@@ -27,12 +27,16 @@ import { Field } from '../shared/ui/field';
 import { Icon } from '../shared/ui/icon';
 import { PageHeader } from '../shared/ui/page-header';
 import { Now } from '../core/time/now';
+import { IntakeChat, IntakeHandover } from './intake/intake-chat';
 import { AttachmentPicker } from './attachments/attachment-picker';
-import { ASSET_TAG_PATTERN, VPN_MAX_MONTHS, VPN_MONTH_CHOICES, planFields, todayUtc, vpnEndDate } from './new-request-rules';
+import { ASSET_TAG_PATTERN, VPN_MAX_MONTHS, VPN_MONTH_CHOICES, draftFormValues, planFields, todayUtc, vpnEndDate } from './new-request-rules';
+
+/** How the Requester is raising the request: by chatting to the assistant or by filling in the form. */
+export type RaiseMode = 'chat' | 'form';
 
 @Component({
   selector: 'app-new-request-page',
-  imports: [AttachmentPicker, DatePipe, Field, Icon, PageHeader, PriorityBadge, ReactiveFormsModule, RouterLink],
+  imports: [AttachmentPicker, DatePipe, Field, Icon, IntakeChat, PageHeader, PriorityBadge, ReactiveFormsModule, RouterLink],
   templateUrl: './new-request-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -58,6 +62,12 @@ export class NewRequestPage {
   protected readonly selected = signal<SubCategory | null>(null);
   protected readonly plan = computed(() => planFields(this.selected()));
   protected readonly submitting = signal(false);
+  /** Null until the page knows whether the assistant is on, so the page does not show one screen and then swap it. */
+  protected readonly mode = signal<RaiseMode | null>(null);
+  protected readonly intakeAvailable = signal(false);
+  /** True once a chat draft has been put in the form, so the form says where the values came from. */
+  protected readonly draftApplied = signal(false);
+  private assistantInteractionId: number | null = null;
   /** The advice for the VPN reason. It never blocks the form: the fixed rules above are always checked by the code (US-11.3 AC2). */
   protected readonly reasonCheck = signal<ReasonCheck | null>(null);
   protected readonly checkingReason = signal(false);
@@ -100,6 +110,8 @@ export class NewRequestPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.resetReasonCheck());
 
+    this.chooseStartingMode();
+
     this.catalog.getCategory().subscribe({ next: (item) => this.category.set(item), error: () => undefined });
     this.catalog.getSubCategories().subscribe({
       next: (items) => {
@@ -112,6 +124,57 @@ export class NewRequestPage {
       error: (error: unknown) =>
         this.loadError.set(toApiProblem(error).detail ?? 'The sub-categories could not be loaded.'),
     });
+  }
+
+  /**
+   * The chat is where a Requester starts, unless they came with a sub-category already chosen (a quick-start launcher) or asked
+   * for the form. A failure to learn whether the assistant is on is not shown: the form always works.
+   */
+  private chooseStartingMode(): void {
+    const query = this.route.snapshot.queryParamMap;
+    const wantsForm = query.get('mode') === 'form' || query.has('subCategoryId');
+    if (wantsForm) {
+      this.mode.set('form');
+    }
+
+    this.ai
+      .features()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (features) => {
+          this.intakeAvailable.set(features.intake);
+          this.mode.update((current) => current ?? (features.intake ? 'chat' : 'form'));
+        },
+        error: () => this.mode.update((current) => current ?? 'form'),
+      });
+  }
+
+  protected setMode(mode: RaiseMode): void {
+    this.mode.set(mode);
+  }
+
+  /** The assistant is switched off: stop offering it and show the form. */
+  protected onIntakeUnavailable(): void {
+    this.intakeAvailable.set(false);
+    this.mode.set('form');
+  }
+
+  /**
+   * Puts a chat draft in the form. The sub-category goes first, because choosing it resets the fields that depend on it; then the
+   * values are set and every field is marked as visited, so whatever is still missing shows what is wrong.
+   */
+  protected useDraft(handover: IntakeHandover): void {
+    const { draft, interactionId } = handover;
+    if (draft.subCategoryId === null || !this.subCategories().some((item) => item.id === draft.subCategoryId)) {
+      return;
+    }
+
+    this.form.controls.subCategoryId.setValue(draft.subCategoryId);
+    this.form.patchValue(draftFormValues(draft, this.plan()));
+    this.form.markAllAsTouched();
+    this.assistantInteractionId = interactionId;
+    this.draftApplied.set(true);
+    this.mode.set('form');
   }
 
   protected approvalLabel(subCategory: SubCategory): string {
@@ -193,6 +256,7 @@ export class NewRequestPage {
             vpnReason: value.vpnReason.trim(),
           }
         : {}),
+      ...(this.assistantInteractionId === null ? {} : { assistantInteractionId: this.assistantInteractionId }),
     };
 
     this.submitting.set(true);
