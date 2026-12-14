@@ -129,6 +129,18 @@ is thrown away for the rule-based one. Nothing is posted by the AI: the person r
 a draft posted as a public reply counts as used (`draftInteractionId` on the comment). Both say where they came from
 ("AI summary", "Basic summary", "AI draft", "Basic draft") and both are thrown away when the conversation changes.
 
+The Operations Dashboard has a "Digest" card for the Admin (`GET /api/admin/reports/digest?days=7` or `30`, Admin only; any other
+length is a 400). The Admin asks for it, so nothing is written by itself. The code works out the numbers from grouped queries:
+requests raised and resolved against the period before, the average time to resolve, the busiest sub-categories, open requests
+past or close to their deadline, open outages and the ratings. The model is given those numbers and, when at least 3 ratings
+have a comment, the newest 30 comments, redacted. It answers with a headline, up to 3 highlights, up to 2 things to watch and up to
+3 themes of the comments. Every number it writes must be one of the numbers it was given (it may not add, round or compare to
+make a new one), it may not name anyone, and it may not write a placeholder; an answer that breaks one of these, or that fails or
+is slow, is replaced by a digest made from the numbers alone, which has no themes. A period with nothing in it is answered that
+way without asking a model. The digest never ranks people and holds no workload per person: that stays on the workload table.
+"Show the numbers" opens the figures the words were made from, so every claim can be checked. The card says where the words came
+from ("AI digest" or "Basic digest"). The switch is `Ai.DigestEnabled`.
+
 What the AI may see: AI is called only from the API, never from the browser. For the summary, the reason check and the chat
 it sees redacted text. Before anything leaves the API, web addresses, email addresses, IP addresses, phone numbers, long
 numbers, asset tags and the full names of people in the directory are replaced by placeholders such as `[EMAIL_1]` or
@@ -138,7 +150,7 @@ rules, and today's date. The assignee suggestion sends counts only (open, overdu
 labels such as "Candidate A": no names and no text a person wrote. The priority suggestion sends the redacted title and
 description and the Requester's last three messages (never an internal note or a staff reply), and the name of the
 sub-category. The catch-up and the draft send the redacted title, description, status, sub-category and the last 30 messages,
-each marked as the Requester, support or (catch-up only) an internal note, with the day and time. Nothing else is sent: no passwords, tokens or other requests.
+each marked as the Requester, support or (catch-up only) an internal note, with the day and time. The digest sends the figures and the redacted rating comments, with no name of anyone. Nothing else is sent: no passwords, tokens or other requests.
 Redaction is by pattern, so a name that is not in the directory, or a secret written in plain words, is not recognised;
 tell people not to type passwords into the chat. The text is cleaned (control and invisible characters removed, length
 capped), kept apart from the instructions (the conversation sits between markers and cannot close them), and the answer is
@@ -149,11 +161,11 @@ came from ("AI suggestion" or "Basic assistant" and "Basic suggestion"). The def
 key. The AI calls per client per minute are limited by `Ai__CheckRateLimitPerMinute` (default 20).
 
 Each AI feature has a switch in the `AppSettings` table: `Ai.IntakeEnabled`, `Ai.AssigneeSuggestionEnabled` and
-`Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request: the priority suggestion, the catch-up and the reply draft), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
+`Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request: the priority suggestion, the catch-up and the reply draft) and `Ai.DigestEnabled` (the Admin's digest), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
 `UPDATE AppSettings SET Value = 'false' WHERE [Key] = 'Ai.IntakeEnabled'`. A feature that is off has no button or tab and
 its endpoint answers 404. The Operations Dashboard shows how much the help was used over the last 30 days ("AI help: chat
 drafts and how many became requests, suggestions and how many were followed, priority suggestions and how many were
-followed, catch-ups, reply drafts and how many were posted"). The counts live in the `AiInteractions`
+followed, catch-ups, reply drafts and how many were posted, digests"). The counts live in the `AiInteractions`
 table, which holds the kind, the person, the provider, whether the fallback answered and the outcome, and never any text.
 
 To use a real model, set `AI_PROVIDER=Gemini` and `AI_API_KEY` in your own `.env` (a free key comes from
