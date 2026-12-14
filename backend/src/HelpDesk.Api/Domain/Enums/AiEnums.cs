@@ -11,6 +11,12 @@ public enum AiInteractionKind
 
     /// <summary>An Assignee or Admin was shown a suggested priority for a request.</summary>
     PrioritySuggestion = 3,
+
+    /// <summary>An Assignee or Admin asked for a short summary of the conversation on a request.</summary>
+    CatchUp = 4,
+
+    /// <summary>An Assignee or Admin asked for a draft of a public reply.</summary>
+    ReplyDraft = 5,
 }
 
 public enum AiInteractionOutcome

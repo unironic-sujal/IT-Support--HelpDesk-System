@@ -69,7 +69,7 @@ namespace HelpDesk.Api.Data.Migrations
 
                     b.ToTable("AiInteractions", null, t =>
                         {
-                            t.HasCheckConstraint("CK_AiInteractions_Kind", "[Kind] BETWEEN 1 AND 3");
+                            t.HasCheckConstraint("CK_AiInteractions_Kind", "[Kind] BETWEEN 1 AND 5");
 
                             t.HasCheckConstraint("CK_AiInteractions_Outcome", "[Outcome] BETWEEN 1 AND 2");
                         });
