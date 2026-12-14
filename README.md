@@ -35,11 +35,15 @@ Files can be attached on the request form and later on the request page (up to 5
 TXT or LOG). The type is checked from the contents in the browser and again on the server, a file name is cleaned of
 path characters, and the bytes are stored outside the web root under a random name in the `uploads` volume, so they
 survive a restart. There is no public link: a download goes through the API, which checks access to the request.
-Sprint 4 has started with the Admin Operations Dashboard (the Admin's landing page): click-through counts for open,
-unassigned, overdue, at risk, reopened, resolved and "approval waiting too long" requests (each equals the total of the
-list it opens), counts by status and priority, a red strip for every open outage with its Assignee and SLA, the
-workload per Assignee, VPN access that ends within 14 days, the average time to resolve over the last 30 days, and a
-request volume report per day or week for any range up to a year, with a completion rate per sub-category.
+The Admin Operations Dashboard (the Admin's landing page) has two parts. The top is the situation now: all open outages
+in one red bar (the most urgent one in full, a button opens the whole list, most urgent first), click-through counts for
+open, unassigned, overdue, at risk, on hold, reopened, resolved and "approval waiting too long" requests (each equals the
+total of the list it opens), how the open queue stands against its SLA clocks, counts by status and priority, the workload
+per Assignee (busiest first) and VPN access that ends within 14 days. None of this depends on the range. Below it is
+Trends, which a choice of 7, 30 or 90 days (or two dates, by day or by week) governs: requests raised and resolved, the
+share resolved within their SLA target, the average time to resolve and the Requesters' satisfaction, each set beside the
+stretch of equal length just before it (`GET /api/admin/reports/volumes` returns both), a chart of raised and resolved
+per day or week that reads with the pointer, with the arrow keys or as a table, and a bar per sub-category.
 Admins also manage people on the Users screen: create a user with a role, department, reporting manager and a first
 password (checked against the password rule, with a generator), edit them, deactivate or reactivate them, unlock a locked
 account and set a temporary password. Nobody is deleted: an inactive person cannot sign in, and a live session ends at
@@ -75,7 +79,7 @@ page change. Lines belong to one person: nobody can read or mark another person'
 Once support resolves a request, its Requester is asked "How did we do?": 1 to 5 stars and an optional comment of up to 500
 characters. They can change it while the request stays resolved, and reopening the request clears it so the next resolution
 is rated afresh (the history keeps every rating). The Assignee and Admins see the answer on the request, the Assignee gets
-a line in the bell, and the Operations Dashboard shows the average of the last 30 days. A request closed because its
+a line in the bell, and the Operations Dashboard shows the average of the range chosen in its Trends. A request closed because its
 approval was rejected is not rated, and nobody but the Requester who raised it can rate (`PUT /api/requests/{id}/rating`).
 
 AI help is advice only and always sits behind a rule-based fallback. When a VPN request goes for approval, a summary of
@@ -130,11 +134,14 @@ a draft posted as a public reply counts as used (`draftInteractionId` on the com
 ("AI summary", "Basic summary", "AI draft", "Basic draft") and both are thrown away when the conversation changes.
 
 The Operations Dashboard has a "Digest" card for the Admin (`GET /api/admin/reports/digest?days=7` or `30`, Admin only; any other
-length is a 400). The Admin asks for it, so nothing is written by itself. The code works out the numbers from grouped queries:
-requests raised and resolved against the period before, the average time to resolve, the busiest sub-categories, open requests
-past or close to their deadline, open outages and the ratings. The model is given those numbers and, when at least 3 ratings
-have a comment, the newest 30 comments, redacted. It answers with a headline, up to 3 highlights, up to 2 things to watch and up to
-3 themes of the comments. Every number it writes must be one of the numbers it was given (it may not add, round or compare to
+length is a 400). The Admin asks for it, so nothing is written by itself. The code works out the numbers from grouped queries, the same figures the
+dashboard shows. For the period, each against the period before: requests raised and resolved, the share resolved within their
+deadline, the average time to resolve, the ratings and the busiest sub-categories, plus requests reopened, outages raised and the
+busiest day. For the queue right now: open requests past or close to their deadline, open outages (and how many are past their
+deadline), open requests of Critical or High priority, requests not assigned, on hold or waiting for approval (and how many
+approvals have waited too long) and VPN access ending soon. The model is given those numbers and, when at least 3 ratings
+have a comment, the newest 30 comments, redacted. It answers with a headline, up to 4 highlights (what changed most against the
+period before), up to 3 things to watch (most serious first) and up to 3 themes of the comments. Every number it writes must be one of the numbers it was given (it may not add, round or compare to
 make a new one), it may not name anyone, and it may not write a placeholder; an answer that breaks one of these, or that fails or
 is slow, is replaced by a digest made from the numbers alone, which has no themes. A period with nothing in it is answered that
 way without asking a model. The digest never ranks people and holds no workload per person: that stays on the workload table.
@@ -155,7 +162,7 @@ Redaction is by pattern, so a name that is not in the directory, or a secret wri
 tell people not to type passwords into the chat. The text is cleaned (control and invisible characters removed, length
 capped), kept apart from the instructions (the conversation sits between markers and cannot close them), and the answer is
 forced into a fixed shape and checked for length and markup, and a chat reply that does not ask a question while something is
-missing is replaced by the assistant's own question, before it is used. A call that fails, times out (`Ai__TimeoutSeconds`) or answers badly uses the rule-based fallback, which interviews
+missing is replaced by the assistant's own question, before it is used. A call that fails, times out (`Ai__TimeoutSeconds`, or `Ai__DigestTimeoutSeconds` for the digest, which has more time because it reads more) or answers badly uses the rule-based fallback, which interviews
 and words the reasons without a model; the failure is logged without the text. The chat and the suggestion say where they
 came from ("AI suggestion" or "Basic assistant" and "Basic suggestion"). The default provider is rule-based and needs no
 key. The AI calls per client per minute are limited by `Ai__CheckRateLimitPerMinute` (default 20).
@@ -280,7 +287,7 @@ Local secrets live in user-secrets, never in files:
 | `Features__DevEndpoints` | Developer-only endpoints under `/api/dev` (never enable outside dev and test) |
 | `Smtp__Host`, `Smtp__Port`, `Smtp__User`, `Smtp__Password` | Mail server |
 | `Notifications__PublicBaseUrl` | Where the web app is served; emails link to it (default http://localhost:8080, use http://localhost:4200 with ng serve) |
-| `Ai__Provider`, `Ai__ApiKey`, `Ai__TimeoutSeconds`, `Ai__CheckRateLimitPerMinute` | AI service settings (the rule-based default needs no key) |
+| `Ai__Provider`, `Ai__ApiKey`, `Ai__TimeoutSeconds`, `Ai__DigestTimeoutSeconds`, `Ai__CheckRateLimitPerMinute` | AI service settings (the rule-based default needs no key) |
 | `JWT_SIGNING_KEY` / `Jwt__SigningKey` | Secret that signs the login tokens (at least 32 characters, never committed) |
 | `Features__ApiDocs` | Serves the OpenAPI document and Swagger UI (on in Development and in the Docker stack, off by default) |
 | `Features__TestEndpoints` | Turns on `POST /api/test/reset` for the Playwright tests (never outside dev and test) |
