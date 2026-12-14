@@ -138,7 +138,7 @@ test.describe('the status workflow', () => {
     expect((await getRequest(request, s.assignee, s.id)).actions).toEqual(['Hold', 'Resolve', 'ChangePriority', 'AddInternalNote', 'Comment', 'Attach']);
 
     await changeStatus(request, s.assignee, s.id, { toStatus: 'Resolved', comment: 'Done.' });
-    expect((await getRequest(request, s.requester, s.id)).actions).toEqual(['Reopen', 'Comment']);
+    expect((await getRequest(request, s.requester, s.id)).actions).toEqual(['Reopen', 'Rate', 'Comment']);
     expect((await getRequest(request, s.assignee, s.id)).actions).toEqual(['AddInternalNote', 'Comment']);
   });
 });
