@@ -16,6 +16,8 @@ public interface ISettingsService
 
     string GetString(string key);
 
+    bool GetBool(string key);
+
     int GetSlaTargetMinutes(Priority priority);
 }
 
@@ -42,6 +44,8 @@ public sealed class SettingsService(IServiceScopeFactory scopeFactory) : ISettin
     }
 
     public int GetInt(string key) => int.Parse(GetString(key), CultureInfo.InvariantCulture);
+
+    public bool GetBool(string key) => bool.Parse(GetString(key));
 
     public string GetString(string key)
     {

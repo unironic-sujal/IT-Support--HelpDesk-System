@@ -24,6 +24,57 @@ namespace HelpDesk.Api.Data.Migrations
 
             modelBuilder.HasSequence<int>("RequestNumberSeq", "dbo");
 
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.AiInteraction", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsFallback")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int?>("RequestId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("Kind", "CreatedAt")
+                        .HasDatabaseName("IX_AiInteractions_Kind");
+
+                    b.ToTable("AiInteractions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AiInteractions_Kind", "[Kind] BETWEEN 1 AND 2");
+
+                            t.HasCheckConstraint("CK_AiInteractions_Outcome", "[Outcome] BETWEEN 1 AND 2");
+                        });
+                });
+
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.AppSetting", b =>
                 {
                     b.Property<string>("Key")
@@ -175,6 +226,22 @@ namespace HelpDesk.Api.Data.Migrations
                             UpdatedAt = new DateTimeOffset(new DateTime(2026, 11, 25, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Value = "14",
                             ValueType = "int"
+                        },
+                        new
+                        {
+                            Key = "Ai.IntakeEnabled",
+                            Description = "Requesters can describe a problem to the assistant, which drafts the request for them.",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 11, 25, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Value = "true",
+                            ValueType = "bool"
+                        },
+                        new
+                        {
+                            Key = "Ai.AssigneeSuggestionEnabled",
+                            Description = "Admins are shown a suggested Assignee when they assign or reassign a request.",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 11, 25, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Value = "true",
+                            ValueType = "bool"
                         });
                 });
 
@@ -1265,6 +1332,24 @@ namespace HelpDesk.Api.Data.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.AiInteraction", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.Request", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Request");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.ApplicationUser", b =>

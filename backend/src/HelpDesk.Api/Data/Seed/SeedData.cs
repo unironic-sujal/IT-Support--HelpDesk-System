@@ -50,6 +50,8 @@ public static class SeedData
         Setting("Approval.ReminderAfterWorkingDays", "2", "int", "Working days before the approval reminder is sent (DD-6)."),
         Setting("Calendar.WorkingDays", "Mon,Tue,Wed,Thu,Fri", "string", "Working days used for reminders (DD-6)."),
         Setting("Reports.VpnExpiringSoonDays", "14", "int", "Window for the expiring VPN access report (DD-27)."),
+        Setting("Ai.IntakeEnabled", "true", "bool", "Requesters can describe a problem to the assistant, which drafts the request for them."),
+        Setting("Ai.AssigneeSuggestionEnabled", "true", "bool", "Admins are shown a suggested Assignee when they assign or reassign a request."),
     ];
 
     private static SubCategory Sub(

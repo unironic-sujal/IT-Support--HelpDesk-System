@@ -32,6 +32,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<RequestRating> RequestRatings => Set<RequestRating>();
 
+    public DbSet<AiInteraction> AiInteractions => Set<AiInteraction>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
