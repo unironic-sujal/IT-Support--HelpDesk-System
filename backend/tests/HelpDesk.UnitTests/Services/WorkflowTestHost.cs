@@ -62,6 +62,7 @@ public sealed class WorkflowTestHost
             db,
             Outbox,
             Options.Create(new NotificationOptions { PublicBaseUrl = "https://helpdesk.test" }),
+            clock,
             NullLogger<RequestNotifier>.Instance);
         Ai
             .Setup(ai => ai.SummarizeAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -74,7 +75,7 @@ public sealed class WorkflowTestHost
         Requests = new RequestService(db, settings, assignment, approvalService, new AiAssistService(db, Ai.Object), clock, notifier);
         Workflow = new RequestWorkflowService(db, Requests, approvalService, settings, clock, notifier);
         Approvals = new ApprovalDecisionService(db, Requests, assignment, settings, clock, notifier);
-        Comments = new CommentService(db, clock);
+        Comments = new CommentService(db, clock, notifier);
         Reports = new ReportService(db, settings, clock);
         Storage = new InMemoryStorage();
         Attachments = new AttachmentService(db, Storage, settings, clock, NullLogger<AttachmentService>.Instance);
