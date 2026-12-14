@@ -52,6 +52,7 @@ public static class SeedData
         Setting("Reports.VpnExpiringSoonDays", "14", "int", "Window for the expiring VPN access report (DD-27)."),
         Setting("Ai.IntakeEnabled", "true", "bool", "Requesters can describe a problem to the assistant, which drafts the request for them."),
         Setting("Ai.AssigneeSuggestionEnabled", "true", "bool", "Admins are shown a suggested Assignee when they assign or reassign a request."),
+        Setting("Ai.WorkbenchEnabled", "true", "bool", "Assignees and Admins get AI help on a request, such as a suggested priority."),
     ];
 
     private static SubCategory Sub(

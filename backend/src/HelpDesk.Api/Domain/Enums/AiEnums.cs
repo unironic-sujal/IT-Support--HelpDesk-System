@@ -8,6 +8,9 @@ public enum AiInteractionKind
 
     /// <summary>An Admin was shown a suggested Assignee.</summary>
     AssigneeSuggestion = 2,
+
+    /// <summary>An Assignee or Admin was shown a suggested priority for a request.</summary>
+    PrioritySuggestion = 3,
 }
 
 public enum AiInteractionOutcome
