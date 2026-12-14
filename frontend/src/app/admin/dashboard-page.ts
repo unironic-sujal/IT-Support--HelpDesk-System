@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subject, catchError, finalize, of, switchMap, tap } from 'rxjs';
 import { toApiProblem } from '../core/api/api-problem';
-import { Dashboard, Outage, ReportGranularity, VolumeQuery, VolumeReport } from '../core/api/reports.models';
+import { AiUsage, Dashboard, Outage, ReportGranularity, VolumeQuery, VolumeReport } from '../core/api/reports.models';
 import { ReportsService } from '../core/api/reports.service';
 import { Priority, RequestStatus } from '../core/api/requests.models';
 import { formatMinutes } from '../core/format/duration';
@@ -120,6 +120,19 @@ export class DashboardPage {
 
     this.load();
     this.loadVolume$.next(this.volumeQuery());
+  }
+
+  /** "8 chat drafts, 5 raised · 1 suggestion, 1 followed", for the features that are on. */
+  protected aiUsageText(usage: AiUsage): string {
+    const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+    const parts: string[] = [];
+    if (usage.intakeEnabled) {
+      parts.push(`${plural(usage.intakeDrafts, 'chat draft')}, ${usage.intakeUsed} raised`);
+    }
+    if (usage.suggestionsEnabled) {
+      parts.push(`${plural(usage.suggestions, 'suggestion')}, ${usage.suggestionsUsed} followed`);
+    }
+    return `AI help (${usage.windowDays}d): ${parts.join(' · ')}`;
   }
 
   protected load(): void {
