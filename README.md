@@ -82,12 +82,52 @@ AI help is advice only and always sits behind a rule-based fallback. When a VPN 
 the reason (at most two lines) is made once, saved with the approval and shown, labelled "AI-generated", on the approval
 screen, in the manager's email and in the reminder, next to the original reason, which is never replaced. On the VPN form
 "Check my reason" tells the Requester whether the reason is clear, with a tip; it never blocks the request, and the fixed
-rules (10 to 500 characters, the three-month limit) stay in code. AI is called only from the API, never from the browser,
-and only sees the reason text and the sub-category: no names, emails, asset tags or other requests. The text is cleaned
-(control and invisible characters removed, length capped), kept apart from the instructions, and the answer is checked for
-length, line count and markup before it is used. A call that fails, times out (`Ai__TimeoutSeconds`) or answers badly uses
-the fallback; the failure is logged without the text, and no summary or advice is shown. The default provider is
-rule-based and needs no key. The checks per client per minute are limited by `Ai__CheckRateLimitPerMinute` (default 20).
+rules (10 to 500 characters, the three-month limit) stay in code.
+
+A Requester can also describe the problem to an assistant instead of filling in the form. "Raise a Request" opens on the
+chat ("Describe it to the assistant"; "Use the form" is one click away, and a link with a sub-category chosen opens the
+form). The assistant works out the sub-category, asks at most two short questions at a time for what the sub-category
+needs (asset tag, device type, system, or the VPN dates, months and reason) and keeps a draft card beside the chat: the
+sub-category with the priority, SLA and approval it brings, the title, the description, the details so far and what is
+still needed. "Review in the form" puts the draft in the normal form, with whatever is missing shown as a field error; the
+Requester checks it, adds files and submits as usual. The chat never creates a request and never chooses the priority,
+which follows from the sub-category. The model only proposes: the code checks every value against the catalog (an active
+sub-category, an asset tag of 3 to 20 letters, digits or hyphens, a known device type, 1 to 3 months, a start date that is
+not in the past) and decides what is missing and whether the draft is ready. A chat holds at most 20 messages of 1,000
+characters, and the browser sends the whole chat each turn because the server keeps nothing between turns
+(`POST /api/ai/intake`, Requesters only).
+
+An Admin who assigns or reassigns a request can press "Suggest an assignee". The ranking is plain rules, so it can be
+explained: among the Assignees who are available and linked to the sub-category, the one with the fewest open requests
+comes first, then the fewest overdue, the most similar requests resolved in the last 90 days, the better average rating
+(counted once there are 3 ratings) and whoever was given work longest ago. The pick is never the person who already holds
+the request, and an Assignee who is unavailable or not linked is listed, marked, and never picked. "Why? Show the numbers"
+shows the figures for everyone. The AI only words a one-sentence reason for the first three; a sentence that uses a number
+it was not given is replaced by a template. The suggestion only fills in the Assignee list: the Admin still presses Assign
+(`GET /api/requests/{id}/assignee-suggestions`, Admin only; 409 for a resolved request).
+
+What the AI may see: AI is called only from the API, never from the browser. For the summary, the reason check and the chat
+it sees redacted text. Before anything leaves the API, web addresses, email addresses, IP addresses, phone numbers, long
+numbers, asset tags and the full names of people in the directory are replaced by placeholders such as `[EMAIL_1]` or
+`[ASSET_1]`, the same value always getting the same placeholder, and they are put back in what comes back, so the draft
+holds the Requester's own asset tag. The chat also sends the list of sub-categories with their names, descriptions and
+rules, and today's date. The suggestion sends counts only (open, overdue, similar resolved, average rating), under labels
+such as "Candidate A": no names and no text a person wrote. Nothing else is sent: no passwords, tokens or other requests.
+Redaction is by pattern, so a name that is not in the directory, or a secret written in plain words, is not recognised;
+tell people not to type passwords into the chat. The text is cleaned (control and invisible characters removed, length
+capped), kept apart from the instructions (the conversation sits between markers and cannot close them), and the answer is
+forced into a fixed shape and checked for length and markup, and a chat reply that does not ask a question while something is
+missing is replaced by the assistant's own question, before it is used. A call that fails, times out (`Ai__TimeoutSeconds`) or answers badly uses the rule-based fallback, which interviews
+and words the reasons without a model; the failure is logged without the text. The chat and the suggestion say where they
+came from ("AI suggestion" or "Basic assistant" and "Basic suggestion"). The default provider is rule-based and needs no
+key. The AI calls per client per minute are limited by `Ai__CheckRateLimitPerMinute` (default 20).
+
+Each AI feature has a switch in the `AppSettings` table, `Ai.IntakeEnabled` and `Ai.AssigneeSuggestionEnabled` (both
+`true`). Like every setting it is read when the API starts, so change it and restart the API, for example
+`UPDATE AppSettings SET Value = 'false' WHERE [Key] = 'Ai.IntakeEnabled'`. A feature that is off has no button or tab and
+its endpoint answers 404. The Operations Dashboard shows how much the help was used over the last 30 days ("AI help: chat
+drafts and how many became requests, suggestions and how many were followed"). The counts live in the `AiInteractions`
+table, which holds the kind, the person, the provider, whether the fallback answered and the outcome, and never any text.
 
 To use a real model, set `AI_PROVIDER=Gemini` and `AI_API_KEY` in your own `.env` (a free key comes from
 https://aistudio.google.com/apikey; the key is never committed or logged) and run `docker compose up -d api`. The model
@@ -279,6 +319,9 @@ The 80% service-layer coverage target is tracked, not enforced.
 - nginx serves plain HTTP. Put TLS in front of it (a load balancer or reverse proxy), set `Security__HttpsRedirection` and
   add a `Strict-Transport-Security` header where TLS ends.
 - `GET /api/system/info` answers without signing in (name, build number, environment name, the time and the number of sub-categories; no personal data).
+- The AI privacy rule rests on pattern-based redaction. It catches emails, web and IP addresses, phone numbers, long
+  numbers, asset tags and the names in the user directory, but not a name that is not in the directory or a secret written in
+  plain words. The chat tells people what is hidden; it cannot make them careful.
 - Sessions are JWTs that live in the browser; there is no server-side token revocation other than deactivating the user.
 
 ## Documentation
