@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace HelpDesk.Api.Infrastructure.Ai;
 
@@ -7,7 +6,7 @@ namespace HelpDesk.Api.Infrastructure.Ai;
 /// The sentence that says why a person is suggested. The rule-based wording is built from the numbers alone, and the numbers a
 /// model may use are the same ones: a sentence from a model that mentions any other number is thrown away.
 /// </summary>
-public static partial class AssigneeReasons
+public static class AssigneeReasons
 {
     public const int MaxLength = 200;
 
@@ -59,13 +58,10 @@ public static partial class AssigneeReasons
             allowed.Add(Rating(rating));
         }
 
-        return NumberPattern().Matches(sentence).All(match => allowed.Contains(match.Value));
+        return AiNumbers.UsesOnly(sentence, allowed);
     }
 
     public static string Rating(double rating) => rating.ToString("0.0", CultureInfo.InvariantCulture);
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
-
-    [GeneratedRegex(@"\d+(?:\.\d+)?")]
-    private static partial Regex NumberPattern();
 }

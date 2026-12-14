@@ -4,6 +4,16 @@ using HelpDesk.Api.Services;
 
 namespace HelpDesk.Api.Validators;
 
+public sealed class DigestQueryValidator : AbstractValidator<DigestQuery>
+{
+    public DigestQueryValidator()
+    {
+        RuleFor(query => query.Days)
+            .Must(days => DigestService.Windows.Contains(days))
+            .WithMessage("Choose the last 7 or the last 30 days.");
+    }
+}
+
 public sealed class VolumeReportQueryValidator : AbstractValidator<VolumeReportQuery>
 {
     public VolumeReportQueryValidator()

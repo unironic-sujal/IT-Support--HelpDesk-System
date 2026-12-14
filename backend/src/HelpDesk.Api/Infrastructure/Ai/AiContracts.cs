@@ -94,6 +94,9 @@ public interface IAiProvider
 
     /// <summary>The body of a public reply to the Requester: no greeting and no sign-off, which the caller adds.</summary>
     Task<string> DraftReplyAsync(ReplyDraftRequest request, CancellationToken cancellationToken);
+
+    /// <summary>A written reading of the numbers (and the comments) of the last days, for the Admin. It cannot add a number.</summary>
+    Task<DigestAnswer> DigestAsync(DigestRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>What the rest of the application uses. It never throws because of the provider.</summary>
@@ -112,4 +115,6 @@ public interface IAiService
     Task<AiResult<IReadOnlyList<string>>> CatchUpAsync(ThreadRequest request, CancellationToken cancellationToken = default);
 
     Task<AiResult<string>> DraftReplyAsync(ReplyDraftRequest request, CancellationToken cancellationToken = default);
+
+    Task<AiResult<DigestAnswer>> DigestAsync(DigestRequest request, CancellationToken cancellationToken = default);
 }

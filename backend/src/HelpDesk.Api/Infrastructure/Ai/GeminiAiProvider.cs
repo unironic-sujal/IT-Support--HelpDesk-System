@@ -27,6 +27,7 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
     private const int UrgencyTokens = 100;
     private const int CatchUpTokens = 400;
     private const int ReplyTokens = 500;
+    private const int DigestTokens = 700;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(300);
 
     public async Task<string> SummarizeAsync(AiRequest request, int maxLines, CancellationToken cancellationToken)
@@ -240,6 +241,59 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
         using var answer = await AskAsync(prompt, schema, ReplyTokens, cancellationToken);
         var reply = Text(answer.RootElement, "reply");
         return string.IsNullOrWhiteSpace(reply) ? throw new AiProviderException("The answer has no reply.") : reply;
+    }
+
+    public async Task<DigestAnswer> DigestAsync(DigestRequest request, CancellationToken cancellationToken)
+    {
+        var prompt = AiPrompt.Digest(request);
+        JsonObject Lines(int most) => new()
+        {
+            ["type"] = "ARRAY",
+            ["items"] = new JsonObject { ["type"] = "STRING" },
+            ["maxItems"] = most,
+        };
+
+        var schema = new JsonObject
+        {
+            ["type"] = "OBJECT",
+            ["properties"] = new JsonObject
+            {
+                ["headline"] = new JsonObject { ["type"] = "STRING" },
+                ["highlights"] = Lines(DigestChecks.MaxHighlights),
+                ["watch"] = Lines(DigestChecks.MaxWatch),
+                ["themes"] = Lines(DigestChecks.MaxThemes),
+            },
+            ["required"] = new JsonArray("headline", "highlights", "watch", "themes"),
+        };
+
+        using var answer = await AskAsync(prompt, schema, DigestTokens, cancellationToken);
+        var headline = Text(answer.RootElement, "headline") ?? throw new AiProviderException("The answer has no headline.");
+        return new DigestAnswer(
+            headline.Replace('\n', ' '),
+            Strings(answer.RootElement, "highlights"),
+            Strings(answer.RootElement, "watch"),
+            Strings(answer.RootElement, "themes"));
+    }
+
+    /// <summary>An array of strings, cleaned, without the empty ones. A missing one is empty; one of another kind makes the answer unusable.</summary>
+    private static List<string> Strings(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return [];
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            throw new AiProviderException($"The property {name} is not a list.");
+        }
+
+        return value.EnumerateArray()
+            .Select(item => item.ValueKind == JsonValueKind.String
+                ? AiText.Clean(item.GetString()).Replace('\n', ' ')
+                : throw new AiProviderException($"An item of {name} is not text."))
+            .Where(item => item.Length > 0)
+            .ToList();
     }
 
     /// <summary>A string property, cleaned. A missing, null or empty one is null; one of another kind makes the answer unusable.</summary>

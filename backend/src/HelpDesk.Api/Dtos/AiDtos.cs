@@ -82,7 +82,7 @@ public sealed record ReplyDraftDto(string? Hint);
 public sealed record ReplyDraftAnswerDto(string Text, string Source, string Label, long InteractionId);
 
 /// <summary>Which AI features are switched on, so the screens only offer the ones that work.</summary>
-public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion, bool Workbench);
+public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion, bool Workbench, bool Digest);
 
 /// <summary>
 /// One Assignee as the suggestion ranks them. Rank 1 is the best fit. IsRecommended marks the pick: only an available Assignee who
