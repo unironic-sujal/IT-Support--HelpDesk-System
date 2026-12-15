@@ -20,6 +20,9 @@ public enum AiInteractionKind
 
     /// <summary>An Admin asked for the digest of the last days.</summary>
     Digest = 6,
+
+    /// <summary>An Assignee asked their assistant a question about their own queue.</summary>
+    Assistant = 7,
 }
 
 public enum AiInteractionOutcome

@@ -66,3 +66,33 @@ public sealed class ReplyDraftDtoValidator : AbstractValidator<ReplyDraftDto>
             .MaximumLength(MaximumHintLength).WithMessage($"What the reply should say can be at most {MaximumHintLength} characters.");
     }
 }
+
+public sealed class AssistantAskDtoValidator : AbstractValidator<AssistantAskDto>
+{
+    public const int MaximumMessages = 20;
+    public const int MaximumQuestionLength = 1000;
+    public const int MaximumAnswerLength = 2500;
+
+    public AssistantAskDtoValidator()
+    {
+        RuleFor(dto => dto.Messages)
+            .Cascade(CascadeMode.Stop)
+            .NotNull().WithMessage("Write a question first.")
+            .Must(messages => messages.Count > 0).WithMessage("Write a question first.")
+            .Must(messages => messages.Count <= MaximumMessages).WithMessage($"A chat can have at most {MaximumMessages} messages. Start a new chat to go on.")
+            .Must(messages => messages[^1] is { FromUser: true }).WithMessage("The last message must be yours.");
+
+        RuleForEach(dto => dto.Messages).ChildRules(message =>
+        {
+            message.RuleFor(item => item.Text)
+                .Cascade(CascadeMode.Stop)
+                .Must(text => !string.IsNullOrWhiteSpace(text)).WithMessage("A message cannot be empty.");
+            message.RuleFor(item => item)
+                .Must(item => item.Text is null || item.Text.Length <= (item.FromUser ? MaximumQuestionLength : MaximumAnswerLength))
+                .WithMessage($"A question can be at most {MaximumQuestionLength:N0} characters.");
+        }).When(dto => dto.Messages is not null);
+
+        RuleFor(dto => dto.UtcOffsetMinutes)
+            .InclusiveBetween(-840, 840).WithMessage("The time zone is not valid.");
+    }
+}

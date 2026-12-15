@@ -12,7 +12,7 @@ public sealed record AiPromptParts(string Instruction, string Data);
 /// it is neutralised so it cannot close the block and add instructions of its own. The shape of the answer is fixed by
 /// the adapter (a response schema), not asked for in prose.
 /// </summary>
-public static class AiPrompt
+public static partial class AiPrompt
 {
     public const string OpenMarker = "<untrusted_text>";
     public const string CloseMarker = "</untrusted_text>";

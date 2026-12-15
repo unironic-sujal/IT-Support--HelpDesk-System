@@ -23,6 +23,9 @@ public sealed class AiService(
     private const int MaxDraftDescriptionLength = 4000;
     private const int MaxDraftFieldLength = 500;
     private const int MaxDigestCommentLength = 500;
+    public const int MaxAssistantMessages = 12;
+    public const int MaxAssistantQuestionLength = 1000;
+    private const int MaxAssistantAnswerLength = 2500;
 
     public Task<AiResult<string>> SummarizeAsync(string text, int maxLines, string? subCategory = null, CancellationToken cancellationToken = default)
     {
@@ -128,6 +131,27 @@ public sealed class AiService(
             answer => DigestChecks.IsUsable(answer, cleaned, IsSafeText),
             cancellationToken,
             options.Value.DigestTimeoutSeconds);
+    }
+
+    public Task<AiResult<AssistantTurn>> AssistAsync(AssistantRequest request, CancellationToken cancellationToken = default)
+    {
+        // Cleaned again here, so no caller can hand a provider hidden characters or an endless conversation. The last message must be a question.
+        var messages = request.Messages
+            .Select(message => message with { Text = AiText.Clean(message.Text, message.FromUser ? MaxAssistantQuestionLength : MaxAssistantAnswerLength) })
+            .Where(message => message.Text.Length > 0)
+            .TakeLast(MaxAssistantMessages)
+            .ToList();
+        var cleaned = request with { Messages = messages };
+
+        var handles = cleaned.Workspace.Open.Concat(cleaned.Workspace.Resolved).Select(ticket => ticket.Handle).ToHashSet(StringComparer.Ordinal);
+        var texts = new[] { AiPrompt.Data(cleaned) };
+
+        return RunAsync(
+            "Assistant",
+            (provider, token) => provider.AssistAsync(cleaned, token),
+            turn => AssistantChecks.IsUsable(turn, handles, texts, cleaned.IsLastRound, IsSafeText),
+            cancellationToken,
+            options.Value.AssistantTimeoutSeconds);
     }
 
     /// <summary>The thread is cleaned again here, so no caller can hand a provider hidden characters or an endless conversation.</summary>

@@ -69,7 +69,7 @@ namespace HelpDesk.Api.Data.Migrations
 
                     b.ToTable("AiInteractions", null, t =>
                         {
-                            t.HasCheckConstraint("CK_AiInteractions_Kind", "[Kind] BETWEEN 1 AND 6");
+                            t.HasCheckConstraint("CK_AiInteractions_Kind", "[Kind] BETWEEN 1 AND 7");
 
                             t.HasCheckConstraint("CK_AiInteractions_Outcome", "[Outcome] BETWEEN 1 AND 2");
                         });
@@ -255,6 +255,14 @@ namespace HelpDesk.Api.Data.Migrations
                         {
                             Key = "Ai.DigestEnabled",
                             Description = "Admins can ask for a short written digest of the last days on the Operations Dashboard.",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 11, 25, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Value = "true",
+                            ValueType = "bool"
+                        },
+                        new
+                        {
+                            Key = "Ai.AssistantEnabled",
+                            Description = "Assignees can chat with an assistant that knows their own queue and answers questions about it.",
                             UpdatedAt = new DateTimeOffset(new DateTime(2026, 11, 25, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Value = "true",
                             ValueType = "bool"

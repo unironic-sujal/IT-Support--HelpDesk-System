@@ -97,6 +97,9 @@ public interface IAiProvider
 
     /// <summary>A written reading of the numbers (and the comments) of the last days, for the Admin. It cannot add a number.</summary>
     Task<DigestAnswer> DigestAsync(DigestRequest request, CancellationToken cancellationToken);
+
+    /// <summary>The next turn of the Assignee's assistant: an answer about their queue, or a request for more detail. It can only talk about requests it was given.</summary>
+    Task<AssistantTurn> AssistAsync(AssistantRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>What the rest of the application uses. It never throws because of the provider.</summary>
@@ -117,4 +120,6 @@ public interface IAiService
     Task<AiResult<string>> DraftReplyAsync(ReplyDraftRequest request, CancellationToken cancellationToken = default);
 
     Task<AiResult<DigestAnswer>> DigestAsync(DigestRequest request, CancellationToken cancellationToken = default);
+
+    Task<AiResult<AssistantTurn>> AssistAsync(AssistantRequest request, CancellationToken cancellationToken = default);
 }
