@@ -40,20 +40,14 @@ async function answerWith(page: Page, scenario: Scenario) {
 }
 
 test.describe('Assignee assistant', () => {
-  test('is offered to an Assignee only', async ({ page, browser, request }) => {
+  test('is offered to an Assignee on their queue, as the Queue assistant', async ({ page, request }) => {
     const scenario = await raiseAssigned(request, '10.107.20');
+    await signInAs(page, assigneeCredentials(scenario.assigneeName), '10.107.20.12');
+    await page.goto('/assigned');
 
-    await signInAs(page, users.requester, '10.107.20.11');
-    await page.goto('/my-requests');
-    await expect(page.getByTestId('app-title-text')).toBeVisible();
-    await expect(page.getByTestId('assistant-launch-btn')).toHaveCount(0);
-
-    const context = await browser.newContext();
-    const assignee = await context.newPage();
-    await signInAs(assignee, assigneeCredentials(scenario.assigneeName), '10.107.20.12');
-    await assignee.goto('/assigned');
-    await expect(assignee.getByTestId('assistant-launch-btn')).toBeVisible();
-    await context.close();
+    await expect(page.getByTestId('assistant-launch-btn')).toBeVisible();
+    await page.getByTestId('assistant-launch-btn').click();
+    await expect(page.getByTestId('assistant-panel')).toHaveAccessibleName('Queue assistant');
   });
 
   test('is not offered to an Admin', async ({ page }) => {
