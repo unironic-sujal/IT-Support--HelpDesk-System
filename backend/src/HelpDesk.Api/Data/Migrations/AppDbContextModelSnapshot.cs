@@ -266,6 +266,14 @@ namespace HelpDesk.Api.Data.Migrations
                             UpdatedAt = new DateTimeOffset(new DateTime(2026, 11, 25, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Value = "true",
                             ValueType = "bool"
+                        },
+                        new
+                        {
+                            Key = "Ai.RequesterAssistantEnabled",
+                            Description = "Requesters can chat with an assistant that knows their own requests and approvals and answers questions about them.",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 11, 25, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Value = "true",
+                            ValueType = "bool"
                         });
                 });
 

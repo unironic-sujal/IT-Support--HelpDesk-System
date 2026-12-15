@@ -276,9 +276,15 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
             Strings(answer.RootElement, "themes"));
     }
 
-    public async Task<AssistantTurn> AssistAsync(AssistantRequest request, CancellationToken cancellationToken)
+    public Task<AssistantTurn> AssistAsync(AssistantRequest request, CancellationToken cancellationToken) =>
+        TurnAsync(AiPrompt.Assistant(request), false, cancellationToken);
+
+    public Task<AssistantTurn> AssistRequesterAsync(RequesterAssistRequest request, CancellationToken cancellationToken) =>
+        TurnAsync(AiPrompt.RequesterAssistant(request), true, cancellationToken);
+
+    /// <summary>One turn of either assistant: the same fixed shape, whoever is asking. Only a Requester can be sent to the page for a new request.</summary>
+    private async Task<AssistantTurn> TurnAsync(AiPromptParts prompt, bool canSuggestNewRequest, CancellationToken cancellationToken)
     {
-        var prompt = AiPrompt.Assistant(request);
         JsonObject Tokens(int most) => new()
         {
             ["type"] = "ARRAY",
@@ -300,6 +306,12 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
             ["required"] = new JsonArray("onTopic", "answer", "references", "needThreads", "needResolvedDays"),
         };
 
+        if (canSuggestNewRequest)
+        {
+            schema["properties"]!["suggestNewRequest"] = new JsonObject { ["type"] = "BOOLEAN" };
+            schema["required"]!.AsArray().Add("suggestNewRequest");
+        }
+
         using var answer = await AskAsync(prompt, schema, AssistantTokens, cancellationToken);
         var root = answer.RootElement;
         if (!root.TryGetProperty("onTopic", out var onTopic) || onTopic.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
@@ -312,7 +324,8 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
             Text(root, "answer"),
             Strings(root, "references").Select(AssistantChecks.NormaliseHandle).ToList(),
             Strings(root, "needThreads").Select(AssistantChecks.NormaliseHandle).ToList(),
-            Number(root, "needResolvedDays"));
+            Number(root, "needResolvedDays"),
+            canSuggestNewRequest && root.TryGetProperty("suggestNewRequest", out var suggest) && suggest.ValueKind == JsonValueKind.True);
     }
 
     /// <summary>An array of strings, cleaned, without the empty ones. A missing one is empty; one of another kind makes the answer unusable.</summary>

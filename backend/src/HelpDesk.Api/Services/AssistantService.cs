@@ -49,9 +49,9 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
     private static readonly HashSet<string> CommonWords = new(StringComparer.OrdinalIgnoreCase) { "will", "mark", "grace", "hope", "may", "bill", "dawn", "rich", "art", "pat", "sue", "gift", "joy", "faith" };
 
     /// <summary>What a card and a reference need to know about a request the model was given.</summary>
-    private sealed record Seen(int Id, string Reference, string Title, string Status, Priority Priority, SlaState Sla, string DueText);
+    internal sealed record Seen(int Id, string Reference, string Title, string Status, Priority Priority, SlaState Sla, string DueText);
 
-    private sealed record Comment(int Id, int RequestId, int AuthorId, bool IsInternal, string Body, DateTimeOffset CreatedAt);
+    internal sealed record Comment(int Id, int RequestId, int AuthorId, bool IsInternal, string Body, DateTimeOffset CreatedAt);
 
     private sealed record Built(AssistantWorkspace Workspace, AiRedactionSession Session, Dictionary<string, Seen> Known, Dictionary<string, int> Ids, Dictionary<string, string> Aliases, TimeSpan Offset);
 
@@ -391,7 +391,7 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
         return (workspace, threads);
     }
 
-    private static IReadOnlyList<AssistantNote> Notes(IEnumerable<Comment> comments, int requesterId, int actorId, DateTimeOffset? lastMine, TimeSpan offset, AiRedactionSession session, int length = NoteLength) =>
+    internal static IReadOnlyList<AssistantNote> Notes(IEnumerable<Comment> comments, int requesterId, int actorId, DateTimeOffset? lastMine, TimeSpan offset, AiRedactionSession session, int length = NoteLength) =>
         comments
             .Select(comment => new AssistantNote(
                 comment.IsInternal ? ThreadVoice.InternalNote : comment.AuthorId == requesterId ? ThreadVoice.Requester : ThreadVoice.Support,
@@ -411,7 +411,7 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
         _ => null,
     };
 
-    private static string DueText(SlaSnapshot sla, int? minutes) => sla.State switch
+    internal static string DueText(SlaSnapshot sla, int? minutes) => sla.State switch
     {
         SlaState.Overdue => minutes is < 0 ? $"overdue by {AssistantAttention.Duration(-minutes.Value)}" : "overdue",
         SlaState.AtRisk => minutes is > 0 ? $"at risk, {AssistantAttention.Duration(minutes.Value)} left" : "at risk",
@@ -421,20 +421,22 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
         _ => "missed its target",
     };
 
-    private static string Local(DateTimeOffset value, TimeSpan offset) => (value.ToUniversalTime() + offset).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    internal static string Local(DateTimeOffset value, TimeSpan offset) => (value.ToUniversalTime() + offset).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
-    private static string ReferenceOf(Request request) =>
+    internal static string ReferenceOf(Request request) =>
         string.IsNullOrEmpty(request.Reference) ? $"IT-{request.RequestNumber.ToString("D6", CultureInfo.InvariantCulture)}" : request.Reference;
 
     /// <summary>Gets a message ready for a model: known references become tokens, first names become placeholders, then private details are removed.</summary>
-    private static string Prepare(Built built, string text, int length)
+    private static string Prepare(Built built, string text, int length) => Prepare(built.Known, built.Aliases, built.Session, text, length);
+
+    internal static string Prepare(IReadOnlyDictionary<string, Seen> known, IReadOnlyDictionary<string, string> aliases, AiRedactionSession session, string text, int length)
     {
         var withReferences = ReferencePattern().Replace(text, match =>
-            built.Known.FirstOrDefault(pair => string.Equals(pair.Value.Reference, match.Value, StringComparison.OrdinalIgnoreCase)) is { Key: not null } found ? found.Key : match.Value);
+            known.FirstOrDefault(pair => string.Equals(pair.Value.Reference, match.Value, StringComparison.OrdinalIgnoreCase)) is { Key: not null } found ? found.Key : match.Value);
 
         // Private details are removed first, so a first name inside an address (ravi@example.com) is gone before the names are looked at.
-        var redacted = built.Session.Redact(withReferences, length);
-        foreach (var (firstName, placeholder) in built.Aliases)
+        var redacted = session.Redact(withReferences, length);
+        foreach (var (firstName, placeholder) in aliases)
         {
             redacted = Regex.Replace(redacted, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(firstName)}(?![\p{{L}}\p{{N}}])", placeholder, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
         }
@@ -442,7 +444,7 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
         return redacted;
     }
 
-    private static Dictionary<string, string> AliasesFor(IEnumerable<string> fullNames, AiRedactionSession session)
+    internal static Dictionary<string, string> AliasesFor(IEnumerable<string> fullNames, AiRedactionSession session)
     {
         var groups = fullNames
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -463,15 +465,17 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
     }
 
     /// <summary>Puts the real names and references back into an answer. A token that is not one of the requests given becomes "another request".</summary>
-    private static string Finish(string answer, Built built) =>
-        HandlePattern().Replace(built.Session.Restore(answer).Trim(), match => built.Known.TryGetValue(match.Value, out var known) ? known.Reference : "another request");
+    private static string Finish(string answer, Built built) => Finish(answer, built.Known, built.Session);
+
+    internal static string Finish(string answer, IReadOnlyDictionary<string, Seen> known, AiRedactionSession session) =>
+        HandlePattern().Replace(session.Restore(answer).Trim(), match => known.TryGetValue(match.Value, out var item) ? item.Reference : "another request");
 
     [GeneratedRegex(@"\bIT-\d{4,}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
-    private static partial Regex ReferencePattern();
+    internal static partial Regex ReferencePattern();
 
     [GeneratedRegex(@"\[REQ_\d{1,3}\]", RegexOptions.CultureInvariant, 1000)]
-    private static partial Regex HandlePattern();
+    internal static partial Regex HandlePattern();
 
     [GeneratedRegex("(?<=[a-z])(?=[A-Z])", RegexOptions.CultureInvariant)]
-    private static partial Regex WordBreak();
+    internal static partial Regex WordBreak();
 }

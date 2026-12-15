@@ -154,6 +154,26 @@ public sealed class AiService(
             options.Value.AssistantTimeoutSeconds);
     }
 
+    public Task<AiResult<AssistantTurn>> AssistRequesterAsync(RequesterAssistRequest request, CancellationToken cancellationToken = default)
+    {
+        var messages = request.Messages
+            .Select(message => message with { Text = AiText.Clean(message.Text, message.FromUser ? MaxAssistantQuestionLength : MaxAssistantAnswerLength) })
+            .Where(message => message.Text.Length > 0)
+            .TakeLast(MaxAssistantMessages)
+            .ToList();
+        var cleaned = request with { Messages = messages };
+
+        var handles = cleaned.Tickets.Select(ticket => ticket.Handle).ToHashSet(StringComparer.Ordinal);
+        var texts = new[] { AiPrompt.RequesterData(cleaned) };
+
+        return RunAsync(
+            "RequesterAssistant",
+            (provider, token) => provider.AssistRequesterAsync(cleaned, token),
+            turn => AssistantChecks.IsUsable(turn, handles, texts, cleaned.IsLastRound, IsSafeText),
+            cancellationToken,
+            options.Value.AssistantTimeoutSeconds);
+    }
+
     /// <summary>The thread is cleaned again here, so no caller can hand a provider hidden characters or an endless conversation.</summary>
     private static ThreadRequest CleanThread(ThreadRequest request) => new(
         AiText.Clean(request.Title, 150),
