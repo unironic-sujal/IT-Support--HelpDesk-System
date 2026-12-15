@@ -5,6 +5,8 @@ import { environment } from '../../../environments/environment';
 import {
   AiFeatures,
   AssigneeSuggestions,
+  AssistantAnswer,
+  AssistantMessage,
   CatchUpSummary,
   Digest,
   DigestDays,
@@ -58,6 +60,17 @@ export class AiService {
   digest(days: DigestDays): Observable<Digest> {
     return this.http.get<Digest>(`${environment.apiBaseUrl}/api/admin/reports/digest`, {
       params: { days },
+    });
+  }
+
+  /**
+   * One question to the Assignee's assistant. The chat so far is sent every time (the server keeps nothing) and the last message is the
+   * question. `utcOffsetMinutes` is the Assignee's offset from UTC, so "today" means their own day. Nothing is changed.
+   */
+  assistant(messages: AssistantMessage[], utcOffsetMinutes: number): Observable<AssistantAnswer> {
+    return this.http.post<AssistantAnswer>(`${environment.apiBaseUrl}/api/ai/assistant`, {
+      messages,
+      utcOffsetMinutes,
     });
   }
 
