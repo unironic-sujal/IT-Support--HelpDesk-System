@@ -21,6 +21,8 @@ export interface AssistantLine {
   requests?: AssistantRequestCard[];
   label?: string;
   onTopic?: boolean;
+  /** The answer ends with a button to the New request page. */
+  suggestNewRequest?: boolean;
 }
 
 export type AssistantFailure = 'busy' | 'failed';
@@ -31,7 +33,7 @@ interface Saved {
 }
 
 /**
- * The state of the assistant chat for the signed-in Assignee. It lives in the browser tab only, in session storage under the
+ * The state of the assistant chat for the signed-in Assignee or Requester. It lives in the browser tab only, in session storage under the
  * person's id: it survives moving between pages and a reload, and it is gone when the person signs out or the tab closes. The server
  * keeps nothing. Signing in as someone else starts an empty chat, so a chat never shows to the wrong person.
  */
@@ -70,7 +72,10 @@ export class AssistantStore {
     }
 
     this.ai.features().subscribe({
-      next: (features) => this.enabled.set(features.assistant),
+      next: (features) =>
+        this.enabled.set(
+          this.auth.user()?.role === 'Requester' ? features.requesterAssistant : features.assistant,
+        ),
       error: () => this.enabled.set(false),
     });
   }
@@ -119,33 +124,41 @@ export class AssistantStore {
     const owner = this.owner;
 
     this.request?.unsubscribe();
-    this.request = this.ai
-      .assistant(transcript, offset)
-      .pipe(finalize(() => this.thinking.set(false)))
-      .subscribe({
-        next: (answer) => {
-          if (owner === this.owner) {
-            this.lines.update((lines) => this.keep([...lines, this.toLine(answer)]));
-          }
-        },
-        error: (error: unknown) => {
-          if (owner !== this.owner) {
-            return;
-          }
+    const call =
+      this.auth.user()?.role === 'Requester'
+        ? this.ai.requesterAssistant(transcript, offset)
+        : this.ai.assistant(transcript, offset);
+    this.request = call.pipe(finalize(() => this.thinking.set(false))).subscribe({
+      next: (answer) => {
+        if (owner === this.owner) {
+          this.lines.update((lines) => this.keep([...lines, this.toLine(answer)]));
+        }
+      },
+      error: (error: unknown) => {
+        if (owner !== this.owner) {
+          return;
+        }
 
-          const status = toApiProblem(error).status;
-          if (status === 404) {
-            this.enabled.set(false);
-            return;
-          }
+        const status = toApiProblem(error).status;
+        if (status === 404) {
+          this.enabled.set(false);
+          return;
+        }
 
-          this.failure.set(status === 429 ? 'busy' : 'failed');
-        },
-      });
+        this.failure.set(status === 429 ? 'busy' : 'failed');
+      },
+    });
   }
 
   private toLine(answer: AssistantAnswer): AssistantLine {
-    return { fromUser: false, text: answer.text, requests: answer.requests, label: answer.label, onTopic: answer.onTopic };
+    return {
+      fromUser: false,
+      text: answer.text,
+      requests: answer.requests,
+      label: answer.label,
+      onTopic: answer.onTopic,
+      suggestNewRequest: answer.suggestNewRequest === true,
+    };
   }
 
   private keep(lines: AssistantLine[]): AssistantLine[] {
@@ -192,7 +205,9 @@ export class AssistantStore {
       }
 
       const saved = JSON.parse(raw) as Saved;
-      return Array.isArray(saved.lines) ? { lines: saved.lines.slice(-ASSISTANT_KEPT_LINES), open: saved.open === true } : null;
+      return Array.isArray(saved.lines)
+        ? { lines: saved.lines.slice(-ASSISTANT_KEPT_LINES), open: saved.open === true }
+        : null;
     } catch {
       return null;
     }
@@ -207,7 +222,10 @@ export class AssistantStore {
       if (lines.length === 0 && !open) {
         sessionStorage.removeItem(ASSISTANT_STORAGE_PREFIX + this.owner);
       } else {
-        sessionStorage.setItem(ASSISTANT_STORAGE_PREFIX + this.owner, JSON.stringify({ lines, open } satisfies Saved));
+        sessionStorage.setItem(
+          ASSISTANT_STORAGE_PREFIX + this.owner,
+          JSON.stringify({ lines, open } satisfies Saved),
+        );
       }
     } catch {
       // Storage can be full or switched off. The chat still works for this page view.

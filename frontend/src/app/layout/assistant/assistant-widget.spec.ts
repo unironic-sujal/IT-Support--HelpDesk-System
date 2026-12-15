@@ -1,23 +1,61 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiFeatures, AssistantAnswer, AssistantMessage } from '../../core/api/ai.models';
 import { AiService } from '../../core/api/ai.service';
 import { AuthUser } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
-import { ASSISTANT_GREETING, ASSISTANT_QUICK_STARTS, AssistantWidget } from './assistant-widget';
+import {
+  ASSISTANT_GREETING,
+  ASSISTANT_QUICK_STARTS,
+  AssistantWidget,
+  REQUESTER_GREETING,
+  REQUESTER_QUICK_STARTS,
+} from './assistant-widget';
 
-const sam: AuthUser = { id: 7, email: 'sam@helpdesk.local', fullName: 'Sam Assignee', role: 'Assignee' };
-const ravi: AuthUser = { id: 3, email: 'ravi@helpdesk.local', fullName: 'Ravi Requester', role: 'Requester' };
+const sam: AuthUser = {
+  id: 7,
+  email: 'sam@helpdesk.local',
+  fullName: 'Sam Assignee',
+  role: 'Assignee',
+};
+const ravi: AuthUser = {
+  id: 3,
+  email: 'ravi@helpdesk.local',
+  fullName: 'Ravi Requester',
+  role: 'Requester',
+};
+const asha: AuthUser = {
+  id: 1,
+  email: 'asha@helpdesk.local',
+  fullName: 'Asha Admin',
+  role: 'Admin',
+};
 
 const answer = (over: Partial<AssistantAnswer> = {}): AssistantAnswer => ({
   text: 'Start with these:\n- IT-000101 Mail is down: Overdue by 2h',
   requests: [
-    { id: 5, reference: 'IT-000101', title: 'Mail is down', status: 'In Progress', priority: 'High', sla: 'Overdue', dueText: 'overdue by 2h' },
-    { id: 6, reference: 'IT-000102', title: 'VPN is slow', status: 'New', priority: 'Medium', sla: 'OnTrack', dueText: 'on track, 1d left' },
+    {
+      id: 5,
+      reference: 'IT-000101',
+      title: 'Mail is down',
+      status: 'In Progress',
+      priority: 'High',
+      sla: 'Overdue',
+      dueText: 'overdue by 2h',
+    },
+    {
+      id: 6,
+      reference: 'IT-000102',
+      title: 'VPN is slow',
+      status: 'New',
+      priority: 'Medium',
+      sla: 'OnTrack',
+      dueText: 'on track, 1d left',
+    },
   ],
   source: 'basic',
   label: 'Basic answer',
@@ -25,31 +63,52 @@ const answer = (over: Partial<AssistantAnswer> = {}): AssistantAnswer => ({
   ...over,
 });
 
-const features = (assistant: boolean): AiFeatures => ({ intake: true, assigneeSuggestion: true, workbench: true, digest: true, assistant });
-const httpError = (status: number) => new HttpErrorResponse({ status, error: { status, title: 'x', detail: 'x' } });
+const features = (assistant: boolean, requesterAssistant = assistant): AiFeatures => ({
+  intake: true,
+  assigneeSuggestion: true,
+  workbench: true,
+  digest: true,
+  assistant,
+  requesterAssistant,
+});
+const httpError = (status: number) =>
+  new HttpErrorResponse({ status, error: { status, title: 'x', detail: 'x' } });
 
 async function render(
   options: {
     user?: AuthUser | null;
     assistantOn?: boolean;
+    requesterOn?: boolean;
     reply?: (messages: AssistantMessage[], offset: number) => Observable<AssistantAnswer>;
   } = {},
 ) {
   const ask = vi.fn(options.reply ?? (() => of(answer())));
-  const check = vi.fn(() => of(features(options.assistantOn ?? true)));
+  const requesterAsk = vi.fn(options.reply ?? (() => of(answer())));
+  const check = vi.fn(() =>
+    of(features(options.assistantOn ?? true, options.requesterOn ?? options.assistantOn ?? true)),
+  );
   await TestBed.configureTestingModule({
     imports: [AssistantWidget],
     providers: [
-      provideRouter([]),
-      { provide: AiService, useValue: { assistant: ask, features: check } },
-      { provide: AuthService, useValue: { user: signal<AuthUser | null>(options.user === undefined ? sam : options.user) } },
+      provideRouter([{ path: '**', children: [] }]),
+      {
+        provide: AiService,
+        useValue: { assistant: ask, requesterAssistant: requesterAsk, features: check },
+      },
+      {
+        provide: AuthService,
+        useValue: {
+          user: signal<AuthUser | null>(options.user === undefined ? sam : options.user),
+        },
+      },
     ],
   }).compileComponents();
 
   const fixture = TestBed.createComponent(AssistantWidget);
   const element = fixture.nativeElement as HTMLElement;
   const byId = (id: string) => element.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-  const all = (id: string) => Array.from(element.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`));
+  const all = (id: string) =>
+    Array.from(element.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`));
   const settle = async () => {
     fixture.detectChanges();
     await fixture.whenStable();
@@ -72,9 +131,31 @@ async function render(
     await settle();
   };
   const messages = () =>
-    all('assistant-message').map((line) => `${line.dataset['role']}: ${line.querySelector('[data-testid="assistant-message-text"]')?.textContent?.trim()}`);
+    all('assistant-message').map(
+      (line) =>
+        `${line.dataset['role']}: ${line.querySelector('[data-testid="assistant-message-text"]')?.textContent?.trim()}`,
+    );
 
-  return { fixture, element, byId, all, settle, open, write, send, messages, ask, check };
+  const go = async (url: string) => {
+    await TestBed.inject(Router).navigateByUrl(url);
+    await settle();
+  };
+
+  return {
+    fixture,
+    element,
+    byId,
+    all,
+    settle,
+    open,
+    write,
+    send,
+    messages,
+    ask,
+    requesterAsk,
+    check,
+    go,
+  };
 }
 
 describe('AssistantWidget', () => {
@@ -90,8 +171,8 @@ describe('AssistantWidget', () => {
     expect(check).toHaveBeenCalledTimes(1);
   });
 
-  it('shows nothing to anyone who is not an Assignee and does not even ask the server', async () => {
-    const { byId, check } = await render({ user: ravi });
+  it('shows nothing to an Admin and does not even ask the server', async () => {
+    const { byId, check } = await render({ user: asha });
 
     expect(byId('assistant-launch-btn')).toBeNull();
     expect(check).not.toHaveBeenCalled();
@@ -113,8 +194,12 @@ describe('AssistantWidget', () => {
     expect(byId('assistant-greeting')?.textContent).toContain(ASSISTANT_GREETING);
     expect(byId('assistant-scope-text')?.textContent).toContain('only your own requests');
     expect(byId('assistant-scope-text')?.textContent).toContain('cannot change anything');
-    expect(byId('assistant-privacy-text')?.textContent).toContain('hidden before your question reaches an AI model');
-    expect(all('assistant-quick-btn').map((button) => button.textContent?.trim())).toEqual(ASSISTANT_QUICK_STARTS);
+    expect(byId('assistant-privacy-text')?.textContent).toContain(
+      'hidden before your question reaches an AI model',
+    );
+    expect(all('assistant-quick-btn').map((button) => button.textContent?.trim())).toEqual(
+      ASSISTANT_QUICK_STARTS,
+    );
     expect((byId('assistant-send-btn') as HTMLButtonElement).disabled).toBe(true);
     expect(byId('assistant-reset-btn')).toBeNull();
   });
@@ -137,8 +222,12 @@ describe('AssistantWidget', () => {
     expect(cards[0].textContent).toContain('Mail is down');
     expect(cards[0].textContent).toContain('High');
     expect(cards[0].textContent).toContain('In Progress');
-    expect(cards[0].querySelector('[data-testid="assistant-card-due-text"]')?.textContent).toContain('overdue by 2h');
-    expect(cards[0].querySelector('[data-testid="assistant-card-due-text"]')?.className).toContain('font-bold');
+    expect(
+      cards[0].querySelector('[data-testid="assistant-card-due-text"]')?.textContent,
+    ).toContain('overdue by 2h');
+    expect(cards[0].querySelector('[data-testid="assistant-card-due-text"]')?.className).toContain(
+      'font-bold',
+    );
     expect(byId('assistant-label-text')?.textContent).toBe('Basic answer');
     expect(all('assistant-quick-btn').length).toBe(0);
     expect(byId('assistant-reset-btn')).not.toBeNull();
@@ -158,11 +247,20 @@ describe('AssistantWidget', () => {
 
     await write('And what is new?');
     const input = byId('assistant-composer-input') as HTMLTextAreaElement;
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true }));
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
     await settle();
     expect(ask).toHaveBeenCalledTimes(1);
 
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
     await settle();
     expect(ask).toHaveBeenCalledTimes(2);
     expect(ask.mock.calls[1][0].at(-1)).toEqual({ fromUser: true, text: 'And what is new?' });
@@ -170,7 +268,8 @@ describe('AssistantWidget', () => {
 
   it('shows the answer to a question that was not about the help desk as plain text with no cards', async () => {
     const { all, byId, open, write, send } = await render({
-      reply: () => of(answer({ text: 'I can help with your own requests.', requests: [], onTopic: false })),
+      reply: () =>
+        of(answer({ text: 'I can help with your own requests.', requests: [], onTopic: false })),
     });
     await open();
 
@@ -183,7 +282,9 @@ describe('AssistantWidget', () => {
 
   it('says so and offers to try again when the answer fails, and tells apart asking too fast', async () => {
     let status = 500;
-    const { byId, open, write, send, settle } = await render({ reply: () => throwError(() => httpError(status)) });
+    const { byId, open, write, send, settle } = await render({
+      reply: () => throwError(() => httpError(status)),
+    });
     await open();
 
     await write('hello');
@@ -212,7 +313,9 @@ describe('AssistantWidget', () => {
     expect(byId('assistant-panel')).toBeNull();
 
     await open();
-    byId('assistant-panel')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    byId('assistant-panel')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
     await settle();
     expect(byId('assistant-panel')).toBeNull();
   });
@@ -228,5 +331,132 @@ describe('AssistantWidget', () => {
     await open();
 
     expect(messages().length).toBe(2);
+  });
+});
+
+describe('AssistantWidget for a Requester', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
+
+  it('offers a button to a Requester when the server has their assistant on, whatever the Assignee one says', async () => {
+    const on = await render({ user: ravi, assistantOn: false, requesterOn: true });
+    expect(on.byId('assistant-launch-btn')).not.toBeNull();
+    expect(on.check).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows nothing when only the Assignee assistant is on', async () => {
+    const { byId } = await render({ user: ravi, assistantOn: true, requesterOn: false });
+
+    expect(byId('assistant-launch-btn')).toBeNull();
+  });
+
+  it('speaks of requests and approvals, not of a queue, and offers its own questions to start with', async () => {
+    const { byId, all, open } = await render({ user: ravi });
+
+    await open();
+
+    expect(byId('assistant-panel')?.getAttribute('aria-label')).toBe('Request assistant');
+    expect(byId('assistant-scope-text')?.textContent).toContain('your own requests and approvals');
+    expect(byId('assistant-scope-text')?.textContent).toContain('cannot change anything');
+    expect(byId('assistant-greeting')?.textContent).toContain(REQUESTER_GREETING);
+    expect(all('assistant-quick-btn').map((button) => button.textContent?.trim())).toEqual(
+      REQUESTER_QUICK_STARTS,
+    );
+  });
+
+  it('asks the Requester assistant of the server and not the Assignee one', async () => {
+    const { all, open, settle, messages, ask, requesterAsk, byId } = await render({ user: ravi });
+    await open();
+
+    all('assistant-quick-btn')[1].click();
+    await settle();
+
+    expect(requesterAsk).toHaveBeenCalledTimes(1);
+    expect(ask).not.toHaveBeenCalled();
+    expect(messages()[0]).toBe('user: Do I need to do anything?');
+    expect(byId('assistant-label-text')?.textContent).toContain('Basic answer');
+  });
+
+  it('says it is reading requests while it waits', async () => {
+    const { open, all, settle, byId } = await render({
+      user: ravi,
+      reply: () => new Observable<AssistantAnswer>(() => undefined),
+    });
+    await open();
+
+    all('assistant-quick-btn')[0].click();
+    await settle();
+
+    expect(byId('assistant-thinking-text')?.textContent).toContain('Reading your requests');
+  });
+
+  it('steps aside on the New request page, where the Requester already has a chat, and comes back elsewhere', async () => {
+    const { byId, go } = await render({ user: ravi });
+    expect(byId('assistant-launch-btn')).not.toBeNull();
+
+    await go('/requests/new');
+    expect(byId('assistant-launch-btn')).toBeNull();
+
+    await go('/requests/new?subCategoryId=1');
+    expect(byId('assistant-launch-btn')).toBeNull();
+
+    await go('/my-requests');
+    expect(byId('assistant-launch-btn')).not.toBeNull();
+
+    await go('/requests/12');
+    expect(byId('assistant-launch-btn')).not.toBeNull();
+  });
+
+  describe('when the answer offers the New request page', () => {
+    const offer = answer({
+      text: 'I cannot raise a request myself, but it takes a minute: use the button below.',
+      requests: [],
+      suggestNewRequest: true,
+    });
+
+    it('shows a button under the answer that opens the New request page', async () => {
+      const { all, byId, open, settle } = await render({ user: ravi, reply: () => of(offer) });
+      await open();
+
+      all('assistant-quick-btn')[1].click();
+      await settle();
+
+      const link = byId('assistant-new-request-link');
+      expect(link?.getAttribute('href')).toBe('/requests/new');
+      expect(link?.textContent).toContain('Raise a request');
+      expect(all('assistant-new-request-link').length).toBe(1);
+    });
+
+    it('shows no button under an answer that does not offer it', async () => {
+      const { all, byId, open, settle } = await render({ user: ravi });
+      await open();
+
+      all('assistant-quick-btn')[0].click();
+      await settle();
+
+      expect(byId('assistant-new-request-link')).toBeNull();
+    });
+
+    it('closes the panel and goes to the page when the button is used, and the assistant steps aside there', async () => {
+      const { all, byId, open, settle } = await render({ user: ravi, reply: () => of(offer) });
+      await open();
+      all('assistant-quick-btn')[1].click();
+      await settle();
+
+      byId('assistant-new-request-link')!.click();
+      await settle();
+
+      expect(TestBed.inject(Router).url).toBe('/requests/new');
+      expect(byId('assistant-panel')).toBeNull();
+      expect(byId('assistant-launch-btn')).toBeNull();
+    });
+  });
+
+  it('an Assignee keeps the button on every page', async () => {
+    const { byId, go } = await render();
+
+    await go('/requests/new');
+
+    expect(byId('assistant-launch-btn')).not.toBeNull();
   });
 });

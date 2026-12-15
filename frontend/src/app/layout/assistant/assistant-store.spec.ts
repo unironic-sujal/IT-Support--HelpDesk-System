@@ -15,37 +15,76 @@ import {
   AssistantStore,
 } from './assistant-store';
 
-const sam: AuthUser = { id: 7, email: 'sam@helpdesk.local', fullName: 'Sam Assignee', role: 'Assignee' };
-const neha: AuthUser = { id: 8, email: 'neha@helpdesk.local', fullName: 'Neha Assignee', role: 'Assignee' };
+const sam: AuthUser = {
+  id: 7,
+  email: 'sam@helpdesk.local',
+  fullName: 'Sam Assignee',
+  role: 'Assignee',
+};
+const ravi: AuthUser = {
+  id: 3,
+  email: 'ravi@helpdesk.local',
+  fullName: 'Ravi Requester',
+  role: 'Requester',
+};
+const neha: AuthUser = {
+  id: 8,
+  email: 'neha@helpdesk.local',
+  fullName: 'Neha Assignee',
+  role: 'Assignee',
+};
 
 const answer = (over: Partial<AssistantAnswer> = {}): AssistantAnswer => ({
   text: 'Start with IT-000101.',
-  requests: [{ id: 5, reference: 'IT-000101', title: 'Mail is down', status: 'In Progress', priority: 'High', sla: 'Overdue', dueText: 'overdue by 2h' }],
+  requests: [
+    {
+      id: 5,
+      reference: 'IT-000101',
+      title: 'Mail is down',
+      status: 'In Progress',
+      priority: 'High',
+      sla: 'Overdue',
+      dueText: 'overdue by 2h',
+    },
+  ],
   source: 'basic',
   label: 'Basic answer',
   onTopic: true,
   ...over,
 });
 
-const httpError = (status: number) => new HttpErrorResponse({ status, error: { status, title: 'x', detail: 'x' } });
+const httpError = (status: number) =>
+  new HttpErrorResponse({ status, error: { status, title: 'x', detail: 'x' } });
 
 function create(
   assistant: (messages: AssistantMessage[], offset: number) => Observable<AssistantAnswer>,
-  features: () => Observable<AiFeatures> = () => of({ intake: true, assigneeSuggestion: true, workbench: true, digest: true, assistant: true }),
+  features: () => Observable<AiFeatures> = () =>
+    of({
+      intake: true,
+      assigneeSuggestion: true,
+      workbench: true,
+      digest: true,
+      assistant: true,
+      requesterAssistant: true,
+    }),
   user: AuthUser | null = sam,
 ) {
   const ask = vi.fn(assistant);
+  const askRequester = vi.fn(assistant);
   const check = vi.fn(features);
   const current = signal<AuthUser | null>(user);
   TestBed.configureTestingModule({
     providers: [
-      { provide: AiService, useValue: { assistant: ask, features: check } },
+      {
+        provide: AiService,
+        useValue: { assistant: ask, requesterAssistant: askRequester, features: check },
+      },
       { provide: AuthService, useValue: { user: current } },
     ],
   });
   const store = TestBed.inject(AssistantStore);
   TestBed.tick();
-  return { store, ask, check, current };
+  return { store, ask, askRequester, check, current };
 }
 
 describe('AssistantStore', () => {
@@ -158,7 +197,10 @@ describe('AssistantStore', () => {
   });
 
   it('hides the assistant when the features cannot be read', () => {
-    const { store } = create(() => of(answer()), () => throwError(() => httpError(500)));
+    const { store } = create(
+      () => of(answer()),
+      () => throwError(() => httpError(500)),
+    );
 
     store.checkAvailable();
 
@@ -189,7 +231,10 @@ describe('AssistantStore', () => {
     const second = create(() => of(answer()));
 
     expect(second.store.open()).toBe(true);
-    expect(second.store.lines().map((line) => line.text)).toEqual(['What needs my first attention?', 'Start with IT-000101.']);
+    expect(second.store.lines().map((line) => line.text)).toEqual([
+      'What needs my first attention?',
+      'Start with IT-000101.',
+    ]);
   });
 
   it('keeps at most forty lines', () => {
@@ -231,5 +276,82 @@ describe('AssistantStore', () => {
 
     expect(store.lines()).toEqual([]);
     expect(store.thinking()).toBe(false);
+  });
+
+  describe('for a Requester', () => {
+    it('asks the Requester assistant and keeps the Assignee one out of it', () => {
+      const { store, ask, askRequester } = create(() => of(answer()), undefined, ravi);
+
+      store.ask('Do I need to do anything?');
+
+      expect(askRequester).toHaveBeenCalledTimes(1);
+      expect(askRequester.mock.calls[0][0]).toEqual([
+        { fromUser: true, text: 'Do I need to do anything?' },
+      ]);
+      expect(ask).not.toHaveBeenCalled();
+      expect(store.lines().length).toBe(2);
+    });
+
+    it('reads the Requester switch, not the Assignee one', () => {
+      const flags = (assistant: boolean, requesterAssistant: boolean) => () =>
+        of({
+          intake: true,
+          assigneeSuggestion: true,
+          workbench: true,
+          digest: true,
+          assistant,
+          requesterAssistant,
+        });
+
+      const requesterOnly = create(() => of(answer()), flags(false, true), ravi);
+      requesterOnly.store.checkAvailable();
+      expect(requesterOnly.store.enabled()).toBe(true);
+    });
+
+    it('keeps the offer of the New request page on the answer and brings it back after a reload', () => {
+      const offer = answer({
+        text: 'Use the button below.',
+        requests: [],
+        suggestNewRequest: true,
+      });
+      const { store } = create(() => of(offer), undefined, ravi);
+
+      store.ask('my pc is not working');
+
+      expect(store.lines().at(-1)?.suggestNewRequest).toBe(true);
+      TestBed.tick();
+
+      TestBed.resetTestingModule();
+      const next = create(() => of(answer()), undefined, ravi);
+      expect(next.store.lines().at(-1)?.suggestNewRequest).toBe(true);
+    });
+
+    it('offers the New request page for no answer that does not say so', () => {
+      const { store } = create(() => of(answer()), undefined, ravi);
+
+      store.ask('what is the status of my requests?');
+
+      expect(store.lines().at(-1)?.suggestNewRequest).toBe(false);
+    });
+
+    it('is off for a Requester when only the Assignee assistant is on', () => {
+      const { store } = create(
+        () => of(answer()),
+        () =>
+          of({
+            intake: true,
+            assigneeSuggestion: true,
+            workbench: true,
+            digest: true,
+            assistant: true,
+            requesterAssistant: false,
+          }),
+        ravi,
+      );
+
+      store.checkAvailable();
+
+      expect(store.enabled()).toBe(false);
+    });
   });
 });

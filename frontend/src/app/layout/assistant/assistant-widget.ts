@@ -10,7 +10,9 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { filter, map } from 'rxjs';
 import { SlaState } from '../../core/api/requests.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { PriorityBadge } from '../../shared/badges/priority-badge';
@@ -19,6 +21,18 @@ import { ASSISTANT_MAX_LENGTH, AssistantStore } from './assistant-store';
 
 export const ASSISTANT_GREETING =
   'Hi! I know your open requests and the ones you resolved lately. Ask me what to do first, what is waiting, what is new, or how something works.';
+
+export const REQUESTER_GREETING =
+  'Hi! I know your open requests, the ones resolved lately and any approvals waiting for your decision. Ask me what is happening, whether you need to do anything, or how long something takes.';
+
+export const REQUESTER_QUICK_STARTS = [
+  'What is the status of my open requests?',
+  'Do I need to do anything?',
+  'Has support replied to me?',
+  'Which of my requests are waiting for an approval?',
+  'Is anything waiting for my decision?',
+  'How long does each kind of request take?',
+];
 
 export const ASSISTANT_QUICK_STARTS = [
   'What needs my first attention?',
@@ -29,8 +43,34 @@ export const ASSISTANT_QUICK_STARTS = [
   'Does a requester say it is fixed on a request that is still open?',
 ];
 
+/** What differs between the two assistants on screen: the words. The chat itself works the same for both. */
+export interface AssistantCopy {
+  title: string;
+  scope: string;
+  greeting: string;
+  quickStarts: string[];
+  reading: string;
+}
+
+const ASSIGNEE_COPY: AssistantCopy = {
+  title: 'Queue assistant',
+  scope: 'Reads only your own requests. It cannot change anything.',
+  greeting: ASSISTANT_GREETING,
+  quickStarts: ASSISTANT_QUICK_STARTS,
+  reading: 'Reading your queue...',
+};
+
+const REQUESTER_COPY: AssistantCopy = {
+  title: 'Request assistant',
+  scope: 'Reads only your own requests and approvals. It cannot change anything.',
+  greeting: REQUESTER_GREETING,
+  quickStarts: REQUESTER_QUICK_STARTS,
+  reading: 'Reading your requests...',
+};
+
 /**
- * The Assignee's assistant: a button at the bottom of every page that opens a chat about their own queue. It only reads. The chat lives
+ * The assistant of an Assignee (their queue) or a Requester (their requests and approvals): a button at the bottom of every page that
+ * opens a chat. It only reads. The chat lives
  * in the browser for the session (see the store), and every request an answer names is a card that opens that request.
  */
 @Component({
@@ -42,22 +82,45 @@ export const ASSISTANT_QUICK_STARTS = [
 export class AssistantWidget {
   protected readonly store = inject(AssistantStore);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
 
-  protected readonly greeting = ASSISTANT_GREETING;
-  protected readonly quickStarts = ASSISTANT_QUICK_STARTS;
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  );
+
+  protected readonly copy = computed(() =>
+    this.auth.user()?.role === 'Requester' ? REQUESTER_COPY : ASSIGNEE_COPY,
+  );
   protected readonly maxLength = ASSISTANT_MAX_LENGTH;
   protected readonly text = signal('');
 
-  /** Only an Assignee has the assistant, and only when the server says it is on. */
-  protected readonly visible = computed(() => this.auth.user()?.role === 'Assignee' && this.store.enabled() === true);
-  protected readonly canSend = computed(() => this.text().trim().length > 0 && !this.store.thinking());
+  /**
+   * An Assignee or a Requester has an assistant, and only when the server says it is on. On the New request page the Requester already has
+   * a chat of their own, so the button steps aside there.
+   */
+  protected readonly visible = computed(() => {
+    const role = this.auth.user()?.role;
+    const onNewRequest = this.url().split(/[?#]/)[0].startsWith('/requests/new');
+    return (
+      (role === 'Assignee' || (role === 'Requester' && !onNewRequest)) &&
+      this.store.enabled() === true
+    );
+  });
+  protected readonly canSend = computed(
+    () => this.text().trim().length > 0 && !this.store.thinking(),
+  );
 
   private readonly log = viewChild<ElementRef<HTMLElement>>('log');
   private readonly composer = viewChild<ElementRef<HTMLTextAreaElement>>('composer');
 
   constructor() {
     effect(() => {
-      if (this.auth.user()?.role === 'Assignee') {
+      const role = this.auth.user()?.role;
+      if (role === 'Assignee' || role === 'Requester') {
         untracked(() => this.store.checkAvailable());
       }
     });

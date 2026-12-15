@@ -74,6 +74,19 @@ export class AiService {
     });
   }
 
+  /**
+   * One question to the Requester's assistant, asked the same way as the Assignee's: the chat so far, the offset from UTC, nothing changed.
+   */
+  requesterAssistant(
+    messages: AssistantMessage[],
+    utcOffsetMinutes: number,
+  ): Observable<AssistantAnswer> {
+    return this.http.post<AssistantAnswer>(`${environment.apiBaseUrl}/api/ai/requester-assistant`, {
+      messages,
+      utcOffsetMinutes,
+    });
+  }
+
   /** Asks whether a VPN reason is clear. The answer is advice only (US-11.3). */
   checkReason(reason: string, subCategoryId: number): Observable<ReasonCheck> {
     return this.http.post<ReasonCheck>(`${environment.apiBaseUrl}/api/ai/check-reason`, {

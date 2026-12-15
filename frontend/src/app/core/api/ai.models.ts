@@ -10,6 +10,8 @@ export interface AiFeatures {
   digest: boolean;
   /** The Assignee's assistant: a chat that answers questions about their own queue. */
   assistant: boolean;
+  /** The Requester's assistant: a chat that answers questions about their own requests and the help desk. */
+  requesterAssistant: boolean;
 }
 
 export type IntakeRole = 'user' | 'assistant';
@@ -176,4 +178,6 @@ export interface AssistantAnswer {
   source: 'ai' | 'basic';
   label: string;
   onTopic: boolean;
+  /** Only for a Requester: the person wants something new, so the answer gets a button to the New request page. */
+  suggestNewRequest?: boolean;
 }
