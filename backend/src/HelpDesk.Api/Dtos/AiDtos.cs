@@ -82,7 +82,7 @@ public sealed record ReplyDraftDto(string? Hint);
 public sealed record ReplyDraftAnswerDto(string Text, string Source, string Label, long InteractionId);
 
 /// <summary>Which AI features are switched on, so the screens only offer the ones that work.</summary>
-public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion, bool Workbench, bool Digest);
+public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion, bool Workbench, bool Digest, bool Assistant);
 
 /// <summary>
 /// One Assignee as the suggestion ranks them. Rank 1 is the best fit. IsRecommended marks the pick: only an available Assignee who
@@ -117,3 +117,21 @@ public sealed record AssigneeSuggestionsDto(
     long? InteractionId,
     int WindowDays,
     string? Note);
+
+/// <summary>One message of the assistant chat. FromUser is true for what the Assignee wrote.</summary>
+public sealed record AssistantMessageDto(bool FromUser, string Text);
+
+/// <summary>
+/// The chat so far, sent again with every question (the server keeps nothing between turns), and the Assignee's offset from UTC in
+/// minutes, so "today" means their day. The last message is the question.
+/// </summary>
+public sealed record AssistantAskDto(IReadOnlyList<AssistantMessageDto> Messages, int UtcOffsetMinutes = 0);
+
+/// <summary>A request an answer is about, as the help desk has it (never as the model wrote it), so a card can be shown and opened.</summary>
+public sealed record AssistantRequestCardDto(int Id, string Reference, string Title, string Status, string Priority, string Sla, string DueText);
+
+/// <summary>
+/// The assistant's answer: plain text and the requests it is about. Source is "ai" or "basic" and Label says so. OnTopic is false when the
+/// question was not about the help desk, and then Text is the help desk's own short refusal.
+/// </summary>
+public sealed record AssistantAnswerDto(string Text, IReadOnlyList<AssistantRequestCardDto> Requests, string Source, string Label, bool OnTopic);

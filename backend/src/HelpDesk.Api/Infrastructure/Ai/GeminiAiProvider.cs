@@ -28,6 +28,7 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
     private const int CatchUpTokens = 400;
     private const int ReplyTokens = 500;
     private const int DigestTokens = 900;
+    private const int AssistantTokens = 900;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(300);
 
     public async Task<string> SummarizeAsync(AiRequest request, int maxLines, CancellationToken cancellationToken)
@@ -273,6 +274,45 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
             Strings(answer.RootElement, "highlights"),
             Strings(answer.RootElement, "watch"),
             Strings(answer.RootElement, "themes"));
+    }
+
+    public async Task<AssistantTurn> AssistAsync(AssistantRequest request, CancellationToken cancellationToken)
+    {
+        var prompt = AiPrompt.Assistant(request);
+        JsonObject Tokens(int most) => new()
+        {
+            ["type"] = "ARRAY",
+            ["items"] = new JsonObject { ["type"] = "STRING" },
+            ["maxItems"] = most,
+        };
+
+        var schema = new JsonObject
+        {
+            ["type"] = "OBJECT",
+            ["properties"] = new JsonObject
+            {
+                ["onTopic"] = new JsonObject { ["type"] = "BOOLEAN" },
+                ["answer"] = new JsonObject { ["type"] = "STRING", ["nullable"] = true },
+                ["references"] = Tokens(AssistantChecks.MaxReferences),
+                ["needThreads"] = Tokens(AssistantChecks.MaxThreads),
+                ["needResolvedDays"] = new JsonObject { ["type"] = "INTEGER", ["nullable"] = true },
+            },
+            ["required"] = new JsonArray("onTopic", "answer", "references", "needThreads", "needResolvedDays"),
+        };
+
+        using var answer = await AskAsync(prompt, schema, AssistantTokens, cancellationToken);
+        var root = answer.RootElement;
+        if (!root.TryGetProperty("onTopic", out var onTopic) || onTopic.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            throw new AiProviderException("The answer does not say whether it is about the help desk.");
+        }
+
+        return new AssistantTurn(
+            onTopic.GetBoolean(),
+            Text(root, "answer"),
+            Strings(root, "references").Select(AssistantChecks.NormaliseHandle).ToList(),
+            Strings(root, "needThreads").Select(AssistantChecks.NormaliseHandle).ToList(),
+            Number(root, "needResolvedDays"));
     }
 
     /// <summary>An array of strings, cleaned, without the empty ones. A missing one is empty; one of another kind makes the answer unusable.</summary>

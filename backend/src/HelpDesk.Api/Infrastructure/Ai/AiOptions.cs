@@ -20,6 +20,13 @@ public sealed class AiOptions
     [Range(1, 60)]
     public int DigestTimeoutSeconds { get; set; } = 20;
 
+    /// <summary>
+    /// How long one turn of the Assignee's assistant may take. It reads the whole queue and the person waits for the reply, so it
+    /// gets more time than the helpers that answer while someone types. A question that needs a second look takes two turns.
+    /// </summary>
+    [Range(1, 60)]
+    public int AssistantTimeoutSeconds { get; set; } = 15;
+
     /// <summary>Set only through user-secrets or the Ai__ApiKey environment variable. Never in a file.</summary>
     /// <summary>How many AI checks one client may ask for per minute. The browser-facing endpoint is limited because each call may reach a paid provider.</summary>
     [Range(1, 600)]

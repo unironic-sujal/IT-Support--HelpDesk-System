@@ -21,4 +21,5 @@ public static class SettingKeys
     public const string AiAssigneeSuggestionEnabled = "Ai.AssigneeSuggestionEnabled";
     public const string AiWorkbenchEnabled = "Ai.WorkbenchEnabled";
     public const string AiDigestEnabled = "Ai.DigestEnabled";
+    public const string AiAssistantEnabled = "Ai.AssistantEnabled";
 }
