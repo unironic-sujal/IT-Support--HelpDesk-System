@@ -87,10 +87,13 @@ public sealed record AssistantRequest(
 /// What a provider makes of a question. OnTopic is false for anything that is not about the help desk, and then the answer is not used.
 /// With no answer the model asks for more: the conversations of up to three requests, or the requests resolved in the last days.
 /// References are the requests the answer is about, in the order they matter, and become cards under the answer.
+/// SuggestNewRequest is only used for a Requester: the person wants something that is not one of their requests yet, such as help with a
+/// fault or access to a system, and the answer gets a button to the page where a new request is raised.
 /// </summary>
 public sealed record AssistantTurn(
     bool OnTopic,
     string? Answer,
     IReadOnlyList<string> References,
     IReadOnlyList<string> NeedThreads,
-    int? NeedResolvedDays);
+    int? NeedResolvedDays,
+    bool SuggestNewRequest = false);

@@ -4,7 +4,7 @@ namespace HelpDesk.Api.Services;
 
 /// <summary>
 /// Which AI features are switched on. The switches are settings (<c>Ai.IntakeEnabled</c>, <c>Ai.AssigneeSuggestionEnabled</c>,
-/// <c>Ai.WorkbenchEnabled</c>, <c>Ai.DigestEnabled</c>, <c>Ai.AssistantEnabled</c>);
+/// <c>Ai.WorkbenchEnabled</c>, <c>Ai.DigestEnabled</c>, <c>Ai.AssistantEnabled</c>, <c>Ai.RequesterAssistantEnabled</c>);
 /// like every setting they are read when the API starts. A feature that is off has no entry point on screen and its
 /// endpoint answers 404.
 /// </summary>
@@ -22,6 +22,9 @@ public interface IAiFeatures
 
     /// <summary>The Assignee's assistant: a chat that answers questions about their own queue.</summary>
     bool AssistantEnabled { get; }
+
+    /// <summary>The Requester's assistant: a chat that answers questions about their own requests and the help desk.</summary>
+    bool RequesterAssistantEnabled { get; }
 }
 
 public sealed class AiFeatures(ISettingsService settings) : IAiFeatures
@@ -35,4 +38,6 @@ public sealed class AiFeatures(ISettingsService settings) : IAiFeatures
     public bool DigestEnabled => settings.GetBool(SettingKeys.AiDigestEnabled);
 
     public bool AssistantEnabled => settings.GetBool(SettingKeys.AiAssistantEnabled);
+
+    public bool RequesterAssistantEnabled => settings.GetBool(SettingKeys.AiRequesterAssistantEnabled);
 }

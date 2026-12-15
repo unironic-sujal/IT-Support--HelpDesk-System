@@ -51,6 +51,7 @@ builder.Services.AddScoped<IPrioritySuggestionService, PrioritySuggestionService
 builder.Services.AddScoped<IThreadAssistService, ThreadAssistService>();
 builder.Services.AddScoped<IDigestService, DigestService>();
 builder.Services.AddScoped<IAssistantService, AssistantService>();
+builder.Services.AddScoped<IRequesterAssistantService, RequesterAssistantService>();
 builder.Services.AddSingleton<IAiFeatures, AiFeatures>();
 builder.Services.AddScoped<IUserAdminService, UserAdminService>();
 builder.Services.AddHostedService<ApprovalReminderWorker>();

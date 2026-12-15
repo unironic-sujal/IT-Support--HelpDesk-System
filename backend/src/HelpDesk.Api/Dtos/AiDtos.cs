@@ -82,7 +82,7 @@ public sealed record ReplyDraftDto(string? Hint);
 public sealed record ReplyDraftAnswerDto(string Text, string Source, string Label, long InteractionId);
 
 /// <summary>Which AI features are switched on, so the screens only offer the ones that work.</summary>
-public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion, bool Workbench, bool Digest, bool Assistant);
+public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion, bool Workbench, bool Digest, bool Assistant, bool RequesterAssistant);
 
 /// <summary>
 /// One Assignee as the suggestion ranks them. Rank 1 is the best fit. IsRecommended marks the pick: only an available Assignee who
@@ -134,4 +134,10 @@ public sealed record AssistantRequestCardDto(int Id, string Reference, string Ti
 /// The assistant's answer: plain text and the requests it is about. Source is "ai" or "basic" and Label says so. OnTopic is false when the
 /// question was not about the help desk, and then Text is the help desk's own short refusal.
 /// </summary>
-public sealed record AssistantAnswerDto(string Text, IReadOnlyList<AssistantRequestCardDto> Requests, string Source, string Label, bool OnTopic);
+public sealed record AssistantAnswerDto(
+    string Text,
+    IReadOnlyList<AssistantRequestCardDto> Requests,
+    string Source,
+    string Label,
+    bool OnTopic,
+    bool SuggestNewRequest = false);
