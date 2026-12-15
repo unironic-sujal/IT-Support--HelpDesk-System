@@ -46,7 +46,7 @@ async function render(checkReason: (reason: string, id: number) => Observable<Re
         },
       },
       { provide: RequestsService, useValue: { create } },
-      { provide: AiService, useValue: { checkReason: check, features: () => of({ intake: false, assigneeSuggestion: false, workbench: false, digest: false }) } },
+      { provide: AiService, useValue: { checkReason: check, features: () => of({ intake: false, assigneeSuggestion: false, workbench: false, digest: false, assistant: false }) } },
     ],
   }).compileComponents();
 
@@ -238,7 +238,7 @@ async function renderWithAssistant(options: { query?: Record<string, string>; fe
       { provide: RequestsService, useValue: { create } },
       {
         provide: AiService,
-        useValue: { checkReason: vi.fn(), features: () => options.features ?? of({ intake: true, assigneeSuggestion: true, workbench: true, digest: true }), intake },
+        useValue: { checkReason: vi.fn(), features: () => options.features ?? of({ intake: true, assigneeSuggestion: true, workbench: true, digest: true, assistant: false }), intake },
       },
     ],
   }).compileComponents();
@@ -300,7 +300,7 @@ describe('NewRequestPage with the assistant', () => {
   });
 
   it('shows only the form, with no switch, when the assistant is off or cannot be reached', async () => {
-    const off = await renderWithAssistant({ features: of({ intake: false, assigneeSuggestion: false, workbench: false, digest: false }) });
+    const off = await renderWithAssistant({ features: of({ intake: false, assigneeSuggestion: false, workbench: false, digest: false, assistant: false }) });
     expect(off.formShown()).toBe(true);
     expect(off.byId('new-request-mode')).toBeNull();
     expect(off.byId('intake-chat')).toBeNull();
@@ -318,7 +318,7 @@ describe('NewRequestPage with the assistant', () => {
     expect(formShown()).toBe(false);
     expect(byId('new-request-mode')).toBeNull();
 
-    pending.next({ intake: true, assigneeSuggestion: true, workbench: true, digest: true });
+    pending.next({ intake: true, assigneeSuggestion: true, workbench: true, digest: true, assistant: false });
     await settle();
     expect(byId('new-request-mode')).not.toBeNull();
   });

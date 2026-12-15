@@ -7,12 +7,13 @@ import { AuthService } from '../core/auth/auth.service';
 import { Avatar } from '../shared/ui/avatar';
 import { Icon } from '../shared/ui/icon';
 import { APPROVALS_NAV_ITEM, NAV_ITEMS, NavItem } from './nav-items';
+import { AssistantWidget } from './assistant/assistant-widget';
 import { NotificationBell } from './notification-bell';
 
 /** The signed-in portal: top bar with the role's navigation and the user menu, then the page. */
 @Component({
   selector: 'app-shell',
-  imports: [Avatar, Icon, NotificationBell, RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [AssistantWidget, Avatar, Icon, NotificationBell, RouterLink, RouterLinkActive, RouterOutlet],
   templateUrl: './app-shell.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

@@ -1,4 +1,4 @@
-import { DeviceType, Priority } from './requests.models';
+import { DeviceType, Priority, SlaState } from './requests.models';
 
 /** Which AI features are switched on. A feature that is off is not offered on screen. */
 export interface AiFeatures {
@@ -8,6 +8,8 @@ export interface AiFeatures {
   workbench: boolean;
   /** The Admin's written digest of the last days. */
   digest: boolean;
+  /** The Assignee's assistant: a chat that answers questions about their own queue. */
+  assistant: boolean;
 }
 
 export type IntakeRole = 'user' | 'assistant';
@@ -145,4 +147,33 @@ export interface PrioritySuggestion {
   /** Sent back when the recommended priority is applied, so its use can be counted. */
   interactionId: number | null;
   note: string | null;
+}
+
+/** One message of the assistant chat. `fromUser` is true for what the Assignee wrote. */
+export interface AssistantMessage {
+  fromUser: boolean;
+  text: string;
+}
+
+/** A request an answer is about, as the help desk has it, so a card can show it and open it. `status` and `dueText` are words. */
+export interface AssistantRequestCard {
+  id: number;
+  reference: string;
+  title: string;
+  status: string;
+  priority: Priority;
+  sla: SlaState;
+  dueText: string;
+}
+
+/**
+ * The assistant's answer: plain text and the requests it is about. `source` says whether a model or the basic rules wrote it and
+ * `label` says so in words. `onTopic` is false when the question was not about the help desk.
+ */
+export interface AssistantAnswer {
+  text: string;
+  requests: AssistantRequestCard[];
+  source: 'ai' | 'basic';
+  label: string;
+  onTopic: boolean;
 }

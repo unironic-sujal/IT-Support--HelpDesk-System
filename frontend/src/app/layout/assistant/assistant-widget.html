@@ -1,0 +1,166 @@
+@if (visible()) {
+  <div class="pointer-events-none fixed inset-x-gutter-md bottom-gutter-md z-40 flex flex-col items-end gap-gutter-sm sm:inset-x-auto sm:right-gutter-lg sm:bottom-gutter-lg">
+    @if (store.open()) {
+      <section
+        id="assistant-panel"
+        class="card pointer-events-auto flex h-[min(38rem,calc(100vh-7rem))] w-full flex-col overflow-hidden shadow-lg sm:w-[26rem]"
+        role="dialog"
+        aria-label="Queue assistant"
+        (keydown.escape)="close()"
+        data-testid="assistant-panel"
+      >
+        <header class="flex items-start justify-between gap-gutter-sm border-b border-outline-variant px-gutter-md py-gutter-sm">
+          <div class="flex min-w-0 flex-col">
+            <h2 class="font-title text-title-lg text-on-surface">Queue assistant</h2>
+            <p class="font-body text-body-sm text-on-surface-variant" data-testid="assistant-scope-text">
+              Reads only your own requests. It cannot change anything.
+            </p>
+          </div>
+          <div class="flex shrink-0 items-center gap-gutter-xs">
+            @if (store.lines().length > 0) {
+              <button type="button" class="btn-ghost px-gutter-sm" (click)="store.reset()" data-testid="assistant-reset-btn">
+                <app-icon name="refresh" [size]="16" />
+                <span>New chat</span>
+              </button>
+            }
+            <button
+              type="button"
+              class="flex h-8 w-8 items-center justify-center rounded-sm text-on-surface-variant transition-colors duration-state-change hover:bg-surface-container-low hover:text-on-surface"
+              aria-label="Close the assistant"
+              (click)="close()"
+              data-testid="assistant-close-btn"
+            >
+              <app-icon name="close" [size]="20" />
+            </button>
+          </div>
+        </header>
+
+        <div
+          #log
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+          aria-label="Conversation with the assistant"
+          class="flex flex-1 flex-col gap-gutter-md overflow-y-auto px-gutter-md py-gutter-md"
+          data-testid="assistant-log"
+        >
+          <div class="flex items-start gap-gutter-sm" data-testid="assistant-greeting">
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-variant text-primary"><app-icon name="auto_awesome" [size]="18" /></span>
+            <p class="max-w-[88%] rounded-md bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-md text-on-surface">{{ greeting }}</p>
+          </div>
+
+          @for (line of store.lines(); track $index) {
+            @if (line.fromUser) {
+              <div class="flex justify-end" data-testid="assistant-message" data-role="user">
+                <p class="max-w-[88%] whitespace-pre-line break-words rounded-md bg-primary px-gutter-md py-gutter-sm font-body text-body-md text-on-primary">
+                  <span class="sr-only">You asked: </span><span data-testid="assistant-message-text">{{ line.text }}</span>
+                </p>
+              </div>
+            } @else {
+              <div class="flex items-start gap-gutter-sm" data-testid="assistant-message" data-role="assistant">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-variant text-primary"><app-icon name="auto_awesome" [size]="18" /></span>
+                <div class="flex min-w-0 max-w-[88%] flex-col gap-gutter-xs">
+                  <p class="whitespace-pre-line break-words rounded-md bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-md text-on-surface">
+                    <span class="sr-only">Assistant said: </span><span data-testid="assistant-message-text">{{ line.text }}</span>
+                  </p>
+                  @if (line.requests?.length) {
+                    <ul class="flex flex-col gap-gutter-xs" aria-label="Requests in this answer" data-testid="assistant-cards">
+                      @for (card of line.requests; track card.id) {
+                        <li>
+                          <a
+                            [routerLink]="['/requests', card.id]"
+                            class="flex flex-col gap-1 rounded-sm border border-outline-variant bg-surface-container-lowest px-gutter-md py-gutter-sm transition-colors duration-state-change hover:border-primary"
+                            data-testid="assistant-card"
+                          >
+                            <span class="flex items-center justify-between gap-gutter-sm">
+                              <span class="font-mono text-mono-md text-on-surface-variant" data-testid="assistant-card-reference-text">{{ card.reference }}</span>
+                              <span class="flex items-center gap-gutter-xs">
+                                <app-priority-badge [priority]="card.priority" />
+                              </span>
+                            </span>
+                            <span class="truncate font-label text-label-lg text-on-surface" data-testid="assistant-card-title-text">{{ card.title }}</span>
+                            <span class="flex flex-wrap items-center gap-x-gutter-sm font-label text-label-md text-on-surface-variant">
+                              <span data-testid="assistant-card-status-text">{{ card.status }}</span>
+                              <span aria-hidden="true">·</span>
+                              <span [class]="dueClass(card.sla)" data-testid="assistant-card-due-text">{{ card.dueText }}</span>
+                            </span>
+                          </a>
+                        </li>
+                      }
+                    </ul>
+                  }
+                  @if (line.label) {
+                    <span class="self-start rounded-sm bg-surface-container px-gutter-xs font-label text-label-md text-on-surface-variant" data-testid="assistant-label-text">{{ line.label }}</span>
+                  }
+                </div>
+              </div>
+            }
+          }
+
+          @if (store.thinking()) {
+            <p class="flex items-center gap-gutter-sm font-body text-body-sm text-on-surface-variant" role="status" data-testid="assistant-thinking-text">
+              <app-icon name="hourglass_top" [size]="16" />
+              Reading your queue...
+            </p>
+          }
+
+          @if (store.failure(); as kind) {
+            <div class="flex flex-col gap-gutter-sm rounded-sm border border-error/30 bg-error-container px-gutter-md py-gutter-sm" role="alert" data-testid="assistant-error">
+              <p class="font-body text-body-sm text-on-error-container" data-testid="assistant-error-text">
+                @if (kind === 'busy') {
+                  You are asking quickly. Wait a minute, then try again.
+                } @else {
+                  The assistant could not answer just now. Try again in a moment.
+                }
+              </p>
+              <button type="button" class="btn-secondary self-start" (click)="store.retry()" data-testid="assistant-retry-btn">Try again</button>
+            </div>
+          }
+        </div>
+
+        @if (store.lines().length === 0) {
+          <div class="flex flex-wrap gap-gutter-sm px-gutter-md pb-gutter-sm" data-testid="assistant-quick-starts">
+            @for (text of quickStarts; track text) {
+              <button type="button" class="chip-link" (click)="store.ask(text)" data-testid="assistant-quick-btn">{{ text }}</button>
+            }
+          </div>
+        }
+
+        <div class="flex flex-col gap-gutter-xs border-t border-outline-variant px-gutter-md py-gutter-sm">
+          <div class="flex items-end gap-gutter-sm">
+            <textarea
+              #composer
+              class="field-control"
+              rows="2"
+              [maxLength]="maxLength"
+              [value]="text()"
+              (input)="onInput($event)"
+              (keydown.enter)="onEnter($event)"
+              aria-label="Your question"
+              placeholder="Ask about your requests"
+              data-testid="assistant-composer-input"
+            ></textarea>
+            <button type="button" class="btn-primary px-gutter-md" [disabled]="!canSend()" (click)="send()" aria-label="Send" data-testid="assistant-send-btn">
+              <app-icon name="send" [size]="18" />
+            </button>
+          </div>
+          <p class="font-body text-body-sm text-on-surface-variant" data-testid="assistant-privacy-text">
+            Names, emails, phone numbers and asset tags are hidden before your question reaches an AI model. Answers can be wrong: check the request.
+          </p>
+        </div>
+      </section>
+    }
+
+    <button
+      type="button"
+      class="btn-primary pointer-events-auto shadow-lg"
+      [attr.aria-expanded]="store.open()"
+      aria-controls="assistant-panel"
+      (click)="toggle()"
+      data-testid="assistant-launch-btn"
+    >
+      <app-icon [name]="store.open() ? 'close' : 'auto_awesome'" [size]="18" />
+      <span>{{ store.open() ? 'Close assistant' : 'Ask the assistant' }}</span>
+    </button>
+  </div>
+}
