@@ -167,6 +167,23 @@ in the browser's session storage only (the last 40 lines, 10 of them sent with a
 on the server; the `AiInteractions` table records only that a question was asked. The switch is `Ai.AssistantEnabled` and the time
 limit is `Ai__AssistantTimeoutSeconds` (default 15).
 
+The Requester has an assistant of the same kind (`POST /api/ai/requester-assistant`, Requester only; button "Ask the assistant" at the
+bottom right, which steps aside on the New request page, where the Requester already has the intake chat). It answers about their own
+requests: where each one stands and who has it, whether they have to do anything (support waiting for their information, a reply they
+have not answered, a resolved request they can still rate), which are waiting for an approval and from whom, what was resolved lately
+and whether they rated it, whether a resolved request can be reopened, and what each kind of request needs and how long support aims
+for it. A Requester who is somebody's reporting manager can also ask which approvals wait for their decision (the answer names the
+requests; deciding is done on the Pending Approvals page). It works the same way as the Assignee's: the code ranks the requests (what
+needs the person first, then what is late), counts them, takes the last 3 public messages of each, and gives the model tokens such as
+`[REQ_3]` instead of references and names; the model may ask once for a whole conversation or older resolved requests, always from the
+person's own requests; an answer that names a request it was not given, writes a reference of its own or is too long is replaced by a
+basic answer from the same facts; a question that is not about the help desk is refused with fixed words. It never reads or repeats an
+internal note of the support team (they are not loaded at all), cannot raise, change, cancel or reply to a request, and keeps its chat in
+the browser's session storage only. When the person says they want something new ("I want to raise a new request", "my PC is not
+working", "I need VPN access"), the answer says it cannot raise it and shows a "Raise a request" button under it that opens
+`/requests/new`, where the intake chat takes over (the model sets `suggestNewRequest`; without a model the basic answer looks for the
+same wishes and faults, and a question about requests the person already has never gets the button). The switch is `Ai.RequesterAssistantEnabled`; the time limit is the same `Ai__AssistantTimeoutSeconds`.
+
 What the AI may see: AI is called only from the API, never from the browser. For the summary, the reason check and the chat
 it sees redacted text. Before anything leaves the API, web addresses, email addresses, IP addresses, phone numbers, long
 numbers, asset tags and the full names of people in the directory are replaced by placeholders such as `[EMAIL_1]` or
@@ -176,7 +193,7 @@ rules, and today's date. The assignee suggestion sends counts only (open, overdu
 labels such as "Candidate A": no names and no text a person wrote. The priority suggestion sends the redacted title and
 description and the Requester's last three messages (never an internal note or a staff reply), and the name of the
 sub-category. The catch-up and the draft send the redacted title, description, status, sub-category and the last 30 messages,
-each marked as the Requester, support or (catch-up only) an internal note, with the day and time. The digest sends the figures and the redacted rating comments, with no name of anyone. The queue assistant sends the redacted conversation so far, the ranked list of the Assignee's own open requests (titles, priority, status, deadline and the last 3 messages, with the requester as a placeholder) and the recently resolved ones. Nothing else is sent: no passwords, tokens or other requests.
+each marked as the Requester, support or (catch-up only) an internal note, with the day and time. The digest sends the figures and the redacted rating comments, with no name of anyone. The queue assistant sends the redacted conversation so far, the ranked list of the Assignee's own open requests (titles, priority, status, deadline and the last 3 messages, with the requester as a placeholder) and the recently resolved ones. The Requester's assistant sends the same kind of picture of the Requester's own requests (public messages only, the people involved as placeholders), the requests waiting for their decision as an approver (title and who asked, as a placeholder) and the catalogue of kinds of request. Nothing else is sent: no passwords, tokens or other requests.
 Redaction is by pattern, so a name that is not in the directory, or a secret written in plain words, is not recognised;
 tell people not to type passwords into the chat. The text is cleaned (control and invisible characters removed, length
 capped), kept apart from the instructions (the conversation sits between markers and cannot close them), and the answer is
@@ -187,7 +204,7 @@ came from ("AI suggestion" or "Basic assistant" and "Basic suggestion"). The def
 key. The AI calls per client per minute are limited by `Ai__CheckRateLimitPerMinute` (default 20).
 
 Each AI feature has a switch in the `AppSettings` table: `Ai.IntakeEnabled`, `Ai.AssigneeSuggestionEnabled` and
-`Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request: the priority suggestion, the catch-up and the reply draft) `Ai.DigestEnabled` (the Admin's digest) and `Ai.AssistantEnabled` (the Assignee's queue assistant), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
+`Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request: the priority suggestion, the catch-up and the reply draft) `Ai.DigestEnabled` (the Admin's digest) and `Ai.AssistantEnabled` (the Assignee's queue assistant) and `Ai.RequesterAssistantEnabled` (the Requester's assistant), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
 `UPDATE AppSettings SET Value = 'false' WHERE [Key] = 'Ai.IntakeEnabled'`. A feature that is off has no button or tab and
 its endpoint answers 404. The Operations Dashboard shows how much the help was used over the last 30 days ("AI help: chat
 drafts and how many became requests, suggestions and how many were followed, priority suggestions and how many were
