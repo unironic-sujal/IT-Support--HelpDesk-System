@@ -45,6 +45,7 @@ function setup(
     workbench: options.workbench ?? true,
     digest: true,
     assistant: false,
+    requesterAssistant: false,
   };
   TestBed.configureTestingModule({
     providers: [
