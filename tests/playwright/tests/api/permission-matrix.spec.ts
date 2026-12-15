@@ -148,6 +148,14 @@ const rows: Row[] = [
     expected: { anonymous: 401, requester: 200, otherRequester: 200, assignee: 403, otherAssignee: 403, admin: 403 },
   },
   {
+    name: 'ask the assignee assistant',
+    method: 'POST',
+    path: () => '/api/ai/assistant',
+    body: { messages: [{ fromUser: true, text: 'What needs my first attention?' }], utcOffsetMinutes: 0 },
+    headers: { 'X-Forwarded-For': '10.106.41.250' },
+    expected: { anonymous: 401, requester: 403, otherRequester: 403, assignee: 200, otherAssignee: 200, admin: 403 },
+  },
+  {
     name: 'read who I am',
     method: 'GET',
     path: () => '/api/auth/me',
