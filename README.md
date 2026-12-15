@@ -148,6 +148,25 @@ way without asking a model. The digest never ranks people and holds no workload 
 "Show the numbers" opens the figures the words were made from, so every claim can be checked. The card says where the words came
 from ("AI digest" or "Basic digest"). The switch is `Ai.DigestEnabled`.
 
+The Assignee has a queue assistant: an "Ask the assistant" button at the bottom right of every page opens a chat about their own
+work (`POST /api/ai/assistant`, Assignee only; an Admin or a Requester gets a 403). It can answer what needs attention first,
+what waits for approval, which requests have new messages or were assigned today, which are overdue or at risk, whether a
+requester says a request is fixed while it is still open, what a rating said, and how the help desk works. It only reads: it
+cannot change a request, send a message or look at anyone else's queue. The code works out the facts and the model only words them: the API
+ranks the open requests by fixed rules (overdue, close to the deadline, priority, outage, a requester waiting for a reply, how long a
+new request has waited, reopened, minus those on hold waiting for an approval or another party), counts them, and takes the last 3
+messages of each, the requests resolved in the last 14 days with their ratings, and the deadline targets. Each request is given to the
+model as a token such as `[REQ_3]`, never by its reference, and people as placeholders; the real references and names are put back in
+the answer, and the cards under an answer (reference, title, priority, status, due time, a link) come from the database, not from the
+model. If the question needs more, the model may ask once: for the whole conversation of up to 3 requests, or for older resolved requests
+(up to 90 days); the API then looks again, still only at this Assignee's requests. A question that is not about the help desk (code,
+general knowledge) is answered with a fixed refusal. An answer that is slow, fails, mentions a request or a name it was not given, writes
+a reference of its own or is too long is replaced by a basic answer worked out by rules from the same facts, so the chat always answers
+("AI answer" or "Basic answer" under each one). "Today" is the Assignee's own day, taken from the browser's UTC offset. The chat is kept
+in the browser's session storage only (the last 40 lines, 10 of them sent with a question), is cleared on sign-out and is never stored
+on the server; the `AiInteractions` table records only that a question was asked. The switch is `Ai.AssistantEnabled` and the time
+limit is `Ai__AssistantTimeoutSeconds` (default 15).
+
 What the AI may see: AI is called only from the API, never from the browser. For the summary, the reason check and the chat
 it sees redacted text. Before anything leaves the API, web addresses, email addresses, IP addresses, phone numbers, long
 numbers, asset tags and the full names of people in the directory are replaced by placeholders such as `[EMAIL_1]` or
@@ -157,7 +176,7 @@ rules, and today's date. The assignee suggestion sends counts only (open, overdu
 labels such as "Candidate A": no names and no text a person wrote. The priority suggestion sends the redacted title and
 description and the Requester's last three messages (never an internal note or a staff reply), and the name of the
 sub-category. The catch-up and the draft send the redacted title, description, status, sub-category and the last 30 messages,
-each marked as the Requester, support or (catch-up only) an internal note, with the day and time. The digest sends the figures and the redacted rating comments, with no name of anyone. Nothing else is sent: no passwords, tokens or other requests.
+each marked as the Requester, support or (catch-up only) an internal note, with the day and time. The digest sends the figures and the redacted rating comments, with no name of anyone. The queue assistant sends the redacted conversation so far, the ranked list of the Assignee's own open requests (titles, priority, status, deadline and the last 3 messages, with the requester as a placeholder) and the recently resolved ones. Nothing else is sent: no passwords, tokens or other requests.
 Redaction is by pattern, so a name that is not in the directory, or a secret written in plain words, is not recognised;
 tell people not to type passwords into the chat. The text is cleaned (control and invisible characters removed, length
 capped), kept apart from the instructions (the conversation sits between markers and cannot close them), and the answer is
@@ -168,7 +187,7 @@ came from ("AI suggestion" or "Basic assistant" and "Basic suggestion"). The def
 key. The AI calls per client per minute are limited by `Ai__CheckRateLimitPerMinute` (default 20).
 
 Each AI feature has a switch in the `AppSettings` table: `Ai.IntakeEnabled`, `Ai.AssigneeSuggestionEnabled` and
-`Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request: the priority suggestion, the catch-up and the reply draft) and `Ai.DigestEnabled` (the Admin's digest), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
+`Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request: the priority suggestion, the catch-up and the reply draft) `Ai.DigestEnabled` (the Admin's digest) and `Ai.AssistantEnabled` (the Assignee's queue assistant), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
 `UPDATE AppSettings SET Value = 'false' WHERE [Key] = 'Ai.IntakeEnabled'`. A feature that is off has no button or tab and
 its endpoint answers 404. The Operations Dashboard shows how much the help was used over the last 30 days ("AI help: chat
 drafts and how many became requests, suggestions and how many were followed, priority suggestions and how many were
@@ -287,7 +306,7 @@ Local secrets live in user-secrets, never in files:
 | `Features__DevEndpoints` | Developer-only endpoints under `/api/dev` (never enable outside dev and test) |
 | `Smtp__Host`, `Smtp__Port`, `Smtp__User`, `Smtp__Password` | Mail server |
 | `Notifications__PublicBaseUrl` | Where the web app is served; emails link to it (default http://localhost:8080, use http://localhost:4200 with ng serve) |
-| `Ai__Provider`, `Ai__ApiKey`, `Ai__TimeoutSeconds`, `Ai__DigestTimeoutSeconds`, `Ai__CheckRateLimitPerMinute` | AI service settings (the rule-based default needs no key) |
+| `Ai__Provider`, `Ai__ApiKey`, `Ai__TimeoutSeconds`, `Ai__DigestTimeoutSeconds`, `Ai__AssistantTimeoutSeconds`, `Ai__CheckRateLimitPerMinute` | AI service settings (the rule-based default needs no key) |
 | `JWT_SIGNING_KEY` / `Jwt__SigningKey` | Secret that signs the login tokens (at least 32 characters, never committed) |
 | `Features__ApiDocs` | Serves the OpenAPI document and Swagger UI (on in Development and in the Docker stack, off by default) |
 | `Features__TestEndpoints` | Turns on `POST /api/test/reset` for the Playwright tests (never outside dev and test) |
