@@ -42,6 +42,10 @@
         <app-empty-state icon="groups" heading="There are no Assignees yet" message="Create Assignee accounts first, then come back to choose what they handle." />
       </div>
     } @else {
+      <p class="font-body text-body-sm text-on-surface-variant">
+        Use the switch on a card to mark someone available or unavailable. Nothing changes until you save.
+      </p>
+
       <section aria-label="Assignee availability" class="grid grid-cols-1 items-stretch gap-gutter-md md:grid-cols-2 xl:grid-cols-3">
         @for (assignee of data.assignees; track assignee.id) {
           <article class="card flex h-full flex-col justify-between gap-gutter-md p-gutter-lg" data-testid="routing-assignee-card">
@@ -61,13 +65,23 @@
                   role="switch"
                   [attr.aria-checked]="isAvailable(assignee)"
                   [attr.aria-label]="'Availability of ' + assignee.fullName"
-                  class="inline-flex shrink-0 items-center gap-gutter-xs rounded-full px-2.5 py-0.5 font-label text-label-md transition-colors duration-state-change"
-                  [class]="isAvailable(assignee) ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container'"
+                  title="Click to switch availability"
+                  class="inline-flex shrink-0 cursor-pointer items-center gap-gutter-sm rounded-full border py-1 pl-3 pr-1.5 font-label text-label-md shadow-sm transition-all duration-state-change hover:shadow-md active:scale-95"
+                  [class]="isAvailable(assignee) ? 'border-success/30 bg-success-container text-on-success-container' : 'border-warning/30 bg-warning-container text-on-warning-container'"
                   (click)="toggleAvailability(assignee)"
                   data-testid="routing-availability-toggle"
                 >
-                  <app-icon [name]="isAvailable(assignee) ? 'check_circle' : 'pause_circle'" [size]="14" />
                   {{ isAvailable(assignee) ? 'Available' : 'Unavailable' }}
+                  <span
+                    aria-hidden="true"
+                    class="relative inline-block h-5 w-9 shrink-0 rounded-full transition-colors duration-state-change"
+                    [class]="isAvailable(assignee) ? 'bg-success' : 'bg-warning'"
+                  >
+                    <span
+                      class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-state-change"
+                      [class]="isAvailable(assignee) ? 'translate-x-4' : 'translate-x-0'"
+                    ></span>
+                  </span>
                 </button>
               }
             </div>
