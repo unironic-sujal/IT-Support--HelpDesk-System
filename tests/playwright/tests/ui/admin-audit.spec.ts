@@ -47,6 +47,12 @@ test.describe('Admin audit log screen', () => {
     await expect(rows.nth(1).getByTestId('audit-detail-text')).toHaveText('Created as Requester.');
     await expect(page.getByText('Another_Pass_7!')).toHaveCount(0);
 
+    // Both dropdowns keep room on the right for their arrow, so a long choice is never drawn under it.
+    for (const id of ['audit-area-select', 'audit-action-select']) {
+      const rightPadding = await page.getByTestId(id).evaluate((element) => parseFloat(getComputedStyle(element).paddingRight));
+      expect(rightPadding).toBeGreaterThanOrEqual(32);
+    }
+
     await page.getByTestId('audit-action-select').selectOption('UserCreated');
     await expect(rows).toHaveCount(1);
 
