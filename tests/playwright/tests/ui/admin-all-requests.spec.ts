@@ -27,6 +27,9 @@ test('the Admin reaches All Requests from the menu, searches, filters by assigne
 
   // The assignee filter narrows to that person; another person shows nothing for this search.
   const select = page.getByTestId('filter-assignee-select');
+  // The dropdown keeps room on the right for its arrow, so a long choice is never drawn under it.
+  const rightPadding = await select.evaluate((element) => parseFloat(getComputedStyle(element).paddingRight));
+  expect(rightPadding).toBeGreaterThanOrEqual(32);
   await select.selectOption({ label: scenario.assigneeName });
   await expect(row).toHaveCount(1);
   const other = (await select.locator('option').allTextContents()).find(
