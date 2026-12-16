@@ -49,14 +49,16 @@ test.describe('notification emails', () => {
     expect((await changeStatus(request, s.assignee, s.id, { toStatus: 'InProgress' })).status()).toBe(200);
     expect((await changeStatus(request, s.assignee, s.id, { toStatus: 'Resolved', comment: 'Updated the dock firmware.' })).status()).toBe(200);
 
-    // The requester: confirmation + assigned, then three status emails (start, hold, resume) and one resolved email.
+    // The requester: confirmation + assigned, then two status emails (start, resume), the "support needs your reply" email for the hold,
+    // and one resolved email.
     const toRequester = await waitForMail(request, requesterMail, detail.reference, 6);
     const requesterSubjects = toRequester.map((mail) => mail.subject);
     expect(requesterSubjects).toContain(`[${detail.reference}] Status changed to In Progress`);
-    expect(requesterSubjects).toContain(`[${detail.reference}] Status changed to Blocked / Waiting (Information)`);
+    expect(requesterSubjects).toContain(`[${detail.reference}] Support needs your reply`);
+    expect(requesterSubjects).not.toContain(`[${detail.reference}] Status changed to Blocked / Waiting (Information)`);
     expect(requesterSubjects).toContain(`[${detail.reference}] Your request was resolved`);
 
-    const hold = toRequester.find((mail) => mail.subject.includes('Blocked / Waiting'))!;
+    const hold = toRequester.find((mail) => mail.subject.includes('Support needs your reply'))!;
     expect(await bodyOf(request, hold)).toContain('Which dock model is it?');
 
     const resolved = toRequester.find((mail) => mail.subject.includes('was resolved'))!;
