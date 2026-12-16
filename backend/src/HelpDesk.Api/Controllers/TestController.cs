@@ -9,7 +9,7 @@ namespace HelpDesk.Api.Controllers;
 [AllowAnonymous]
 [TestEndpointsOnly]
 [Route("api/test")]
-public sealed class TestController(ITestResetService reset, ITestToolsService tools, IApprovalReminderService reminders) : ControllerBase
+public sealed class TestController(ITestResetService reset, ITestToolsService tools, IApprovalReminderService reminders, IReplyReminderService replyReminders) : ControllerBase
 {
     [HttpPost("reset")]
     public async Task<IActionResult> Reset(CancellationToken cancellationToken)
@@ -26,8 +26,19 @@ public sealed class TestController(ITestResetService reset, ITestToolsService to
         return NoContent();
     }
 
-    /// <summary>Runs the approval reminder check now, as the background worker does, and says how many were sent.</summary>
+    /// <summary>Makes the hold of a request that waits for the Requester's answer `days` days older.</summary>
+    [HttpPost("requests/{requestId:int}/backdate-hold")]
+    public async Task<IActionResult> BackdateHold(int requestId, [FromQuery] int days, CancellationToken cancellationToken)
+    {
+        await tools.BackdateHoldAsync(requestId, days, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Runs the reminder checks now, as the background worker does. `sent` is the number of approval reminders and
+    /// `replySent` the number of reply reminders.
+    /// </summary>
     [HttpPost("reminders/run")]
     public async Task<IActionResult> RunReminders(CancellationToken cancellationToken) =>
-        Ok(new { sent = await reminders.SendDueAsync(cancellationToken) });
+        Ok(new { sent = await reminders.SendDueAsync(cancellationToken), replySent = await replyReminders.SendDueAsync(cancellationToken) });
 }
