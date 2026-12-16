@@ -203,8 +203,29 @@ public sealed record AllRequestsSummaryDto(
 /// <summary>The numbers shown above the Assigned Requests list.</summary>
 public sealed record AssignedSummaryDto(int Open, int AtRisk, int OnHold, int ResolvedThisWeek);
 
-/// <summary>The numbers shown above the My Requests list.</summary>
-public sealed record MyRequestsSummaryDto(int Active, int WaitingForResponse, int ResolvedLast30Days);
+/// <summary>
+/// The numbers shown above the My Requests list. NeedsReply counts the requests that wait for the Requester's answer.
+/// Total, New, InProgress and Resolved (of all time) are the counts on the quick views.
+/// </summary>
+public sealed record MyRequestsSummaryDto(
+    int Active,
+    int WaitingForResponse,
+    int ResolvedLast30Days,
+    int NeedsReply,
+    int Total,
+    int New,
+    int InProgress,
+    int Resolved);
+
+/// <summary>The filters of the My Requests list: the shared ones, only the requests that are not resolved, and only the requests that wait for the Requester's answer.</summary>
+public sealed class MyRequestsQuery : RequestListQuery
+{
+    /// <summary>Every status except Resolved: the requests still being worked on.</summary>
+    public bool Open { get; set; }
+
+    /// <summary>Blocked / Waiting with the reason Information: support asked a question and waits for the answer.</summary>
+    public bool NeedsReply { get; set; }
+}
 
 public enum RequestSortField
 {
