@@ -27,7 +27,7 @@ public sealed class TestResetService(
     {
         // Children first. Add each new table here when a later sprint creates it.
         await db.Database.ExecuteSqlRawAsync(
-            "DELETE FROM Notifications; DELETE FROM AiInteractions; DELETE FROM RequestRatings; DELETE FROM AuditEntries; DELETE FROM Attachments; DELETE FROM RequestApprovals; DELETE FROM ReplyReminders; DELETE FROM RequestComments; DELETE FROM RequestHistory; DELETE FROM Requests; ALTER SEQUENCE dbo.RequestNumberSeq RESTART WITH 1;",
+            "DELETE FROM RevokedTokens; DELETE FROM Notifications; DELETE FROM AiInteractions; DELETE FROM RequestRatings; DELETE FROM AuditEntries; DELETE FROM Attachments; DELETE FROM RequestApprovals; DELETE FROM ReplyReminders; DELETE FROM RequestComments; DELETE FROM RequestHistory; DELETE FROM Requests; ALTER SEQUENCE dbo.RequestNumberSeq RESTART WITH 1;",
             cancellationToken);
 
         storage.Clear();
@@ -36,7 +36,7 @@ public sealed class TestResetService(
         await RestoreCatalogAsync(cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync(
-            "UPDATE AspNetUsers SET AccessFailedCount = 0, LockoutEnd = NULL, LastAssignedAt = NULL, IsActive = 1, IsAvailable = 1;",
+            "UPDATE AspNetUsers SET AccessFailedCount = 0, LockoutEnd = NULL, LastAssignedAt = NULL, IsActive = 1, IsAvailable = 1, MustChangePassword = 0;",
             cancellationToken);
 
         await seeder.SeedAsync(cancellationToken);

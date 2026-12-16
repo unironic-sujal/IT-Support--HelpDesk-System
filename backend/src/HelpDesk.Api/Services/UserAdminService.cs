@@ -73,6 +73,8 @@ public sealed class UserAdminService(
 
         public int FailedAttempts { get; init; }
 
+        public bool MustChangePassword { get; init; }
+
         public DateTimeOffset CreatedAt { get; init; }
     }
 
@@ -160,6 +162,9 @@ public sealed class UserAdminService(
             IsAvailable = true,
             ReportingManagerId = dto.ReportingManagerId,
             LockoutEnabled = true,
+
+            // The password an Admin types for someone else is only a first one: the person chooses their own when they sign in.
+            MustChangePassword = true,
             CreatedAt = now,
         };
 
@@ -278,13 +283,14 @@ public sealed class UserAdminService(
         }
 
         user.PasswordHash = users.PasswordHasher.HashPassword(user, dto.NewPassword);
+        user.MustChangePassword = true;
         user.UpdatedAt = clock.GetUtcNow();
         Succeeded(await users.UpdateAsync(user), "newPassword");
         Succeeded(await users.UpdateSecurityStampAsync(user), "newPassword");
         await ClearLockoutAsync(user);
 
         // The password itself is never written anywhere: only the fact that it was set.
-        Audit(actorId, AuditActions.PasswordSet, user.Id, "A new temporary password was set and the account unlocked.");
+        Audit(actorId, AuditActions.PasswordSet, user.Id, "A new temporary password was set and the account unlocked. The person must choose their own at the next sign-in.");
         await db.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation("Admin {ActorId} set a new password for user {UserId}", actorId, user.Id);
@@ -326,6 +332,7 @@ public sealed class UserAdminService(
             LockoutEnabled = user.LockoutEnabled,
             LockoutEnd = user.LockoutEnd,
             FailedAttempts = user.AccessFailedCount,
+            MustChangePassword = user.MustChangePassword,
             CreatedAt = user.CreatedAt,
         };
 
@@ -357,7 +364,8 @@ public sealed class UserAdminService(
             locked ? row.LockoutEnd : null,
             locked ? max : row.FailedAttempts,
             max,
-            row.CreatedAt);
+            row.CreatedAt,
+            row.MustChangePassword);
     }
 
     private async Task<ApplicationUser> FindAsync(int id) =>

@@ -40,6 +40,7 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, ISettingsServi
                 new(AppClaims.Name, user.FullName),
                 new(AppClaims.Role, role),
                 new(AppClaims.TokenId, Guid.NewGuid().ToString()),
+                new(AppClaims.SecurityStamp, user.SecurityStamp ?? string.Empty),
             }),
             SigningCredentials = new SigningCredentials(
                 new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SigningKey)),

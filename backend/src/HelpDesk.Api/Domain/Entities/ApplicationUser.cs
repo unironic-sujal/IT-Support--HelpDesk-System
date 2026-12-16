@@ -12,6 +12,12 @@ public class ApplicationUser : IdentityUser<int>
 
     public bool IsAvailable { get; set; } = true;
 
+    /// <summary>
+    /// True while the password is one an Admin chose (a first or a temporary password). The person has to choose their own before
+    /// they can use anything else; choosing it clears the flag.
+    /// </summary>
+    public bool MustChangePassword { get; set; }
+
     /// <summary>Time this Assignee last received a request. Null means never assigned (DD-17 tie-break).</summary>
     public DateTimeOffset? LastAssignedAt { get; set; }
 

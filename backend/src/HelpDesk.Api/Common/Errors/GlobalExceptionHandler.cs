@@ -34,6 +34,11 @@ public sealed class GlobalExceptionHandler(
                 conflict.Message,
                 conflict.Field is null ? null : new Dictionary<string, string[]> { [ToCamelCase(conflict.Field)] = [conflict.Message] }),
             ForbiddenException forbidden => Create(StatusCodes.Status403Forbidden, "Forbidden", forbidden.Message),
+            PasswordChangeRequiredException required => Create(
+                StatusCodes.Status403Forbidden,
+                "Password change required",
+                required.Message,
+                code: PasswordChangeRequiredException.Code),
             _ => Create(
                 StatusCodes.Status500InternalServerError,
                 "Server error",
@@ -58,12 +63,17 @@ public sealed class GlobalExceptionHandler(
         });
     }
 
-    private static ProblemDetails Create(int status, string title, string detail, IDictionary<string, string[]>? errors = null)
+    private static ProblemDetails Create(int status, string title, string detail, IDictionary<string, string[]>? errors = null, string? code = null)
     {
         var problem = new ProblemDetails { Status = status, Title = title, Detail = detail };
         if (errors is not null)
         {
             problem.Extensions["errors"] = errors;
+        }
+
+        if (code is not null)
+        {
+            problem.Extensions["code"] = code;
         }
 
         return problem;

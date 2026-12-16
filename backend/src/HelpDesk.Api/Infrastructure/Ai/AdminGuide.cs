@@ -39,7 +39,7 @@ public static class AdminGuide
         new(
             "Users, sign-in and roles",
             ["user", "account", "password", "lock", "locked", "unlock", "deactivate", "role", "login", "sign in", "sign-in"],
-            "Admins create users with a role (Requester, Assignee or Admin), department, reporting manager and a first password, edit them, deactivate or reactivate them, unlock a locked account and set a temporary password, all on the Users tab of System. Nobody is deleted: an inactive person cannot sign in and a live session ends at once, but their requests stay. An Admin cannot deactivate or demote themselves, and a person with open requests or an approval waiting for their decision cannot be deactivated or moved to another role. An account locks after 5 failed sign-ins (Auth.MaxFailedAccessAttempts) for 15 minutes (Auth.LockoutMinutes), and an Admin can unlock it earlier.",
+            "Admins create users with a role (Requester, Assignee or Admin), department, reporting manager and a first password, edit them, deactivate or reactivate them, unlock a locked account and set a temporary password, all on the Users tab of System. A first or temporary password is only for the first sign-in: the person has to choose their own before they can do anything else, and the Users tab marks such accounts. Setting a password also signs the person out everywhere else, and anyone can change their own password from the account menu. Nobody is deleted: an inactive person cannot sign in and a live session ends at once, but their requests stay. An Admin cannot deactivate or demote themselves, and a person with open requests or an approval waiting for their decision cannot be deactivated or moved to another role. An account locks after 5 failed sign-ins (Auth.MaxFailedAccessAttempts) for 15 minutes (Auth.LockoutMinutes), and an Admin can unlock it earlier.",
             AdminLinks.Users),
         new(
             "The catalogue (sub-categories)",
@@ -49,7 +49,7 @@ public static class AdminGuide
         new(
             "The audit log",
             ["audit", "log", "history of changes", "who changed", "recent changes"],
-            "The audit log lists every change an Admin made to an account or to the catalogue (who, what, to whom, when, newest first) and can be filtered by area, action and dates and exported as CSV (the newest 5,000 at most). It is read-only, never holds a password and is for Admins only.",
+            "The audit log lists every change an Admin made to an account or to the catalogue, and each time a person chose their own password (who, what, to whom, when, newest first) and can be filtered by area, action and dates and exported as CSV (the newest 5,000 at most). It is read-only, never holds a password and is for Admins only.",
             AdminLinks.Audit),
         new(
             "Reports and the dashboard",

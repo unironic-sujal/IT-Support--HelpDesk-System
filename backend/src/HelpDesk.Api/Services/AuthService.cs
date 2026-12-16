@@ -1,8 +1,13 @@
+using System.Globalization;
+using FluentValidation;
+using FluentValidation.Results;
 using HelpDesk.Api.Common.Errors;
+using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Infrastructure.Auth;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.Api.Services;
 
@@ -11,15 +16,28 @@ public interface IAuthService
     Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken);
 
     Task<AuthUserDto> GetProfileAsync(int userId, string role, CancellationToken cancellationToken);
+
+    /// <summary>The signed-in person chooses a new password. Every older token stops working; the answer carries a fresh one.</summary>
+    Task<LoginResponse> ChangePasswordAsync(int userId, ChangePasswordRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Ends one token before it expires.</summary>
+    Task LogoutAsync(string tokenId, DateTimeOffset tokenExpiresAt, CancellationToken cancellationToken);
 }
 
 public sealed class AuthService(
     UserManager<ApplicationUser> userManager,
+    AppDbContext db,
     IJwtTokenService tokens,
     TimeProvider clock,
     ILogger<AuthService> logger) : IAuthService
 {
     private const string InvalidCredentials = "Invalid email or password.";
+
+    /// <summary>
+    /// A token is still accepted for a moment after its own expiry (the clock skew allowed when it is checked), so a signed-out
+    /// token is remembered a little longer than it lives.
+    /// </summary>
+    private static readonly TimeSpan RevocationGrace = TimeSpan.FromMinutes(1);
 
     public async Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
     {
@@ -51,21 +69,106 @@ public sealed class AuthService(
 
         await userManager.ResetAccessFailedCountAsync(user);
 
-        var roles = await userManager.GetRolesAsync(user);
-        var role = roles.FirstOrDefault() ?? throw new ForbiddenException("Your account has no role. Ask an Admin.");
-        var token = tokens.Issue(user, role);
-
-        logger.LogInformation("User {UserId} signed in as {Role}", user.Id, role);
-        return new LoginResponse(token.AccessToken, token.ExpiresAtUtc, new AuthUserDto(user.Id, user.Email!, user.FullName, role, user.Department));
+        var response = await SignInAsync(user);
+        logger.LogInformation("User {UserId} signed in as {Role}", user.Id, response.User.Role);
+        return response;
     }
 
     public async Task<AuthUserDto> GetProfileAsync(int userId, string role, CancellationToken cancellationToken)
     {
-        var user = await userManager.FindByIdAsync(userId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        var user = await userManager.FindByIdAsync(userId.ToString(CultureInfo.InvariantCulture))
             ?? throw new UnauthorizedException("Your session is no longer valid.");
 
-        return new AuthUserDto(user.Id, user.Email!, user.FullName, role, user.Department);
+        return ToDto(user, role);
     }
+
+    public async Task<LoginResponse> ChangePasswordAsync(int userId, ChangePasswordRequest request, CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString(CultureInfo.InvariantCulture));
+        if (user is null || !user.IsActive)
+        {
+            throw new UnauthorizedException("Your session is no longer valid.");
+        }
+
+        if (await userManager.IsLockedOutAsync(user))
+        {
+            throw LockedOut(user);
+        }
+
+        // Typing the current password wrongly counts like a wrong sign-in: someone at an open screen cannot try guesses for ever.
+        if (!await userManager.CheckPasswordAsync(user, request.CurrentPassword))
+        {
+            await userManager.AccessFailedAsync(user);
+
+            if (await userManager.IsLockedOutAsync(user))
+            {
+                logger.LogWarning("User {UserId} was locked out after repeated wrong current passwords", user.Id);
+                throw LockedOut(user);
+            }
+
+            logger.LogInformation("Password change refused for user {UserId}: the current password was wrong", user.Id);
+            throw Invalid("currentPassword", "The current password is not correct.");
+        }
+
+        await userManager.ResetAccessFailedCountAsync(user);
+
+        var wasTemporary = user.MustChangePassword;
+        user.MustChangePassword = false;
+        user.UpdatedAt = clock.GetUtcNow();
+
+        // This saves the new hash, the new security stamp (which ends every older token) and the cleared flag together.
+        var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            user.MustChangePassword = wasTemporary;
+            throw Invalid("newPassword", string.Join(" ", result.Errors.Select(error => error.Description)));
+        }
+
+        // Only the fact is written, never the password.
+        db.AuditEntries.Add(new AuditEntry
+        {
+            ActorId = user.Id,
+            Action = AuditActions.PasswordChanged,
+            TargetUserId = user.Id,
+            Detail = wasTemporary ? "Chose their own password in place of the one an Admin set." : "Changed their own password.",
+            CreatedAt = clock.GetUtcNow(),
+        });
+        await db.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation("User {UserId} chose a new password", user.Id);
+        return await SignInAsync(user);
+    }
+
+    public async Task LogoutAsync(string tokenId, DateTimeOffset tokenExpiresAt, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+
+        // Entries of tokens that have expired by themselves are of no use any more.
+        var expired = await db.RevokedTokens.Where(token => token.ExpiresAt < now).ToListAsync(cancellationToken);
+        db.RevokedTokens.RemoveRange(expired);
+
+        if (!await db.RevokedTokens.AnyAsync(token => token.TokenId == tokenId, cancellationToken))
+        {
+            db.RevokedTokens.Add(new RevokedToken { TokenId = tokenId, ExpiresAt = tokenExpiresAt + RevocationGrace });
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<LoginResponse> SignInAsync(ApplicationUser user)
+    {
+        var roles = await userManager.GetRolesAsync(user);
+        var role = roles.FirstOrDefault() ?? throw new ForbiddenException("Your account has no role. Ask an Admin.");
+        var token = tokens.Issue(user, role);
+
+        return new LoginResponse(token.AccessToken, token.ExpiresAtUtc, ToDto(user, role));
+    }
+
+    private static AuthUserDto ToDto(ApplicationUser user, string role) =>
+        new(user.Id, user.Email!, user.FullName, role, user.Department, user.MustChangePassword);
+
+    private static ValidationException Invalid(string field, string message) =>
+        new([new ValidationFailure(field, message)]);
 
     private ForbiddenException LockedOut(ApplicationUser user)
     {
