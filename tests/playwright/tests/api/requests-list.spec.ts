@@ -82,7 +82,7 @@ test.describe('filtering and sorting my requests', () => {
 });
 
 test.describe('the requests that wait for my reply', () => {
-  test('are listed with needsReply, counted in the summary, and drop out once they are answered or resolved', async ({ request }) => {
+  test('are listed with needsReply, counted in the summary, and drop out once support carries on', async ({ request }) => {
     const scenario = await raiseAssigned(request, '10.50.20');
     const ids = async () =>
       (
@@ -109,8 +109,12 @@ test.describe('the requests that wait for my reply', () => {
     expect(waiting.every((item) => item.holdReason === 'Information')).toBe(true);
     expect(await count()).toBe(before + 1);
 
-    await resolveAsAssignee(request, scenario);
+    // The Assignee carries on once the question is answered: the request is no longer waiting for the Requester.
+    expect((await changeStatus(request, scenario.assignee, scenario.id, { toStatus: 'InProgress' })).status()).toBe(200);
     expect((await ids()).map((item) => item.id)).not.toContain(scenario.id);
+    expect(await count()).toBe(before);
+
+    await resolveAsAssignee(request, scenario);
     expect(await count()).toBe(before);
   });
 

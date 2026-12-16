@@ -25,6 +25,12 @@ public sealed class RequestListQueryValidator : AbstractValidator<RequestListQue
     }
 }
 
+/// <summary>The My Requests list has its own query type, so it needs its own validator: the shared rules are included here.</summary>
+public sealed class MyRequestsQueryValidator : AbstractValidator<MyRequestsQuery>
+{
+    public MyRequestsQueryValidator() => Include(new RequestListQueryValidator());
+}
+
 public sealed class AllRequestsQueryValidator : AbstractValidator<AllRequestsQuery>
 {
     public AllRequestsQueryValidator()
