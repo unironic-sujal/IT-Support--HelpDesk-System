@@ -190,6 +190,31 @@ working", "I need VPN access"), the answer says it cannot raise it and shows a "
 `/requests/new`, where the intake chat takes over (the model sets `suggestNewRequest`; without a model the basic answer looks for the
 same wishes and faults, and a question about requests the person already has never gets the button). The switch is `Ai.RequesterAssistantEnabled`; the time limit is the same `Ai__AssistantTimeoutSeconds`.
 
+The Admin has an assistant that knows the whole help desk (`POST /api/ai/admin-assistant`, Admin only; the same "Ask the assistant"
+button at the bottom right of every page; a Requester or an Assignee gets a 403). It only reads and guides: it cannot change, assign,
+approve or resolve anything. It answers about requests, people, workload, routing, approvals, reports, ratings, the audit log, the
+catalogue and the settings, and about how the product works (a built-in guide to the screens, the workflow, routing, the service
+levels, approvals, reminders and the settings, which have no screen). Its answers carry link chips to the screens worth opening, such as
+"All Requests: Overdue" or "Users: locked", that open the list already narrowed (All Requests, Users and the audit log all read their
+filters from the address, so the same link also works from the page it points to); on a narrow screen following a link closes the chat.
+Every question starts with an overview the code builds (the counts of open, overdue, at risk, unassigned and waiting requests, each
+Assignee's open, overdue and waiting work and ratings, the sub-categories nobody available can take, the oldest unassigned request, the
+service level targets). Over up to 5 rounds the model may ask for more through 11 fixed read-only "looks" (requests, one request, a
+person, users, routing, the catalogue, approvals, a report, ratings, the audit log, settings), at most 3 in a round and 8 in a question,
+within `Ai__AdminAssistantBudgetSeconds` (default 45) in all and `Ai__AdminAssistantTimeoutSeconds` (default 15) for each round. A
+look is a function in the API with a fixed shape: the model never gets database access, no look changes anything, and "What I looked
+at" under the answer lists the looks that were made. People and requests are given to the model as placeholders and tokens
+(`[NAME_3]`, `[REQ_3]`) and no email address or password is ever sent; the real names and references are put back in the answer
+only after it has been checked, so the Admin reads real names. An answer that names a request or a person it was not given, writes a
+reference of its own, asks for a look that does not exist or is too long is replaced by a basic answer from the same overview (the
+basic answer also gives the card and the link of a request named in the question), a question that is not about the help desk is
+refused with fixed words, and the links are built by the code from a fixed list of screens and filters, never from what the model
+wrote. When the chat is empty the panel shows "Needs your attention" (`GET /api/ai/admin-assistant/attention`), made by rules from the
+same figures with no model: unassigned requests, overdue and at risk, approvals waiting too long, sub-categories with open requests
+and nobody available, people who are unavailable but still hold work, overloaded people, replies the Requester has not given,
+low ratings, reopened requests, and password resets and deactivations in the last day. It keeps its chat in the browser's session
+storage only. The switch is `Ai.AdminAssistantEnabled`.
+
 What the AI may see: AI is called only from the API, never from the browser. For the summary, the reason check and the chat
 it sees redacted text. Before anything leaves the API, web addresses, email addresses, IP addresses, phone numbers, long
 numbers, asset tags and the full names of people in the directory are replaced by placeholders such as `[EMAIL_1]` or
@@ -199,7 +224,7 @@ rules, and today's date. The assignee suggestion sends counts only (open, overdu
 labels such as "Candidate A": no names and no text a person wrote. The priority suggestion sends the redacted title and
 description and the Requester's last three messages (never an internal note or a staff reply), and the name of the
 sub-category. The catch-up and the draft send the redacted title, description, status, sub-category and the last 30 messages,
-each marked as the Requester, support or (catch-up only) an internal note, with the day and time. The digest sends the figures and the redacted rating comments, with no name of anyone. The queue assistant sends the redacted conversation so far, the ranked list of the Assignee's own open requests (titles, priority, status, deadline and the last 3 messages, with the requester as a placeholder) and the recently resolved ones. The Requester's assistant sends the same kind of picture of the Requester's own requests (public messages only, the people involved as placeholders), the requests waiting for their decision as an approver (title and who asked, as a placeholder) and the catalogue of kinds of request. Nothing else is sent: no passwords, tokens or other requests.
+each marked as the Requester, support or (catch-up only) an internal note, with the day and time. The digest sends the figures and the redacted rating comments, with no name of anyone. The queue assistant sends the redacted conversation so far, the ranked list of the Assignee's own open requests (titles, priority, status, deadline and the last 3 messages, with the requester as a placeholder) and the recently resolved ones. The Requester's assistant sends the same kind of picture of the Requester's own requests (public messages only, the people involved as placeholders), the requests waiting for their decision as an approver (title and who asked, as a placeholder) and the catalogue of kinds of request. The Admin's assistant sends the overview above and the result of each look, with every person as a placeholder, every request as a token, and free text (comments, rating comments, audit details) redacted like the rest; it never sends an email address. Nothing else is sent: no passwords, tokens or other requests.
 Redaction is by pattern, so a name that is not in the directory, or a secret written in plain words, is not recognised;
 tell people not to type passwords into the chat. The text is cleaned (control and invisible characters removed, length
 capped), kept apart from the instructions (the conversation sits between markers and cannot close them), and the answer is
@@ -210,7 +235,7 @@ came from ("AI suggestion" or "Basic assistant" and "Basic suggestion"). The def
 key. The AI calls per client per minute are limited by `Ai__CheckRateLimitPerMinute` (default 20).
 
 Each AI feature has a switch in the `AppSettings` table: `Ai.IntakeEnabled`, `Ai.AssigneeSuggestionEnabled` and
-`Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request: the priority suggestion, the catch-up and the reply draft) `Ai.DigestEnabled` (the Admin's digest) and `Ai.AssistantEnabled` (the Assignee's queue assistant) and `Ai.RequesterAssistantEnabled` (the Requester's assistant), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
+`Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request: the priority suggestion, the catch-up and the reply draft) `Ai.DigestEnabled` (the Admin's digest) and `Ai.AssistantEnabled` (the Assignee's queue assistant) and `Ai.RequesterAssistantEnabled` (the Requester's assistant) and `Ai.AdminAssistantEnabled` (the Admin's assistant), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
 `UPDATE AppSettings SET Value = 'false' WHERE [Key] = 'Ai.IntakeEnabled'`. A feature that is off has no button or tab and
 its endpoint answers 404. The Operations Dashboard shows how much the help was used over the last 30 days ("AI help: chat
 drafts and how many became requests, suggestions and how many were followed, priority suggestions and how many were
@@ -329,7 +354,7 @@ Local secrets live in user-secrets, never in files:
 | `Features__DevEndpoints` | Developer-only endpoints under `/api/dev` (never enable outside dev and test) |
 | `Smtp__Host`, `Smtp__Port`, `Smtp__User`, `Smtp__Password` | Mail server |
 | `Notifications__PublicBaseUrl` | Where the web app is served; emails link to it (default http://localhost:8080, use http://localhost:4200 with ng serve) |
-| `Ai__Provider`, `Ai__ApiKey`, `Ai__TimeoutSeconds`, `Ai__DigestTimeoutSeconds`, `Ai__AssistantTimeoutSeconds`, `Ai__CheckRateLimitPerMinute` | AI service settings (the rule-based default needs no key) |
+| `Ai__Provider`, `Ai__ApiKey`, `Ai__TimeoutSeconds`, `Ai__DigestTimeoutSeconds`, `Ai__AssistantTimeoutSeconds`, `Ai__AdminAssistantTimeoutSeconds`, `Ai__AdminAssistantBudgetSeconds`, `Ai__CheckRateLimitPerMinute` | AI service settings (the rule-based default needs no key) |
 | `JWT_SIGNING_KEY` / `Jwt__SigningKey` | Secret that signs the login tokens (at least 32 characters, never committed) |
 | `Features__ApiDocs` | Serves the OpenAPI document and Swagger UI (on in Development and in the Docker stack, off by default) |
 | `Features__TestEndpoints` | Turns on `POST /api/test/reset` for the Playwright tests (never outside dev and test) |
