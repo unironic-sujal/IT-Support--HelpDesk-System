@@ -61,6 +61,16 @@ public class RequestListQueryValidatorTests
     }
 
     [Fact]
+    public void The_my_requests_query_follows_the_shared_rules()
+    {
+        var mine = new MyRequestsQueryValidator();
+
+        Assert.True(mine.Validate(new MyRequestsQuery { Open = true, NeedsReply = true, PageSize = 25 }).IsValid);
+        Assert.False(mine.Validate(new MyRequestsQuery { PageSize = 7 }).IsValid);
+        Assert.False(mine.Validate(new MyRequestsQuery { CreatedFrom = new DateOnly(2026, 12, 10), CreatedTo = new DateOnly(2026, 12, 1) }).IsValid);
+    }
+
+    [Fact]
     public void Search_text_longer_than_100_characters_is_refused()
     {
         var result = sut.Validate(new RequestListQuery { Search = new string('a', 101) });
