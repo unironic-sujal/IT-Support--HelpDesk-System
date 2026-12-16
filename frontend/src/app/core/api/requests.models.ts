@@ -22,7 +22,14 @@ export type DeviceType = 'Laptop' | 'Desktop' | 'Monitor' | 'Printer' | 'Mobile'
 export type ApprovalDecision = 'Pending' | 'Approved' | 'Rejected';
 export type ApproverType = 'ReportingManager' | 'AdminFallback' | 'Admin';
 
-export const DEVICE_TYPES: DeviceType[] = ['Laptop', 'Desktop', 'Monitor', 'Printer', 'Mobile', 'Other'];
+export const DEVICE_TYPES: DeviceType[] = [
+  'Laptop',
+  'Desktop',
+  'Monitor',
+  'Printer',
+  'Mobile',
+  'Other',
+];
 
 export interface CategoryInfo {
   name: string;
@@ -246,7 +253,23 @@ export interface AllRequestsFilters extends RequestListFilters {
   assigneeId: number | null;
 }
 
-export const DEFAULT_ALL_FILTERS: AllRequestsFilters = { ...DEFAULT_LIST_FILTERS, view: 'All', assigneeId: null };
+/** The shared list filters plus: only the requests not resolved yet, and only those that wait for the person's reply. */
+export interface MyRequestsFilters extends RequestListFilters {
+  open: boolean;
+  needsReply: boolean;
+}
+
+export const DEFAULT_MY_FILTERS: MyRequestsFilters = {
+  ...DEFAULT_LIST_FILTERS,
+  open: false,
+  needsReply: false,
+};
+
+export const DEFAULT_ALL_FILTERS: AllRequestsFilters = {
+  ...DEFAULT_LIST_FILTERS,
+  view: 'All',
+  assigneeId: null,
+};
 
 export interface AllRequestItem {
   id: number;
@@ -313,6 +336,13 @@ export interface MyRequestsSummary {
   active: number;
   waitingForResponse: number;
   resolvedLast30Days: number;
+  /** Requests that wait for the person's answer. */
+  needsReply: number;
+  /** The counts on the quick views. Resolved is of all time, as the Resolved view lists. */
+  total: number;
+  new: number;
+  inProgress: number;
+  resolved: number;
 }
 
 export type ApprovalKind = 'SubCategoryApproval' | 'AssigneeHold';

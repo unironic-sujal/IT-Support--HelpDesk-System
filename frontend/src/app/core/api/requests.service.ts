@@ -12,6 +12,7 @@ import {
   ChangeStatusPayload,
   CreateRequestPayload,
   HistoryEntry,
+  MyRequestsFilters,
   MyRequestsSummary,
   PagedResult,
   RequestComment,
@@ -29,10 +30,16 @@ export class RequestsService {
     return this.http.post<RequestDetail>(this.baseUrl, payload);
   }
 
-  getMine(filters: RequestListFilters): Observable<PagedResult<RequestListItem>> {
-    return this.http.get<PagedResult<RequestListItem>>(`${this.baseUrl}/mine`, {
-      params: toParams(filters),
-    });
+  getMine(filters: MyRequestsFilters): Observable<PagedResult<RequestListItem>> {
+    let params = toParams(filters);
+    if (filters.open) {
+      params = params.set('open', true);
+    }
+    if (filters.needsReply) {
+      params = params.set('needsReply', true);
+    }
+
+    return this.http.get<PagedResult<RequestListItem>>(`${this.baseUrl}/mine`, { params });
   }
 
   getMineSummary(): Observable<MyRequestsSummary> {

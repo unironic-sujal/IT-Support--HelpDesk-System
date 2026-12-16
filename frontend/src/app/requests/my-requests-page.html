@@ -10,33 +10,63 @@
     </a>
   </app-page-header>
 
-  @if (launchers().length > 0) {
-    <section aria-label="Quick start a request" class="grid grid-cols-2 gap-gutter-md lg:grid-cols-4">
-      @for (launcher of launchers(); track launcher.id) {
-        <a
-          [routerLink]="['/requests/new']"
-          [queryParams]="{ subCategoryId: launcher.id }"
-          class="group card flex items-center gap-gutter-md p-gutter-md transition-[transform,border-color] duration-interactive-lift ease-interactive-lift hover:-translate-y-0.5 hover:border-primary"
-          data-testid="my-requests-quickstart-link"
-        >
-          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm transition-transform duration-state-change group-hover:scale-105" [class]="launcher.tone">
-            <app-icon [name]="launcher.icon" [size]="20" />
-          </span>
-          <span class="flex flex-col">
-            <span class="font-label text-label-lg text-on-surface">{{ launcher.title }}</span>
-            <span class="font-body text-body-sm text-on-surface-variant">{{ launcher.hint }}</span>
-          </span>
-        </a>
-      }
-    </section>
-  }
-
   @if (summary(); as counts) {
     <section aria-label="Request summary" class="grid grid-cols-1 items-stretch gap-gutter-md sm:grid-cols-3" data-testid="my-requests-summary">
       <app-stat-card label="Active requests" [value]="counts.active" icon="pending_actions" tone="info" data-testid="my-requests-active-stat" />
       <app-stat-card label="Waiting for approval / info" [value]="counts.waitingForResponse" icon="hourglass_top" tone="warning" data-testid="my-requests-waiting-stat" />
       <app-stat-card label="Resolved (last 30 days)" [value]="counts.resolvedLast30Days" icon="check_circle" tone="success" data-testid="my-requests-resolved-stat" />
     </section>
+  }
+
+  <div
+    class="inline-flex flex-wrap items-center gap-1 self-start rounded-md border border-outline-variant bg-surface-container-low p-1"
+    role="tablist"
+    aria-label="Quick views"
+    data-testid="my-requests-views"
+  >
+    @for (item of views; track item.view) {
+      <button
+        type="button"
+        role="tab"
+        class="rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change"
+        [class]="currentView() === item.view ? 'bg-surface-container-lowest text-primary' : 'text-on-surface-variant hover:text-on-surface'"
+        [attr.aria-selected]="currentView() === item.view"
+        (click)="selectView(item.view)"
+        [attr.data-testid]="item.testId"
+      >
+        {{ item.label }}@if (summary(); as counts) {<span class="tabular-nums" data-testid="my-requests-view-count-text"> ({{ item.count(counts) }})</span>}
+      </button>
+    }
+  </div>
+
+  @if (summary(); as counts) {
+    @if (filters().needsReply) {
+      <section
+        class="flex flex-wrap items-center justify-between gap-gutter-md rounded-md border border-outline-variant bg-surface-container-low px-gutter-md py-gutter-sm"
+        aria-label="Reply filter"
+        data-testid="my-requests-needs-reply-filter"
+      >
+        <p class="flex items-center gap-gutter-sm font-label text-label-lg text-on-surface">
+          <app-icon name="hourglass_top" [size]="20" />
+          <span>Showing only the requests that support is waiting for your reply on.</span>
+        </p>
+        <button type="button" class="btn-secondary" (click)="showNeedsReply(false)" data-testid="my-requests-needs-reply-clear-btn">Show all</button>
+      </section>
+    } @else if (counts.needsReply > 0) {
+      <section
+        class="flex flex-wrap items-center justify-between gap-gutter-md rounded-md border border-warning/40 bg-warning-container px-gutter-md py-gutter-sm text-on-warning-container"
+        aria-label="Waiting for you"
+        data-testid="my-requests-needs-reply-banner"
+      >
+        <p class="flex items-center gap-gutter-sm font-label text-label-lg">
+          <app-icon name="hourglass_top" [size]="20" />
+          <span data-testid="my-requests-needs-reply-text">
+            Support is waiting for your reply on {{ counts.needsReply }} {{ counts.needsReply === 1 ? 'request' : 'requests' }}.
+          </span>
+        </p>
+        <button type="button" class="btn-secondary" (click)="showNeedsReply(true)" data-testid="my-requests-needs-reply-btn">Show them</button>
+      </section>
+    }
   }
 
   <app-request-filter-bar
@@ -96,7 +126,7 @@
             </thead>
             <tbody class="divide-y divide-outline-variant">
               @for (row of data.items; track row.id) {
-                <tr class="table-row" data-testid="my-requests-row">
+                <tr [class]="needsReply(row) ? 'table-row bg-warning-container/30' : 'table-row'" data-testid="my-requests-row">
                   <td class="table-td whitespace-nowrap">
                     <a [routerLink]="['/requests', row.id]" class="font-mono text-mono-md tabular-nums text-primary hover:underline" data-testid="my-requests-link">{{ row.reference }}</a>
                   </td>
@@ -106,6 +136,11 @@
                       <span class="font-body text-body-sm text-on-surface-variant">
                         {{ row.subCategory }}@if (row.assetTag) { · Asset {{ row.assetTag }} }
                       </span>
+                      @if (needsReply(row)) {
+                        <span class="inline-flex items-center gap-1 font-label text-label-md text-on-warning-container" data-testid="my-requests-reply-needed-text">
+                          <app-icon name="hourglass_top" [size]="14" /> Support is waiting for your reply
+                        </span>
+                      }
                     </div>
                   </td>
                   <td class="table-td whitespace-nowrap"><app-priority-badge [priority]="row.priority" /></td>
