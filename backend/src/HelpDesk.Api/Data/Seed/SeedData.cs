@@ -48,6 +48,7 @@ public static class SeedData
         Setting("Upload.MaxFilesPerRequest", "5", "int", "Most attachments on one request (DD-22)."),
         Setting("Upload.AllowedExtensions", "png,jpg,jpeg,pdf,txt,log", "string", "Allowed attachment extensions (DD-22)."),
         Setting("Approval.ReminderAfterWorkingDays", "2", "int", "Working days before the approval reminder is sent (DD-6)."),
+        Setting("Reply.ReminderAfterWorkingDays", "2", "int", "Working days support waits for a Requester's answer before the Requester gets one reminder."),
         Setting("Calendar.WorkingDays", "Mon,Tue,Wed,Thu,Fri", "string", "Working days used for reminders (DD-6)."),
         Setting("Reports.VpnExpiringSoonDays", "14", "int", "Window for the expiring VPN access report (DD-27)."),
         Setting("Ai.IntakeEnabled", "true", "bool", "Requesters can describe a problem to the assistant, which drafts the request for them."),

@@ -34,6 +34,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<AiInteraction> AiInteractions => Set<AiInteraction>();
 
+    public DbSet<ReplyReminder> ReplyReminders => Set<ReplyReminder>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

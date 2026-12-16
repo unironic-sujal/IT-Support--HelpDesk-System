@@ -213,6 +213,14 @@ namespace HelpDesk.Api.Data.Migrations
                         },
                         new
                         {
+                            Key = "Reply.ReminderAfterWorkingDays",
+                            Description = "Working days support waits for a Requester's answer before the Requester gets one reminder.",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 11, 25, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Value = "2",
+                            ValueType = "int"
+                        },
+                        new
+                        {
                             Key = "Calendar.WorkingDays",
                             Description = "Working days used for reminders (DD-6).",
                             UpdatedAt = new DateTimeOffset(new DateTime(2026, 11, 25, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
@@ -601,6 +609,22 @@ namespace HelpDesk.Api.Data.Migrations
                         .HasDatabaseName("IX_Notifications_User");
 
                     b.ToTable("Notifications", (string)null);
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.ReplyReminder", b =>
+                {
+                    b.Property<int>("RequestId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("HoldStartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("RequestId", "HoldStartedAt");
+
+                    b.ToTable("ReplyReminders", (string)null);
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.Request", b =>
@@ -1465,6 +1489,17 @@ namespace HelpDesk.Api.Data.Migrations
                     b.Navigation("Request");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.ReplyReminder", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.Request", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Request");
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.Request", b =>
