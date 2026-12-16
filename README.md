@@ -13,7 +13,9 @@ comments and internal notes, and automatic assignment to the least busy Assignee
 the Assigned Requests queue (most urgent first, with live SLA text) and the request workbench with start, hold,
 resume, resolve, reopen, priority change, and the conversation with internal notes.
 Emails go out for a new request, an assignment, every status change, a resolution (with the resolution comment),
-a reopen, and to the Admins when no Assignee is available. They are sent in the background, so a mail problem is
+a reopen, and to the Admins when no Assignee is available. When support puts a request on hold to ask the Requester a
+question, the Requester gets "Support needs your reply" (with the question) instead of a routine status change, and the
+same line in the bell. They are sent in the background, so a mail problem is
 logged and never breaks the action. Open them in smtp4dev.
 Admins have an Assignee Routing screen (who handles which sub-category, who is available) and can assign or reassign
 a request from its page. Sprint 3 is complete. It added All Requests: every request in the system with quick views
