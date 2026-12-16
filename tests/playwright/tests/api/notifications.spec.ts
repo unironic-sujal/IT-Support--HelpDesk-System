@@ -207,7 +207,8 @@ test.describe('The notification bell: reading and privacy', () => {
   test('refuses a bad page, a bad page size and a bad id, and needs a sign-in', async ({ request }) => {
     const admin = bearer(await loginAs(request, users.admin, '10.105.67.1'));
 
-    for (const query of [{ page: 0 }, { pageSize: 7 }, { unreadOnly: 'maybe' }]) {
+    const badQueries: Record<string, string | number | boolean>[] = [{ page: 0 }, { pageSize: 7 }, { unreadOnly: 'maybe' }];
+    for (const query of badQueries) {
       expect((await request.get(base, { headers: admin, params: query })).status(), JSON.stringify(query)).toBe(400);
     }
     expect((await request.post(`${base}/abc/read`, { headers: admin })).status()).toBe(404);
