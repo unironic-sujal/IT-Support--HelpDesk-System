@@ -46,6 +46,7 @@ function setup(
     digest: true,
     assistant: false,
     requesterAssistant: false,
+    adminAssistant: false,
   };
   TestBed.configureTestingModule({
     providers: [

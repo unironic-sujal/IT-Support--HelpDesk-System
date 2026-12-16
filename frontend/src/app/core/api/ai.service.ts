@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  AdminAttentionItem,
   AiFeatures,
   AssigneeSuggestions,
   AssistantAnswer,
@@ -85,6 +86,28 @@ export class AiService {
       messages,
       utcOffsetMinutes,
     });
+  }
+
+  /**
+   * One question to the Admin's assistant, asked the same way as the others: the chat so far, the offset from UTC, nothing changed. The
+   * answer can carry the screens worth opening and what was looked at.
+   */
+  adminAssistant(
+    messages: AssistantMessage[],
+    utcOffsetMinutes: number,
+  ): Observable<AssistantAnswer> {
+    return this.http.post<AssistantAnswer>(`${environment.apiBaseUrl}/api/ai/admin-assistant`, {
+      messages,
+      utcOffsetMinutes,
+    });
+  }
+
+  /** What needs the Admin's attention now, found by the help desk's rules (no model is asked). Admin only. */
+  adminAttention(utcOffsetMinutes: number): Observable<AdminAttentionItem[]> {
+    return this.http.get<AdminAttentionItem[]>(
+      `${environment.apiBaseUrl}/api/ai/admin-assistant/attention`,
+      { params: { utcOffsetMinutes } },
+    );
   }
 
   /** Asks whether a VPN reason is clear. The answer is advice only (US-11.3). */

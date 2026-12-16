@@ -12,6 +12,8 @@ export interface AiFeatures {
   assistant: boolean;
   /** The Requester's assistant: a chat that answers questions about their own requests and the help desk. */
   requesterAssistant: boolean;
+  /** The Admin's assistant: a chat that can look into everything on the Admin side. It only reads and guides. */
+  adminAssistant: boolean;
 }
 
 export type IntakeRole = 'user' | 'assistant';
@@ -180,4 +182,27 @@ export interface AssistantAnswer {
   onTopic: boolean;
   /** Only for a Requester: the person wants something new, so the answer gets a button to the New request page. */
   suggestNewRequest?: boolean;
+  /** Only for an Admin: the screens worth opening for this answer. */
+  links?: AdminLink[];
+  /** Only for an Admin: what was looked at to write the answer. Empty for a basic answer. */
+  checked?: string[];
+}
+
+/**
+ * A screen the Admin's assistant sends the Admin to, ready for the router. The server built the path and the filters from a fixed list of
+ * screens and values, so the browser only follows it.
+ */
+export interface AdminLink {
+  label: string;
+  path: string;
+  query: Record<string, string>;
+}
+
+export type AttentionSeverity = 'high' | 'medium' | 'info';
+
+/** One thing the help desk's own rules found that needs the Admin's attention. It is made by rules, never by a model. */
+export interface AdminAttentionItem {
+  severity: AttentionSeverity;
+  text: string;
+  link: AdminLink | null;
 }

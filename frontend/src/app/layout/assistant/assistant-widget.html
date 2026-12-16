@@ -1,4 +1,12 @@
 @if (visible()) {
+  <ng-template #starts>
+    <div class="flex flex-wrap gap-gutter-sm" data-testid="assistant-quick-starts">
+      @for (text of copy().quickStarts; track text) {
+        <button type="button" class="chip-link" (click)="store.ask(text)" data-testid="assistant-quick-btn">{{ text }}</button>
+      }
+    </div>
+  </ng-template>
+
   <div class="pointer-events-none fixed inset-x-gutter-md bottom-gutter-md z-40 flex flex-col items-end gap-gutter-sm sm:inset-x-auto sm:right-gutter-lg sm:bottom-gutter-lg">
     @if (store.open()) {
       <section
@@ -49,6 +57,54 @@
             <p class="max-w-[88%] rounded-md bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-md text-on-surface">{{ copy().greeting }}</p>
           </div>
 
+          @if (isAdmin() && store.lines().length === 0) {
+            <section class="flex flex-col gap-gutter-xs" aria-labelledby="assistant-attention-title" data-testid="assistant-attention">
+              <h3 id="assistant-attention-title" class="font-label text-label-lg text-on-surface">Needs your attention</h3>
+              @if (store.attention(); as items) {
+                @if (items.length === 0) {
+                  <p class="font-body text-body-sm text-on-surface-variant" data-testid="assistant-attention-empty-text">Nothing stands out right now.</p>
+                } @else {
+                  <ul class="flex flex-col gap-gutter-xs">
+                    @for (item of items; track $index) {
+                      <li data-testid="assistant-attention-item" [attr.data-severity]="item.severity">
+                        @if (item.link; as link) {
+                          <a
+                            [routerLink]="link.path"
+                            [queryParams]="link.query"
+                            (click)="onLink()"
+                            class="flex items-start gap-gutter-sm rounded-sm border border-outline-variant bg-surface-container-lowest px-gutter-md py-gutter-sm transition-colors duration-state-change hover:border-primary"
+                            data-testid="assistant-attention-link"
+                          >
+                            <app-icon [name]="item.severity === 'high' ? 'error' : item.severity === 'medium' ? 'warning' : 'info'" [size]="18" [class]="severityClass(item.severity)" />
+                            <span class="font-body text-body-sm text-on-surface">
+                              <span class="sr-only">{{ severityWord(item.severity) }}: </span><span data-testid="assistant-attention-text">{{ item.text }}</span>
+                            </span>
+                          </a>
+                        } @else {
+                          <p class="flex items-start gap-gutter-sm rounded-sm border border-outline-variant bg-surface-container-lowest px-gutter-md py-gutter-sm">
+                            <app-icon [name]="item.severity === 'high' ? 'error' : item.severity === 'medium' ? 'warning' : 'info'" [size]="18" [class]="severityClass(item.severity)" />
+                            <span class="font-body text-body-sm text-on-surface">
+                              <span class="sr-only">{{ severityWord(item.severity) }}: </span><span data-testid="assistant-attention-text">{{ item.text }}</span>
+                            </span>
+                          </p>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              } @else if (store.attentionFailed()) {
+                <p class="font-body text-body-sm text-on-surface-variant" data-testid="assistant-attention-failed-text">The list could not be loaded. You can still ask a question.</p>
+              } @else {
+                <p class="font-body text-body-sm text-on-surface-variant" role="status" data-testid="assistant-attention-loading-text">Checking what needs attention...</p>
+              }
+            </section>
+
+            <section class="flex flex-col gap-gutter-xs" aria-labelledby="assistant-ask-title">
+              <h3 id="assistant-ask-title" class="font-label text-label-lg text-on-surface">Or ask</h3>
+              <ng-container [ngTemplateOutlet]="starts" />
+            </section>
+          }
+
           @for (line of store.lines(); track $index) {
             @if (line.fromUser) {
               <div class="flex justify-end" data-testid="assistant-message" data-role="user">
@@ -89,6 +145,28 @@
                       }
                     </ul>
                   }
+                  @if (line.links?.length) {
+                    <ul class="flex flex-wrap gap-gutter-xs" aria-label="Screens worth opening" data-testid="assistant-links">
+                      @for (link of line.links; track $index) {
+                        <li>
+                          <a [routerLink]="link.path" [queryParams]="link.query" class="chip-link" (click)="onLink()" data-testid="assistant-link">
+                            <span data-testid="assistant-link-text">{{ link.label }}</span>
+                            <app-icon name="arrow_forward" [size]="14" />
+                          </a>
+                        </li>
+                      }
+                    </ul>
+                  }
+                  @if (line.checked?.length) {
+                    <details class="font-body text-body-sm text-on-surface-variant" data-testid="assistant-checked">
+                      <summary class="cursor-pointer" data-testid="assistant-checked-summary">What I looked at ({{ line.checked?.length }})</summary>
+                      <ul class="mt-gutter-xs list-disc pl-gutter-md">
+                        @for (item of line.checked; track $index) {
+                          <li data-testid="assistant-checked-item">{{ item }}</li>
+                        }
+                      </ul>
+                    </details>
+                  }
                   @if (line.suggestNewRequest) {
                     <a routerLink="/requests/new" class="btn-primary self-start" (click)="close()" data-testid="assistant-new-request-link">
                       <app-icon name="add" [size]="18" />
@@ -124,11 +202,9 @@
           }
         </div>
 
-        @if (store.lines().length === 0) {
-          <div class="flex flex-wrap gap-gutter-sm px-gutter-md pb-gutter-sm" data-testid="assistant-quick-starts">
-            @for (text of copy().quickStarts; track text) {
-              <button type="button" class="chip-link" (click)="store.ask(text)" data-testid="assistant-quick-btn">{{ text }}</button>
-            }
+        @if (store.lines().length === 0 && !isAdmin()) {
+          <div class="px-gutter-md pb-gutter-sm">
+            <ng-container [ngTemplateOutlet]="starts" />
           </div>
         }
 
@@ -143,7 +219,7 @@
               (input)="onInput($event)"
               (keydown.enter)="onEnter($event)"
               aria-label="Your question"
-              placeholder="Ask about your requests"
+              [placeholder]="copy().placeholder"
               data-testid="assistant-composer-input"
             ></textarea>
             <button type="button" class="btn-primary px-gutter-md" [disabled]="!canSend()" (click)="send()" aria-label="Send" data-testid="assistant-send-btn">

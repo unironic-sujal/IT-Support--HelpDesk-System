@@ -4,11 +4,18 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AiFeatures, AssistantAnswer, AssistantMessage } from '../../core/api/ai.models';
+import {
+  AdminAttentionItem,
+  AiFeatures,
+  AssistantAnswer,
+  AssistantMessage,
+} from '../../core/api/ai.models';
 import { AiService } from '../../core/api/ai.service';
 import { AuthUser } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import {
+  ADMIN_GREETING,
+  ADMIN_QUICK_STARTS,
   ASSISTANT_GREETING,
   ASSISTANT_QUICK_STARTS,
   AssistantWidget,
@@ -63,13 +70,18 @@ const answer = (over: Partial<AssistantAnswer> = {}): AssistantAnswer => ({
   ...over,
 });
 
-const features = (assistant: boolean, requesterAssistant = assistant): AiFeatures => ({
+const features = (
+  assistant: boolean,
+  requesterAssistant = assistant,
+  adminAssistant = assistant,
+): AiFeatures => ({
   intake: true,
   assigneeSuggestion: true,
   workbench: true,
   digest: true,
   assistant,
   requesterAssistant,
+  adminAssistant,
 });
 const httpError = (status: number) =>
   new HttpErrorResponse({ status, error: { status, title: 'x', detail: 'x' } });
@@ -79,13 +91,23 @@ async function render(
     user?: AuthUser | null;
     assistantOn?: boolean;
     requesterOn?: boolean;
+    adminOn?: boolean;
+    attention?: () => Observable<AdminAttentionItem[]>;
     reply?: (messages: AssistantMessage[], offset: number) => Observable<AssistantAnswer>;
   } = {},
 ) {
   const ask = vi.fn(options.reply ?? (() => of(answer())));
   const requesterAsk = vi.fn(options.reply ?? (() => of(answer())));
+  const adminAsk = vi.fn(options.reply ?? (() => of(answer())));
+  const readAttention = vi.fn(options.attention ?? (() => of([])));
   const check = vi.fn(() =>
-    of(features(options.assistantOn ?? true, options.requesterOn ?? options.assistantOn ?? true)),
+    of(
+      features(
+        options.assistantOn ?? true,
+        options.requesterOn ?? options.assistantOn ?? true,
+        options.adminOn ?? options.assistantOn ?? true,
+      ),
+    ),
   );
   await TestBed.configureTestingModule({
     imports: [AssistantWidget],
@@ -93,7 +115,13 @@ async function render(
       provideRouter([{ path: '**', children: [] }]),
       {
         provide: AiService,
-        useValue: { assistant: ask, requesterAssistant: requesterAsk, features: check },
+        useValue: {
+          assistant: ask,
+          requesterAssistant: requesterAsk,
+          adminAssistant: adminAsk,
+          adminAttention: readAttention,
+          features: check,
+        },
       },
       {
         provide: AuthService,
@@ -153,6 +181,8 @@ async function render(
     messages,
     ask,
     requesterAsk,
+    adminAsk,
+    readAttention,
     check,
     go,
   };
@@ -171,11 +201,17 @@ describe('AssistantWidget', () => {
     expect(check).toHaveBeenCalledTimes(1);
   });
 
-  it('shows nothing to an Admin and does not even ask the server', async () => {
+  it('offers an Admin the button when the server has the Admin assistant on', async () => {
     const { byId, check } = await render({ user: asha });
 
+    expect(byId('assistant-launch-btn')).not.toBeNull();
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows nothing to an Admin when only the other assistants are on', async () => {
+    const { byId } = await render({ user: asha, adminOn: false });
+
     expect(byId('assistant-launch-btn')).toBeNull();
-    expect(check).not.toHaveBeenCalled();
   });
 
   it('shows nothing when the server has the assistant off', async () => {
@@ -449,6 +485,217 @@ describe('AssistantWidget for a Requester', () => {
       expect(TestBed.inject(Router).url).toBe('/requests/new');
       expect(byId('assistant-panel')).toBeNull();
       expect(byId('assistant-launch-btn')).toBeNull();
+    });
+  });
+
+  describe('for an Admin', () => {
+    const attention: AdminAttentionItem[] = [
+      {
+        severity: 'high',
+        text: '18 requests are overdue.',
+        link: {
+          label: 'All Requests: Overdue',
+          path: '/admin/requests',
+          query: { view: 'Overdue' },
+        },
+      },
+      { severity: 'medium', text: '2 requests are at risk.', link: null },
+      {
+        severity: 'info',
+        text: '3 requests were reopened in the last 7 days.',
+        link: {
+          label: 'All Requests: Reopened',
+          path: '/admin/requests',
+          query: { view: 'Reopened' },
+        },
+      },
+    ];
+    const adminAnswer = answer({
+      text: 'Omar Assignee has the most overdue requests.',
+      links: [
+        { label: 'All Requests: Overdue', path: '/admin/requests', query: { view: 'Overdue' } },
+        { label: 'Users', path: '/admin/users', query: {} },
+      ],
+      checked: ['requests: sla Overdue; limit 25', 'person: who Omar Assignee'],
+    });
+
+    it('opens with the Admin words: what it can look into, that it cannot change anything, and questions to start with', async () => {
+      const { byId, all, open } = await render({ user: asha });
+
+      await open();
+
+      expect(byId('assistant-greeting')?.textContent).toContain(ADMIN_GREETING);
+      expect(byId('assistant-scope-text')?.textContent).toContain('everything on the Admin side');
+      expect(byId('assistant-scope-text')?.textContent).toContain('cannot change anything');
+      expect(all('assistant-quick-btn').map((button) => button.textContent?.trim())).toEqual(
+        ADMIN_QUICK_STARTS,
+      );
+      expect(byId('assistant-composer-input')?.getAttribute('placeholder')).toContain('routing');
+    });
+
+    it('shows what needs attention on an empty chat, with a link on each item that has one', async () => {
+      const { byId, all, open, readAttention } = await render({
+        user: asha,
+        attention: () => of(attention),
+      });
+
+      await open();
+
+      expect(readAttention).toHaveBeenCalledTimes(1);
+      const items = all('assistant-attention-item');
+      expect(items.map((item) => item.dataset['severity'])).toEqual(['high', 'medium', 'info']);
+      expect(items[0].textContent).toContain('Urgent');
+      expect(items[0].textContent).toContain('18 requests are overdue.');
+      const links = all('assistant-attention-link');
+      expect(links.length).toBe(2);
+      expect(links[0].getAttribute('href')).toBe('/admin/requests?view=Overdue');
+      expect(items[1].querySelector('a')).toBeNull();
+      expect(byId('assistant-attention-loading-text')).toBeNull();
+    });
+
+    it('says so when nothing needs attention', async () => {
+      const { byId, open } = await render({ user: asha, attention: () => of([]) });
+
+      await open();
+
+      expect(byId('assistant-attention-empty-text')?.textContent).toContain('Nothing stands out');
+    });
+
+    it('says the list could not be loaded when it fails, and still offers the questions to start with', async () => {
+      const { byId, all, open } = await render({
+        user: asha,
+        attention: () => throwError(() => httpError(500)),
+      });
+
+      await open();
+
+      expect(byId('assistant-attention-failed-text')?.textContent).toContain('could not be loaded');
+      expect(all('assistant-quick-btn').length).toBe(ADMIN_QUICK_STARTS.length);
+    });
+
+    it('takes the attention list away once the Admin has asked something, and asks for it again after a new chat', async () => {
+      const { byId, open, write, send, readAttention, settle } = await render({
+        user: asha,
+        attention: () => of(attention),
+        reply: () => of(adminAnswer),
+      });
+      await open();
+      expect(byId('assistant-attention')).not.toBeNull();
+
+      await write('who is behind?');
+      await send();
+      expect(byId('assistant-attention')).toBeNull();
+
+      byId('assistant-reset-btn')!.click();
+      await settle();
+      expect(byId('assistant-attention')).not.toBeNull();
+      expect(readAttention).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks the Admin assistant and shows the answer with its screens and what was looked at', async () => {
+      const { all, byId, open, write, send, adminAsk, ask } = await render({
+        user: asha,
+        reply: () => of(adminAnswer),
+      });
+      await open();
+
+      await write('who is behind?');
+      await send();
+
+      expect(adminAsk).toHaveBeenCalledTimes(1);
+      expect(ask).not.toHaveBeenCalled();
+      const links = all('assistant-link');
+      expect(
+        links.map((link) =>
+          link.querySelector('[data-testid="assistant-link-text"]')?.textContent?.trim(),
+        ),
+      ).toEqual(['All Requests: Overdue', 'Users']);
+      expect(links[0].getAttribute('href')).toBe('/admin/requests?view=Overdue');
+      expect(links[1].getAttribute('href')).toBe('/admin/users');
+      expect(byId('assistant-checked-summary')?.textContent).toContain('What I looked at (2)');
+      expect(all('assistant-checked-item').map((item) => item.textContent?.trim())).toEqual([
+        'requests: sla Overdue; limit 25',
+        'person: who Omar Assignee',
+      ]);
+    });
+
+    it('shows no screens and no "looked at" list under an answer that has none', async () => {
+      const { byId, open, write, send } = await render({ user: asha, reply: () => of(answer()) });
+      await open();
+
+      await write('hello');
+      await send();
+
+      expect(byId('assistant-links')).toBeNull();
+      expect(byId('assistant-checked')).toBeNull();
+    });
+
+    it('goes to the screen with its filters when a link is used', async () => {
+      const { all, open, write, send, settle } = await render({
+        user: asha,
+        reply: () => of(adminAnswer),
+      });
+      await open();
+      await write('who is behind?');
+      await send();
+
+      all('assistant-link')[0].click();
+      await settle();
+
+      expect(TestBed.inject(Router).url).toBe('/admin/requests?view=Overdue');
+    });
+
+    it('keeps the panel open beside the page after a link on a wide screen', async () => {
+      const { all, byId, open, write, send, settle } = await render({
+        user: asha,
+        reply: () => of(adminAnswer),
+      });
+      vi.stubGlobal('matchMedia', () => ({ matches: true }));
+      try {
+        await open();
+        await write('who is behind?');
+        await send();
+
+        all('assistant-link')[0].click();
+        await settle();
+
+        expect(byId('assistant-panel')).not.toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('closes the panel after a link on a narrow screen, where it would cover the page', async () => {
+      const { all, byId, open, write, send, settle } = await render({
+        user: asha,
+        reply: () => of(adminAnswer),
+      });
+      vi.stubGlobal('matchMedia', () => ({ matches: false }));
+      try {
+        await open();
+        await write('who is behind?');
+        await send();
+
+        all('assistant-link')[0].click();
+        await settle();
+
+        expect(byId('assistant-panel')).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("keeps the attention list out of an Assignee's and a Requester's chat", async () => {
+      const assignee = await render();
+      await assignee.open();
+      expect(assignee.byId('assistant-attention')).toBeNull();
+      expect(assignee.readAttention).not.toHaveBeenCalled();
+
+      TestBed.resetTestingModule();
+      const requester = await render({ user: ravi });
+      await requester.open();
+      expect(requester.byId('assistant-attention')).toBeNull();
+      expect(requester.readAttention).not.toHaveBeenCalled();
     });
   });
 
