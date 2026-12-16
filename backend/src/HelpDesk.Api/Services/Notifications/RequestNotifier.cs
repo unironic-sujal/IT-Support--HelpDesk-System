@@ -119,6 +119,11 @@ public sealed class RequestNotifier(
                     Link(request),
                     quote));
             }
+            else if (request is { Status: RequestStatus.BlockedWaitingForApproval, HoldReason: HoldReason.Information })
+            {
+                // Support asked a question and waits for the answer: the Requester is told so plainly, not with a routine status change.
+                Send("ReplyNeeded", request, request.Requester, ReplyNeededContent(request, facts, quote));
+            }
             else
             {
                 Send("StatusChanged", request, request.Requester, StatusChangedContent(request, oldLabel, newLabel, facts, quote));
@@ -155,6 +160,16 @@ public sealed class RequestNotifier(
             Send("Reopened", request, request.Assignee, content);
             return Task.CompletedTask;
         }, actorId);
+
+    private EmailContent ReplyNeededContent(Request request, IReadOnlyList<(string, string)> facts, (string, string)? quote) =>
+        new(
+            $"[{request.Reference}] Support needs your reply",
+            "Support is waiting for your reply",
+            "Support asked you a question and cannot continue until you answer. Open the request and write your reply, and the work carries on.",
+            facts,
+            "Reply on the request",
+            Link(request),
+            quote);
 
     private EmailContent StatusChangedContent(
         Request request,
