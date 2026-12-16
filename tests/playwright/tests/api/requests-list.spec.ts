@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { bearer, loginAs } from '../support/api';
 import { SubCategory, validHardwareRequest } from '../support/data';
 import { apiUrl, users } from '../support/env';
+import { changeStatus, raiseAssigned, resolveAsAssignee } from '../support/workflow';
 
 let headers: Record<string, string>;
 let assigneeHeaders: Record<string, string>;
@@ -36,14 +37,19 @@ test.describe('filtering and sorting my requests', () => {
   });
 
   test('filters by sub-category and by status', async ({ request }) => {
-    const byCategory = await request.get(
-      `${apiUrl}/api/requests/mine?search=${tag}&subCategoryId=${SubCategory.Network}`,
-      { headers },
-    );
+    const byCategory = await request.get(`${apiUrl}/api/requests/mine?search=${tag}&subCategoryId=${SubCategory.Network}`, { headers });
     expect((await byCategory.json()).totalCount).toBe(1);
 
     const resolved = await request.get(`${apiUrl}/api/requests/mine?search=${tag}&status=Resolved`, { headers });
     expect((await resolved.json()).totalCount).toBe(0);
+  });
+
+  test('open lists the requests that are not resolved, and combines with a status', async ({ request }) => {
+    const open = await request.get(`${apiUrl}/api/requests/mine?search=${tag}&open=true`, { headers });
+    expect((await open.json()).totalCount).toBe(3);
+
+    const openAndResolved = await request.get(`${apiUrl}/api/requests/mine?search=${tag}&open=true&status=Resolved`, { headers });
+    expect((await openAndResolved.json()).totalCount).toBe(0);
   });
 
   test('sorts by priority, most urgent first when ascending', async ({ request }) => {
@@ -75,6 +81,57 @@ test.describe('filtering and sorting my requests', () => {
   });
 });
 
+test.describe('the requests that wait for my reply', () => {
+  test('are listed with needsReply, counted in the summary, and drop out once they are answered or resolved', async ({ request }) => {
+    const scenario = await raiseAssigned(request, '10.50.20');
+    const ids = async () =>
+      (
+        (await (await request.get(`${apiUrl}/api/requests/mine?needsReply=true&pageSize=50`, { headers: scenario.requester })).json()) as {
+          items: { id: number; holdReason: string }[];
+        }
+      ).items;
+    const count = async () =>
+      ((await (await request.get(`${apiUrl}/api/requests/mine/summary`, { headers: scenario.requester })).json()) as { needsReply: number })
+        .needsReply;
+
+    const before = await count();
+    expect((await changeStatus(request, scenario.assignee, scenario.id, { toStatus: 'InProgress' })).status()).toBe(200);
+    expect((await ids()).map((item) => item.id)).not.toContain(scenario.id);
+
+    const asked = await changeStatus(request, scenario.assignee, scenario.id, {
+      toStatus: 'BlockedWaitingForApproval',
+      holdReason: 'Information',
+      comment: 'Which laptop model is it?',
+    });
+    expect(asked.status(), await asked.text()).toBe(200);
+    const waiting = await ids();
+    expect(waiting.map((item) => item.id)).toContain(scenario.id);
+    expect(waiting.every((item) => item.holdReason === 'Information')).toBe(true);
+    expect(await count()).toBe(before + 1);
+
+    await resolveAsAssignee(request, scenario);
+    expect((await ids()).map((item) => item.id)).not.toContain(scenario.id);
+    expect(await count()).toBe(before);
+  });
+
+  test("never include another Requester's requests", async ({ request }) => {
+    const scenario = await raiseAssigned(request, '10.50.21');
+    expect((await changeStatus(request, scenario.assignee, scenario.id, { toStatus: 'InProgress' })).status()).toBe(200);
+    expect(
+      (
+        await changeStatus(request, scenario.assignee, scenario.id, {
+          toStatus: 'BlockedWaitingForApproval',
+          holdReason: 'Information',
+          comment: 'Which model?',
+        })
+      ).status(),
+    ).toBe(200);
+
+    const others = await request.get(`${apiUrl}/api/requests/mine?needsReply=true&pageSize=50`, { headers });
+    expect(((await others.json()) as { items: { id: number }[] }).items.map((item) => item.id)).not.toContain(scenario.id);
+  });
+});
+
 test.describe('the summary and the catalog', () => {
   test('counts my active requests and keeps the summary to Requesters', async ({ request }) => {
     const summary = await request.get(`${apiUrl}/api/requests/mine/summary`, { headers });
@@ -82,6 +139,9 @@ test.describe('the summary and the catalog', () => {
     const counts = await summary.json();
     expect(counts.active).toBeGreaterThanOrEqual(3);
     expect(counts.resolvedLast30Days).toBe(0);
+    // The counts on the quick views add up: every request is New, In progress, Blocked or Resolved.
+    expect(counts.total).toBe(counts.new + counts.inProgress + counts.waitingForResponse + counts.resolved);
+    expect(counts.active).toBe(counts.total - counts.resolved);
 
     const forbidden = await request.get(`${apiUrl}/api/requests/mine/summary`, { headers: assigneeHeaders });
     expect(forbidden.status()).toBe(403);
