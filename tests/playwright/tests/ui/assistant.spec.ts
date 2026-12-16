@@ -50,12 +50,13 @@ test.describe('Assignee assistant', () => {
     await expect(page.getByTestId('assistant-panel')).toHaveAccessibleName('Queue assistant');
   });
 
-  test('is not offered to an Admin', async ({ page }) => {
+  test('is not the queue assistant for an Admin, who has an assistant of their own', async ({ page }) => {
     await signInAs(page, users.admin, '10.107.21.1');
     await page.goto('/dashboard');
 
     await expect(page.getByTestId('app-title-text')).toBeVisible();
-    await expect(page.getByTestId('assistant-launch-btn')).toHaveCount(0);
+    await page.getByTestId('assistant-launch-btn').click();
+    await expect(page.getByTestId('assistant-panel')).toHaveAccessibleName('Admin assistant');
   });
 
   test('opens on a greeting and the quick questions, says what it can see, and closes with Escape or its button', async ({
