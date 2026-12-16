@@ -59,7 +59,7 @@ public sealed class RequestsController(
     [HttpGet("mine")]
     [Authorize(Roles = Roles.Requester)]
     [ProducesResponseType<PagedResult<RequestListItemDto>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResult<RequestListItemDto>>> GetMine([FromQuery] RequestListQuery query, CancellationToken cancellationToken) =>
+    public async Task<ActionResult<PagedResult<RequestListItemDto>>> GetMine([FromQuery] MyRequestsQuery query, CancellationToken cancellationToken) =>
         Ok(await requests.GetMineAsync(currentUser.Id, query, cancellationToken));
 
     [HttpGet("mine/summary")]

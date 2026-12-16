@@ -137,8 +137,8 @@ public class RequestServiceTests
         clock.Advance(TimeSpan.FromMinutes(1));
         await sut.CreateAsync(Ravi, Hardware("Third request"), CancellationToken.None);
 
-        var first = await sut.GetMineAsync(Ravi, new RequestListQuery { Page = 1, PageSize = 2 }, CancellationToken.None);
-        var second = await sut.GetMineAsync(Ravi, new RequestListQuery { Page = 2, PageSize = 2 }, CancellationToken.None);
+        var first = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Page = 1, PageSize = 2 }, CancellationToken.None);
+        var second = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Page = 2, PageSize = 2 }, CancellationToken.None);
 
         Assert.Equal(3, first.TotalCount);
         Assert.Equal(new[] { "Third request", "Second request" }, first.Items.Select(item => item.Title));
@@ -157,11 +157,11 @@ public class RequestServiceTests
         resolved.ResolvedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
 
-        var byStatus = await sut.GetMineAsync(Ravi, new RequestListQuery { Status = RequestStatus.Resolved }, CancellationToken.None);
-        var byPriority = await sut.GetMineAsync(Ravi, new RequestListQuery { Priority = Priority.High }, CancellationToken.None);
-        var bySubCategory = await sut.GetMineAsync(Ravi, new RequestListQuery { SubCategoryId = 1 }, CancellationToken.None);
-        var bySearch = await sut.GetMineAsync(Ravi, new RequestListQuery { Search = "mail" }, CancellationToken.None);
-        var combined = await sut.GetMineAsync(Ravi, new RequestListQuery { SubCategoryId = 1, Status = RequestStatus.New }, CancellationToken.None);
+        var byStatus = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Status = RequestStatus.Resolved }, CancellationToken.None);
+        var byPriority = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Priority = Priority.High }, CancellationToken.None);
+        var bySubCategory = await sut.GetMineAsync(Ravi, new MyRequestsQuery { SubCategoryId = 1 }, CancellationToken.None);
+        var bySearch = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Search = "mail" }, CancellationToken.None);
+        var combined = await sut.GetMineAsync(Ravi, new MyRequestsQuery { SubCategoryId = 1, Status = RequestStatus.New }, CancellationToken.None);
 
         Assert.Equal(new[] { "Monitor flickers" }, byStatus.Items.Select(item => item.Title));
         Assert.Equal(new[] { "Mail server is down" }, byPriority.Items.Select(item => item.Title));
@@ -182,9 +182,9 @@ public class RequestServiceTests
 
         var range = await sut.GetMineAsync(
             Ravi,
-            new RequestListQuery { CreatedFrom = new DateOnly(2026, 12, 2), CreatedTo = new DateOnly(2026, 12, 2) },
+            new MyRequestsQuery { CreatedFrom = new DateOnly(2026, 12, 2), CreatedTo = new DateOnly(2026, 12, 2) },
             CancellationToken.None);
-        var open = await sut.GetMineAsync(Ravi, new RequestListQuery { CreatedFrom = new DateOnly(2026, 12, 2) }, CancellationToken.None);
+        var open = await sut.GetMineAsync(Ravi, new MyRequestsQuery { CreatedFrom = new DateOnly(2026, 12, 2) }, CancellationToken.None);
 
         Assert.Equal(new[] { "Created on the second" }, range.Items.Select(item => item.Title));
         Assert.Equal(2, open.TotalCount);
@@ -196,7 +196,7 @@ public class RequestServiceTests
         var (sut, _, _) = await CreateAsync();
         await sut.CreateAsync(Priya, Hardware("Priya laptop"), CancellationToken.None);
 
-        var result = await sut.GetMineAsync(Ravi, new RequestListQuery { Search = "Priya", SubCategoryId = 1 }, CancellationToken.None);
+        var result = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Search = "Priya", SubCategoryId = 1 }, CancellationToken.None);
 
         Assert.Empty(result.Items);
         Assert.Equal(0, result.TotalCount);
@@ -212,8 +212,8 @@ public class RequestServiceTests
         clock.Advance(TimeSpan.FromMinutes(1));
         await sut.CreateAsync(Ravi, new CreateRequestDto("Printer jam", "Paper is stuck in the tray.", 9, "PR-0092", DeviceType.Printer, null), CancellationToken.None);
 
-        var urgentFirst = await sut.GetMineAsync(Ravi, new RequestListQuery { Sort = RequestSortField.Priority, Descending = false }, CancellationToken.None);
-        var oldestFirst = await sut.GetMineAsync(Ravi, new RequestListQuery { Sort = RequestSortField.Created, Descending = false }, CancellationToken.None);
+        var urgentFirst = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Sort = RequestSortField.Priority, Descending = false }, CancellationToken.None);
+        var oldestFirst = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Sort = RequestSortField.Created, Descending = false }, CancellationToken.None);
 
         Assert.Equal(new[] { "Mail server is down", "Medium one", "Printer jam" }, urgentFirst.Items.Select(item => item.Title));
         Assert.Equal(new[] { "Medium one", "Mail server is down", "Printer jam" }, oldestFirst.Items.Select(item => item.Title));
@@ -229,7 +229,7 @@ public class RequestServiceTests
         request.HoldReason = HoldReason.Information;
         await db.SaveChangesAsync();
 
-        var item = (await sut.GetMineAsync(Ravi, new RequestListQuery(), CancellationToken.None)).Items.Single();
+        var item = (await sut.GetMineAsync(Ravi, new MyRequestsQuery(), CancellationToken.None)).Items.Single();
 
         Assert.Equal("LT-0042", item.AssetTag);
         Assert.Equal(HoldReason.Information, item.HoldReason);
@@ -262,6 +262,66 @@ public class RequestServiceTests
         Assert.Equal(2, summary.Active);
         Assert.Equal(1, summary.WaitingForResponse);
         Assert.Equal(1, summary.ResolvedLast30Days);
+        Assert.Equal(0, summary.NeedsReply);
+        Assert.Equal(4, summary.Total);
+        Assert.Equal(1, summary.New);
+        Assert.Equal(0, summary.InProgress);
+        Assert.Equal(2, summary.Resolved);
+    }
+
+    [Fact]
+    public async Task Only_a_request_that_waits_for_the_requesters_answer_needs_a_reply_and_the_filter_lists_just_those()
+    {
+        var (sut, db, _) = await CreateAsync();
+        foreach (var title in new[] { "Plain open", "Asked for info", "Needs approval", "Third party" })
+        {
+            await sut.CreateAsync(Ravi, Hardware(title), CancellationToken.None);
+        }
+
+        await sut.CreateAsync(Priya, Hardware("Not mine"), CancellationToken.None);
+        foreach (var (title, reason) in new[] { ("Asked for info", HoldReason.Information), ("Needs approval", HoldReason.Approval), ("Third party", HoldReason.ThirdParty) })
+        {
+            var request = await db.Requests.SingleAsync(item => item.Title == title);
+            request.Status = RequestStatus.BlockedWaitingForApproval;
+            request.HoldReason = reason;
+        }
+
+        var other = await db.Requests.SingleAsync(item => item.Title == "Not mine");
+        other.Status = RequestStatus.BlockedWaitingForApproval;
+        other.HoldReason = HoldReason.Information;
+        await db.SaveChangesAsync();
+
+        var waiting = await sut.GetMineAsync(Ravi, new MyRequestsQuery { NeedsReply = true }, CancellationToken.None);
+        var everything = await sut.GetMineAsync(Ravi, new MyRequestsQuery(), CancellationToken.None);
+        var summary = await sut.GetMineSummaryAsync(Ravi, CancellationToken.None);
+
+        Assert.Equal(["Asked for info"], waiting.Items.Select(item => item.Title));
+        Assert.Equal(4, everything.TotalCount);
+        Assert.Equal(1, summary.NeedsReply);
+    }
+
+    [Fact]
+    public async Task The_open_filter_lists_every_request_that_is_not_resolved_and_only_the_requesters_own()
+    {
+        var (sut, db, _) = await CreateAsync();
+        foreach (var title in new[] { "Just raised", "Being worked on", "On hold", "Done" })
+        {
+            await sut.CreateAsync(Ravi, Hardware(title), CancellationToken.None);
+        }
+
+        await sut.CreateAsync(Priya, Hardware("Not mine"), CancellationToken.None);
+        (await db.Requests.SingleAsync(item => item.Title == "Being worked on")).Status = RequestStatus.InProgress;
+        (await db.Requests.SingleAsync(item => item.Title == "On hold")).Status = RequestStatus.BlockedWaitingForApproval;
+        (await db.Requests.SingleAsync(item => item.Title == "Done")).Status = RequestStatus.Resolved;
+        await db.SaveChangesAsync();
+
+        var open = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Open = true }, CancellationToken.None);
+        var openResolved = await sut.GetMineAsync(Ravi, new MyRequestsQuery { Open = true, Status = RequestStatus.Resolved }, CancellationToken.None);
+        var everything = await sut.GetMineAsync(Ravi, new MyRequestsQuery(), CancellationToken.None);
+
+        Assert.Equal(["Being worked on", "Just raised", "On hold"], open.Items.Select(item => item.Title).Order());
+        Assert.Equal(0, openResolved.TotalCount);
+        Assert.Equal(4, everything.TotalCount);
     }
 
     [Fact]
@@ -271,7 +331,7 @@ public class RequestServiceTests
 
         var summary = await sut.GetMineSummaryAsync(Ravi, CancellationToken.None);
 
-        Assert.Equal(new MyRequestsSummaryDto(0, 0, 0), summary);
+        Assert.Equal(new MyRequestsSummaryDto(0, 0, 0, 0, 0, 0, 0, 0), summary);
     }
 
     [Fact]
