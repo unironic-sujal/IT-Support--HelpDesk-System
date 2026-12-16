@@ -80,7 +80,7 @@ test.describe('Intake assistant (chat that drafts a request)', () => {
     const response = await request.get(`${apiUrl}/api/ai/features`, { headers });
 
     expect(response.status()).toBe(200);
-    expect(await response.json()).toEqual({ intake: true, assigneeSuggestion: true, workbench: true, digest: true, assistant: true, requesterAssistant: true });
+    expect(await response.json()).toEqual({ intake: true, assigneeSuggestion: true, workbench: true, digest: true, assistant: true, requesterAssistant: true, adminAssistant: true });
   });
 
   test('answers in the agreed shape, labelled for what it is, whichever provider is behind it', async ({ request }) => {

@@ -164,6 +164,20 @@ const rows: Row[] = [
     expected: { anonymous: 401, requester: 200, otherRequester: 200, assignee: 403, otherAssignee: 403, admin: 403 },
   },
   {
+    name: 'ask the admin assistant',
+    method: 'POST',
+    path: () => '/api/ai/admin-assistant',
+    body: { messages: [{ fromUser: true, text: 'What needs my attention?' }], utcOffsetMinutes: 0 },
+    headers: { 'X-Forwarded-For': '10.108.20.250' },
+    expected: { anonymous: 401, requester: 403, otherRequester: 403, assignee: 403, otherAssignee: 403, admin: 200 },
+  },
+  {
+    name: 'read what needs the admin attention',
+    method: 'GET',
+    path: () => '/api/ai/admin-assistant/attention?utcOffsetMinutes=0',
+    expected: { anonymous: 401, requester: 403, otherRequester: 403, assignee: 403, otherAssignee: 403, admin: 200 },
+  },
+  {
     name: 'read who I am',
     method: 'GET',
     path: () => '/api/auth/me',
