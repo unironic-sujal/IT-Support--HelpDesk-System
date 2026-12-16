@@ -3,14 +3,16 @@ using HelpDesk.Api.Services;
 namespace HelpDesk.Api.Infrastructure.Reminders;
 
 /// <summary>
-/// Checks for approvals that have waited too long, once at start and then every few minutes (US-9.6). The work itself is in
-/// <see cref="IApprovalReminderService"/>. A failed check is logged and the next one still runs.
+/// Checks for reminders that are due, once at start and then every few minutes: approvals that have waited too long
+/// (US-9.6) and questions support is still waiting for the Requester to answer. The work itself is in
+/// <see cref="IApprovalReminderService"/> and <see cref="IReplyReminderService"/>. A failed check is logged, the other check
+/// still runs, and the next round still runs.
 /// </summary>
-public sealed class ApprovalReminderWorker(
+public sealed class ReminderWorker(
     IServiceScopeFactory scopeFactory,
     IConfiguration configuration,
     TimeProvider clock,
-    ILogger<ApprovalReminderWorker> logger) : BackgroundService
+    ILogger<ReminderWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan DefaultInterval = TimeSpan.FromMinutes(15);
 
@@ -28,7 +30,8 @@ public sealed class ApprovalReminderWorker(
         {
             do
             {
-                await RunOnceAsync(stoppingToken);
+                await RunOnceAsync<IApprovalReminderService>(service => service.SendDueAsync(stoppingToken), "approval", stoppingToken);
+                await RunOnceAsync<IReplyReminderService>(service => service.SendDueAsync(stoppingToken), "reply", stoppingToken);
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -38,16 +41,17 @@ public sealed class ApprovalReminderWorker(
         }
     }
 
-    private async Task RunOnceAsync(CancellationToken stoppingToken)
+    private async Task RunOnceAsync<TService>(Func<TService, Task<int>> check, string kind, CancellationToken stoppingToken)
+        where TService : notnull
     {
         try
         {
             using var scope = scopeFactory.CreateScope();
-            await scope.ServiceProvider.GetRequiredService<IApprovalReminderService>().SendDueAsync(stoppingToken);
+            await check(scope.ServiceProvider.GetRequiredService<TService>());
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
         {
-            logger.LogError(exception, "The approval reminder check failed; it will run again at the next interval");
+            logger.LogError(exception, "The {Kind} reminder check failed; it will run again at the next interval", kind);
         }
     }
 }

@@ -48,6 +48,9 @@ public interface IRequestNotifier
     /// <summary>An approval waited 2 working days without a decision: the approver gets one reminder (US-9.6).</summary>
     Task ApprovalReminderAsync(int requestId, int approvalId);
 
+    /// <summary>Support asked the Requester a question and has waited 2 working days for the answer: the Requester gets one reminder.</summary>
+    Task ReplyReminderAsync(int requestId);
+
     /// <summary>
     /// A comment or internal note was saved. In-app only, no email: a public comment tells the other side of the
     /// conversation, an internal note tells the Assignee and nobody the Requester can see.
@@ -215,6 +218,32 @@ public sealed class RequestNotifier(
             {
                 Send("ApprovalReminder", request, approver, content);
             }
+        });
+
+    public Task ReplyReminderAsync(int requestId) =>
+        RunAsync("ReplyReminder", requestId, async request =>
+        {
+            // The hold may have ended while the reminder was being prepared: then there is nothing to remind about.
+            if (request is not { Status: RequestStatus.BlockedWaitingForApproval, HoldReason: HoldReason.Information })
+            {
+                return;
+            }
+
+            var question = await db.RequestComments
+                .AsNoTracking()
+                .Where(comment => comment.RequestId == request.Id && !comment.IsInternal && comment.AuthorId != request.RequesterId)
+                .OrderByDescending(comment => comment.CreatedAt)
+                .ThenByDescending(comment => comment.Id)
+                .FirstOrDefaultAsync();
+
+            Send("ReplyReminder", request, request.Requester, new EmailContent(
+                $"[{request.Reference}] Reminder: support is waiting for your reply",
+                "Support is still waiting for your reply",
+                "Support asked you a question and cannot continue until you answer. Open the request and write your reply, and the work carries on.",
+                Facts(request),
+                "Reply on the request",
+                Link(request),
+                question is null ? ((string Label, string Text)?)null : ("Message from support", question.Body.Trim())));
         });
 
     public Task ApprovalDecidedAsync(int requestId, int approvalId, int? actorId = null) =>
