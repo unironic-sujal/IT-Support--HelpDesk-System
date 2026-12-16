@@ -27,6 +27,17 @@ public sealed class AiOptions
     [Range(1, 60)]
     public int AssistantTimeoutSeconds { get; set; } = 15;
 
+    /// <summary>
+    /// How long one turn of the Admin's assistant may take. It reads the whole help desk and may take several turns to look things up, so
+    /// each turn gets as much as the Assignee's assistant. The turns together are limited by <see cref="AdminAssistantBudgetSeconds"/>.
+    /// </summary>
+    [Range(1, 60)]
+    public int AdminAssistantTimeoutSeconds { get; set; } = 15;
+
+    /// <summary>The most time all the turns of one question to the Admin's assistant may take together. After it the basic answer is used.</summary>
+    [Range(5, 180)]
+    public int AdminAssistantBudgetSeconds { get; set; } = 45;
+
     /// <summary>Set only through user-secrets or the Ai__ApiKey environment variable. Never in a file.</summary>
     /// <summary>How many AI checks one client may ask for per minute. The browser-facing endpoint is limited because each call may reach a paid provider.</summary>
     [Range(1, 600)]

@@ -24,4 +24,6 @@ public static class SettingKeys
     public const string AiDigestEnabled = "Ai.DigestEnabled";
     public const string AiAssistantEnabled = "Ai.AssistantEnabled";
     public const string AiRequesterAssistantEnabled = "Ai.RequesterAssistantEnabled";
+
+    public const string AiAdminAssistantEnabled = "Ai.AdminAssistantEnabled";
 }

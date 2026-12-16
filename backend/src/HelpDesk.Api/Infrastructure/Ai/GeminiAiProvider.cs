@@ -29,6 +29,7 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
     private const int ReplyTokens = 500;
     private const int DigestTokens = 900;
     private const int AssistantTokens = 900;
+    private const int AdminAssistantTokens = 1600;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(300);
 
     public async Task<string> SummarizeAsync(AiRequest request, int maxLines, CancellationToken cancellationToken)
@@ -326,6 +327,135 @@ public sealed class GeminiAiProvider(IHttpClientFactory httpClients, IOptions<Ai
             Strings(root, "needThreads").Select(AssistantChecks.NormaliseHandle).ToList(),
             Number(root, "needResolvedDays"),
             canSuggestNewRequest && root.TryGetProperty("suggestNewRequest", out var suggest) && suggest.ValueKind == JsonValueKind.True);
+    }
+
+    public async Task<AdminTurn> AssistAdminAsync(AdminAssistRequest request, CancellationToken cancellationToken)
+    {
+        static JsonObject Pairs() => new()
+        {
+            ["type"] = "ARRAY",
+            ["items"] = new JsonObject
+            {
+                ["type"] = "OBJECT",
+                ["properties"] = new JsonObject
+                {
+                    ["name"] = new JsonObject { ["type"] = "STRING" },
+                    ["value"] = new JsonObject { ["type"] = "STRING" },
+                },
+                ["required"] = new JsonArray("name", "value"),
+            },
+        };
+
+        var schema = new JsonObject
+        {
+            ["type"] = "OBJECT",
+            ["properties"] = new JsonObject
+            {
+                ["onTopic"] = new JsonObject { ["type"] = "BOOLEAN" },
+                ["answer"] = new JsonObject { ["type"] = "STRING", ["nullable"] = true },
+                ["references"] = new JsonObject
+                {
+                    ["type"] = "ARRAY",
+                    ["items"] = new JsonObject { ["type"] = "STRING" },
+                    ["maxItems"] = AdminChecks.MaxReferences,
+                },
+                ["links"] = new JsonObject
+                {
+                    ["type"] = "ARRAY",
+                    ["maxItems"] = AdminLinks.MaxLinks,
+                    ["items"] = new JsonObject
+                    {
+                        ["type"] = "OBJECT",
+                        ["properties"] = new JsonObject
+                        {
+                            ["screen"] = new JsonObject { ["type"] = "STRING", ["enum"] = new JsonArray(AdminLinks.Screens.Select(screen => (JsonNode)JsonValue.Create(screen)!).ToArray()) },
+                            ["request"] = new JsonObject { ["type"] = "STRING", ["nullable"] = true },
+                            ["filters"] = Pairs(),
+                        },
+                        ["required"] = new JsonArray("screen", "request", "filters"),
+                    },
+                },
+                ["tools"] = new JsonObject
+                {
+                    ["type"] = "ARRAY",
+                    ["maxItems"] = AdminTools.MaxLooksPerRound,
+                    ["items"] = new JsonObject
+                    {
+                        ["type"] = "OBJECT",
+                        ["properties"] = new JsonObject
+                        {
+                            ["name"] = new JsonObject { ["type"] = "STRING", ["enum"] = new JsonArray(AdminTools.Names.Select(name => (JsonNode)JsonValue.Create(name)!).ToArray()) },
+                            ["args"] = Pairs(),
+                        },
+                        ["required"] = new JsonArray("name", "args"),
+                    },
+                },
+            },
+            ["required"] = new JsonArray("onTopic", "answer", "references", "links", "tools"),
+        };
+
+        using var answer = await AskAsync(AiPrompt.AdminAssistant(request), schema, AdminAssistantTokens, cancellationToken);
+        var root = answer.RootElement;
+        if (!root.TryGetProperty("onTopic", out var onTopic) || onTopic.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            throw new AiProviderException("The answer does not say whether it is about the help desk.");
+        }
+
+        var links = new List<AdminLink>();
+        foreach (var item in Objects(root, "links"))
+        {
+            var requestToken = Text(item, "request");
+            links.Add(new AdminLink(
+                Text(item, "screen") ?? string.Empty,
+                requestToken is null ? null : AdminTokens.Normalise(requestToken),
+                PairsOf(item, "filters")));
+        }
+
+        var tools = Objects(root, "tools")
+            .Select(item => new AdminToolCall(Text(item, "name") ?? string.Empty, PairsOf(item, "args")))
+            .ToList();
+
+        return new AdminTurn(
+            onTopic.GetBoolean(),
+            Text(root, "answer"),
+            Strings(root, "references").Select(AssistantChecks.NormaliseHandle).ToList(),
+            links,
+            tools);
+    }
+
+    /// <summary>The objects of an array property. A missing one is empty; one of another kind makes the answer unusable.</summary>
+    private static List<JsonElement> Objects(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return [];
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            throw new AiProviderException($"The property {name} is not a list.");
+        }
+
+        return value.EnumerateArray()
+            .Select(item => item.ValueKind == JsonValueKind.Object ? item : throw new AiProviderException($"An item of {name} is not an object."))
+            .ToList();
+    }
+
+    /// <summary>A list of name and value pairs as a dictionary, with the values cleaned and tokens put in their one form. Empty values are left out.</summary>
+    private static Dictionary<string, string> PairsOf(JsonElement root, string name)
+    {
+        var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var item in Objects(root, name))
+        {
+            var key = Text(item, "name");
+            var value = Text(item, "value");
+            if (key is not null && value is not null)
+            {
+                pairs[key] = AdminTokens.Normalise(value.Replace('\n', ' '));
+            }
+        }
+
+        return pairs;
     }
 
     /// <summary>An array of strings, cleaned, without the empty ones. A missing one is empty; one of another kind makes the answer unusable.</summary>

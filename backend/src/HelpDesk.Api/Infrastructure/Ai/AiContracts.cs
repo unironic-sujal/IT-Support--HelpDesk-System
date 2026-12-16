@@ -103,6 +103,9 @@ public interface IAiProvider
 
     /// <summary>The next turn of the Requester's assistant: an answer about their own requests, or a request for more detail. It can only talk about requests it was given.</summary>
     Task<AssistantTurn> AssistRequesterAsync(RequesterAssistRequest request, CancellationToken cancellationToken);
+
+    /// <summary>The next turn of the Admin's assistant: an answer about the whole help desk, or a request to look at more. It can only talk about what it was given.</summary>
+    Task<AdminTurn> AssistAdminAsync(AdminAssistRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>What the rest of the application uses. It never throws because of the provider.</summary>
@@ -127,4 +130,6 @@ public interface IAiService
     Task<AiResult<AssistantTurn>> AssistAsync(AssistantRequest request, CancellationToken cancellationToken = default);
 
     Task<AiResult<AssistantTurn>> AssistRequesterAsync(RequesterAssistRequest request, CancellationToken cancellationToken = default);
+
+    Task<AiResult<AdminTurn>> AssistAdminAsync(AdminAssistRequest request, CancellationToken cancellationToken = default);
 }
