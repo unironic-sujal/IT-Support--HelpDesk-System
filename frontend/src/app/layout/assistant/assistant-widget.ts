@@ -10,9 +10,11 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { AttentionSeverity } from '../../core/api/ai.models';
 import { SlaState } from '../../core/api/requests.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { PriorityBadge } from '../../shared/badges/priority-badge';
@@ -34,6 +36,18 @@ export const REQUESTER_QUICK_STARTS = [
   'How long does each kind of request take?',
 ];
 
+export const ADMIN_GREETING =
+  'Hi! I can look into anything on the Admin side: requests, people, workload, routing, approvals, reports and the audit log, and explain how things work. I only read and point you to the right screen. I never change anything.';
+
+export const ADMIN_QUICK_STARTS = [
+  'What needs my attention first?',
+  'Who has the most overdue requests?',
+  'Is any sub-category without an available Assignee?',
+  'How are ratings this month?',
+  'What changed in the audit log lately?',
+  'How does assignment work?',
+];
+
 export const ASSISTANT_QUICK_STARTS = [
   'What needs my first attention?',
   'Which requests are waiting for approval?',
@@ -50,6 +64,7 @@ export interface AssistantCopy {
   greeting: string;
   quickStarts: string[];
   reading: string;
+  placeholder: string;
 }
 
 const ASSIGNEE_COPY: AssistantCopy = {
@@ -58,6 +73,7 @@ const ASSIGNEE_COPY: AssistantCopy = {
   greeting: ASSISTANT_GREETING,
   quickStarts: ASSISTANT_QUICK_STARTS,
   reading: 'Reading your queue...',
+  placeholder: 'Ask about your requests',
 };
 
 const REQUESTER_COPY: AssistantCopy = {
@@ -66,16 +82,27 @@ const REQUESTER_COPY: AssistantCopy = {
   greeting: REQUESTER_GREETING,
   quickStarts: REQUESTER_QUICK_STARTS,
   reading: 'Reading your requests...',
+  placeholder: 'Ask about your requests',
+};
+
+const ADMIN_COPY: AssistantCopy = {
+  title: 'Admin assistant',
+  scope: 'Reads everything on the Admin side. It cannot change anything.',
+  greeting: ADMIN_GREETING,
+  quickStarts: ADMIN_QUICK_STARTS,
+  reading: 'Looking into it...',
+  placeholder: 'Ask about requests, people, routing, or how things work',
 };
 
 /**
- * The assistant of an Assignee (their queue) or a Requester (their requests and approvals): a button at the bottom of every page that
- * opens a chat. It only reads. The chat lives
- * in the browser for the session (see the store), and every request an answer names is a card that opens that request.
+ * The assistant of an Assignee (their queue), a Requester (their requests and approvals) or an Admin (the whole help desk): a button at
+ * the bottom of every page that opens a chat. It only reads. The chat lives in the browser for the session (see the store), and every
+ * request an answer names is a card that opens that request. An Admin's answers also carry the screens worth opening, and an empty
+ * chat shows what needs the Admin's attention.
  */
 @Component({
   selector: 'app-assistant-widget',
-  imports: [Icon, PriorityBadge, RouterLink],
+  imports: [Icon, NgTemplateOutlet, PriorityBadge, RouterLink],
   templateUrl: './assistant-widget.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -92,24 +119,27 @@ export class AssistantWidget {
     { initialValue: this.router.url },
   );
 
-  protected readonly copy = computed(() =>
-    this.auth.user()?.role === 'Requester' ? REQUESTER_COPY : ASSIGNEE_COPY,
-  );
+  protected readonly isAdmin = computed(() => this.auth.user()?.role === 'Admin');
+  protected readonly copy = computed(() => {
+    const role = this.auth.user()?.role;
+    return role === 'Admin' ? ADMIN_COPY : role === 'Requester' ? REQUESTER_COPY : ASSIGNEE_COPY;
+  });
   protected readonly maxLength = ASSISTANT_MAX_LENGTH;
   protected readonly text = signal('');
 
   /**
-   * An Assignee or a Requester has an assistant, and only when the server says it is on. On the New request page the Requester already has
+   * Everyone who signs in has an assistant, and only when the server says it is on. On the New request page the Requester already has
    * a chat of their own, so the button steps aside there.
    */
   protected readonly visible = computed(() => {
     const role = this.auth.user()?.role;
     const onNewRequest = this.url().split(/[?#]/)[0].startsWith('/requests/new');
     return (
-      (role === 'Assignee' || (role === 'Requester' && !onNewRequest)) &&
+      (role === 'Assignee' || role === 'Admin' || (role === 'Requester' && !onNewRequest)) &&
       this.store.enabled() === true
     );
   });
+  private readonly emptyChat = computed(() => this.store.lines().length === 0);
   protected readonly canSend = computed(
     () => this.text().trim().length > 0 && !this.store.thinking(),
   );
@@ -120,19 +150,27 @@ export class AssistantWidget {
   constructor() {
     effect(() => {
       const role = this.auth.user()?.role;
-      if (role === 'Assignee' || role === 'Requester') {
+      if (role === 'Assignee' || role === 'Requester' || role === 'Admin') {
         untracked(() => this.store.checkAvailable());
       }
     });
 
-    // Keep the newest message in view, and put the cursor in the box when the panel opens.
+    // An Admin who opens an empty chat sees what needs attention now, so it is asked each time the chat is empty and open.
+    effect(() => {
+      if (this.isAdmin() && this.visible() && this.store.open() && this.emptyChat()) {
+        untracked(() => this.store.loadAttention());
+      }
+    });
+
+    // Keep the newest message in view, and put the cursor in the box when the panel opens. An empty chat stays at the top, where the
+    // greeting is.
     afterRenderEffect(() => {
-      this.store.lines();
+      const lines = this.store.lines();
       this.store.thinking();
       this.store.failure();
       const element = this.log()?.nativeElement;
       if (element) {
-        element.scrollTop = element.scrollHeight;
+        element.scrollTop = lines.length === 0 ? 0 : element.scrollHeight;
       }
     });
 
@@ -177,6 +215,32 @@ export class AssistantWidget {
     this.store.ask(this.text());
     this.text.set('');
     this.composer()?.nativeElement.focus();
+  }
+
+  protected severityWord(severity: AttentionSeverity): string {
+    return severity === 'high'
+      ? 'Urgent'
+      : severity === 'medium'
+        ? 'Watch'
+        : 'For your information';
+  }
+
+  protected severityClass(severity: AttentionSeverity): string {
+    return severity === 'high'
+      ? 'text-error'
+      : severity === 'medium'
+        ? 'text-warning'
+        : 'text-on-surface-variant';
+  }
+
+  /** On a narrow screen the chat covers the page, so following a link closes it. Beside the page it stays open. */
+  protected onLink(): void {
+    if (
+      typeof window.matchMedia === 'function' &&
+      !window.matchMedia('(min-width: 640px)').matches
+    ) {
+      this.close();
+    }
   }
 
   /** The words for the time left carry the meaning; the colour only backs them up. */

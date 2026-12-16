@@ -3,7 +3,12 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AiFeatures, AssistantAnswer, AssistantMessage } from '../../core/api/ai.models';
+import {
+  AdminAttentionItem,
+  AiFeatures,
+  AssistantAnswer,
+  AssistantMessage,
+} from '../../core/api/ai.models';
 import { AiService } from '../../core/api/ai.service';
 import { AuthUser } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
@@ -26,6 +31,12 @@ const ravi: AuthUser = {
   email: 'ravi@helpdesk.local',
   fullName: 'Ravi Requester',
   role: 'Requester',
+};
+const asha: AuthUser = {
+  id: 1,
+  email: 'asha@helpdesk.local',
+  fullName: 'Asha Admin',
+  role: 'Admin',
 };
 const neha: AuthUser = {
   id: 8,
@@ -66,25 +77,35 @@ function create(
       digest: true,
       assistant: true,
       requesterAssistant: true,
+      adminAssistant: true,
     }),
   user: AuthUser | null = sam,
+  attention: () => Observable<AdminAttentionItem[]> = () => of([]),
 ) {
   const ask = vi.fn(assistant);
   const askRequester = vi.fn(assistant);
+  const askAdmin = vi.fn(assistant);
+  const readAttention = vi.fn(attention);
   const check = vi.fn(features);
   const current = signal<AuthUser | null>(user);
   TestBed.configureTestingModule({
     providers: [
       {
         provide: AiService,
-        useValue: { assistant: ask, requesterAssistant: askRequester, features: check },
+        useValue: {
+          assistant: ask,
+          requesterAssistant: askRequester,
+          adminAssistant: askAdmin,
+          adminAttention: readAttention,
+          features: check,
+        },
       },
       { provide: AuthService, useValue: { user: current } },
     ],
   });
   const store = TestBed.inject(AssistantStore);
   TestBed.tick();
-  return { store, ask, askRequester, check, current };
+  return { store, ask, askRequester, askAdmin, readAttention, check, current };
 }
 
 describe('AssistantStore', () => {
@@ -301,6 +322,7 @@ describe('AssistantStore', () => {
           digest: true,
           assistant,
           requesterAssistant,
+          adminAssistant: false,
         });
 
       const requesterOnly = create(() => of(answer()), flags(false, true), ravi);
@@ -345,6 +367,7 @@ describe('AssistantStore', () => {
             digest: true,
             assistant: true,
             requesterAssistant: false,
+            adminAssistant: false,
           }),
         ravi,
       );
@@ -352,6 +375,149 @@ describe('AssistantStore', () => {
       store.checkAvailable();
 
       expect(store.enabled()).toBe(false);
+    });
+  });
+
+  describe('for an Admin', () => {
+    const item = (over: Partial<AdminAttentionItem> = {}): AdminAttentionItem => ({
+      severity: 'high',
+      text: '18 requests are overdue.',
+      link: { label: 'All Requests: Overdue', path: '/admin/requests', query: { view: 'Overdue' } },
+      ...over,
+    });
+    const flags =
+      (assistant: boolean, requesterAssistant: boolean, adminAssistant: boolean) => () =>
+        of({
+          intake: true,
+          assigneeSuggestion: true,
+          workbench: true,
+          digest: true,
+          assistant,
+          requesterAssistant,
+          adminAssistant,
+        });
+
+    it('asks the Admin assistant and keeps the other two out of it', () => {
+      const { store, ask, askRequester, askAdmin } = create(() => of(answer()), undefined, asha);
+
+      store.ask('Who has the most overdue requests?');
+
+      expect(askAdmin).toHaveBeenCalledTimes(1);
+      expect(askAdmin.mock.calls[0][0]).toEqual([
+        { fromUser: true, text: 'Who has the most overdue requests?' },
+      ]);
+      expect(askAdmin.mock.calls[0][1]).toBe(-new Date().getTimezoneOffset());
+      expect(ask).not.toHaveBeenCalled();
+      expect(askRequester).not.toHaveBeenCalled();
+      expect(store.lines().length).toBe(2);
+    });
+
+    it('reads the Admin switch and nothing else', () => {
+      const adminOnly = create(() => of(answer()), flags(false, false, true), asha);
+      adminOnly.store.checkAvailable();
+      expect(adminOnly.store.enabled()).toBe(true);
+
+      TestBed.resetTestingModule();
+      const others = create(() => of(answer()), flags(true, true, false), asha);
+      others.store.checkAvailable();
+      expect(others.store.enabled()).toBe(false);
+    });
+
+    it('keeps the screens and what was looked at on the answer, and brings them back after a reload', () => {
+      const links = [{ label: 'Users: locked', path: '/admin/users', query: { status: 'locked' } }];
+      const { store } = create(
+        () => of(answer({ links, checked: ['users: state locked'] })),
+        undefined,
+        asha,
+      );
+
+      store.ask('Who is locked out?');
+
+      expect(store.lines().at(-1)?.links).toEqual(links);
+      expect(store.lines().at(-1)?.checked).toEqual(['users: state locked']);
+      TestBed.tick();
+
+      TestBed.resetTestingModule();
+      const next = create(() => of(answer()), undefined, asha);
+      expect(next.store.lines().at(-1)?.links).toEqual(links);
+      expect(next.store.lines().at(-1)?.checked).toEqual(['users: state locked']);
+    });
+
+    it('has no screens and nothing looked at on an answer that sends none', () => {
+      const { store } = create(() => of(answer()), undefined, asha);
+
+      store.ask('hello');
+
+      expect(store.lines().at(-1)?.links).toEqual([]);
+      expect(store.lines().at(-1)?.checked).toEqual([]);
+    });
+
+    it('loads what needs attention with the time zone, and loads it again when asked again', () => {
+      let items = [item()];
+      const { store, readAttention } = create(
+        () => of(answer()),
+        undefined,
+        asha,
+        () => of(items),
+      );
+      store.checkAvailable();
+
+      store.loadAttention();
+      expect(readAttention).toHaveBeenCalledWith(-new Date().getTimezoneOffset());
+      expect(store.attention()).toEqual(items);
+
+      items = [item({ text: 'Nothing else.' })];
+      store.loadAttention();
+      expect(store.attention()?.[0].text).toBe('Nothing else.');
+      expect(store.attentionFailed()).toBe(false);
+    });
+
+    it('does not load it for an Assignee, a Requester or while the assistant is off', () => {
+      const assignee = create(() => of(answer()), undefined, sam);
+      assignee.store.checkAvailable();
+      assignee.store.loadAttention();
+      expect(assignee.readAttention).not.toHaveBeenCalled();
+
+      TestBed.resetTestingModule();
+      const off = create(() => of(answer()), flags(true, true, false), asha);
+      off.store.checkAvailable();
+      off.store.loadAttention();
+      expect(off.readAttention).not.toHaveBeenCalled();
+    });
+
+    it('says the list could not be loaded when it fails, and still lets the Admin ask', () => {
+      const { store } = create(
+        () => of(answer()),
+        undefined,
+        asha,
+        () => throwError(() => httpError(500)),
+      );
+      store.checkAvailable();
+
+      store.loadAttention();
+
+      expect(store.attention()).toBeNull();
+      expect(store.attentionFailed()).toBe(true);
+      store.ask('what needs my attention?');
+      expect(store.lines().length).toBe(2);
+    });
+
+    it('drops a list that arrives after the Admin has signed out', () => {
+      const pending = new Subject<AdminAttentionItem[]>();
+      const { store, current } = create(
+        () => of(answer()),
+        undefined,
+        asha,
+        () => pending,
+      );
+      store.checkAvailable();
+      store.loadAttention();
+
+      current.set(null);
+      TestBed.tick();
+      pending.next([item()]);
+
+      expect(store.attention()).toBeNull();
     });
   });
 });

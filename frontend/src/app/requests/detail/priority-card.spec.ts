@@ -84,7 +84,7 @@ function setup(
         provide: AiService,
         useValue: {
           features: () =>
-            options.features ?? of({ intake: true, assigneeSuggestion: true, workbench: true, digest: true, assistant: false, requesterAssistant: false }),
+            options.features ?? of({ intake: true, assigneeSuggestion: true, workbench: true, digest: true, assistant: false, requesterAssistant: false, adminAssistant: false }),
           prioritySuggestion,
         },
       },
@@ -141,7 +141,7 @@ describe('PriorityCard suggestion', () => {
     TestBed.resetTestingModule();
 
     const off = setup({
-      features: of({ intake: true, assigneeSuggestion: true, workbench: false, digest: false, assistant: false, requesterAssistant: false }),
+      features: of({ intake: true, assigneeSuggestion: true, workbench: false, digest: false, assistant: false, requesterAssistant: false, adminAssistant: false }),
     });
     expect(off.byId('priority-suggestion-area')).toBeNull();
     expect(off.byId('priority-select')).not.toBeNull();

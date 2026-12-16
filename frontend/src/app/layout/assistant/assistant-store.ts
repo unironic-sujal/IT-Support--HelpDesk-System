@@ -1,6 +1,12 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { Subscription, finalize } from 'rxjs';
-import { AssistantAnswer, AssistantMessage, AssistantRequestCard } from '../../core/api/ai.models';
+import {
+  AdminAttentionItem,
+  AdminLink,
+  AssistantAnswer,
+  AssistantMessage,
+  AssistantRequestCard,
+} from '../../core/api/ai.models';
 import { AiService } from '../../core/api/ai.service';
 import { toApiProblem } from '../../core/api/api-problem';
 import { AuthService } from '../../core/auth/auth.service';
@@ -23,6 +29,10 @@ export interface AssistantLine {
   onTopic?: boolean;
   /** The answer ends with a button to the New request page. */
   suggestNewRequest?: boolean;
+  /** Only an Admin's answer: the screens worth opening. */
+  links?: AdminLink[];
+  /** Only an Admin's answer: what was looked at to write it. */
+  checked?: string[];
 }
 
 export type AssistantFailure = 'busy' | 'failed';
@@ -33,7 +43,7 @@ interface Saved {
 }
 
 /**
- * The state of the assistant chat for the signed-in Assignee or Requester. It lives in the browser tab only, in session storage under the
+ * The state of the assistant chat for the signed-in Assignee, Requester or Admin. It lives in the browser tab only, in session storage under the
  * person's id: it survives moving between pages and a reload, and it is gone when the person signs out or the tab closes. The server
  * keeps nothing. Signing in as someone else starts an empty chat, so a chat never shows to the wrong person.
  */
@@ -48,9 +58,13 @@ export class AssistantStore {
   readonly failure = signal<AssistantFailure | null>(null);
   /** Whether the server offers the assistant: null until it has said. */
   readonly enabled = signal<boolean | null>(null);
+  /** For an Admin: what needs attention now, found by the help desk's rules. Null until it has been loaded. */
+  readonly attention = signal<AdminAttentionItem[] | null>(null);
+  readonly attentionFailed = signal(false);
 
   private owner: number | null = null;
   private request: Subscription | null = null;
+  private attentionRequest: Subscription | null = null;
 
   constructor() {
     effect(() => {
@@ -72,11 +86,44 @@ export class AssistantStore {
     }
 
     this.ai.features().subscribe({
-      next: (features) =>
+      next: (features) => {
+        const role = this.auth.user()?.role;
         this.enabled.set(
-          this.auth.user()?.role === 'Requester' ? features.requesterAssistant : features.assistant,
-        ),
+          role === 'Admin'
+            ? features.adminAssistant
+            : role === 'Requester'
+              ? features.requesterAssistant
+              : features.assistant,
+        );
+      },
       error: () => this.enabled.set(false),
+    });
+  }
+
+  /**
+   * For an Admin, asks the server what needs attention now. It is the help desk's own rules, so it is quick and it is asked again each time
+   * the panel is opened on an empty chat, because the answer changes. A failure leaves the chat usable and says so.
+   */
+  loadAttention(): void {
+    if (this.auth.user()?.role !== 'Admin' || this.enabled() !== true) {
+      return;
+    }
+
+    const owner = this.owner;
+    this.attentionRequest?.unsubscribe();
+    this.attentionFailed.set(false);
+    this.attentionRequest = this.ai.adminAttention(this.utcOffset()).subscribe({
+      next: (items) => {
+        if (owner === this.owner) {
+          this.attention.set(items);
+        }
+      },
+      error: () => {
+        if (owner === this.owner) {
+          this.attention.set(null);
+          this.attentionFailed.set(true);
+        }
+      },
     });
   }
 
@@ -119,15 +166,17 @@ export class AssistantStore {
       .slice(-ASSISTANT_CONTEXT_MESSAGES)
       .map(({ fromUser, text }) => ({ fromUser, text }));
 
-    // The browser reports the minutes it is behind UTC, so the offset ahead of UTC is the other way round.
-    const offset = -new Date().getTimezoneOffset();
+    const offset = this.utcOffset();
     const owner = this.owner;
+    const role = this.auth.user()?.role;
 
     this.request?.unsubscribe();
     const call =
-      this.auth.user()?.role === 'Requester'
-        ? this.ai.requesterAssistant(transcript, offset)
-        : this.ai.assistant(transcript, offset);
+      role === 'Admin'
+        ? this.ai.adminAssistant(transcript, offset)
+        : role === 'Requester'
+          ? this.ai.requesterAssistant(transcript, offset)
+          : this.ai.assistant(transcript, offset);
     this.request = call.pipe(finalize(() => this.thinking.set(false))).subscribe({
       next: (answer) => {
         if (owner === this.owner) {
@@ -150,6 +199,11 @@ export class AssistantStore {
     });
   }
 
+  /** The browser reports the minutes it is behind UTC, so the offset ahead of UTC is the other way round. */
+  private utcOffset(): number {
+    return -new Date().getTimezoneOffset();
+  }
+
   private toLine(answer: AssistantAnswer): AssistantLine {
     return {
       fromUser: false,
@@ -158,6 +212,8 @@ export class AssistantStore {
       label: answer.label,
       onTopic: answer.onTopic,
       suggestNewRequest: answer.suggestNewRequest === true,
+      links: answer.links ?? [],
+      checked: answer.checked ?? [],
     };
   }
 
@@ -168,6 +224,8 @@ export class AssistantStore {
   private cancel(): void {
     this.request?.unsubscribe();
     this.request = null;
+    this.attentionRequest?.unsubscribe();
+    this.attentionRequest = null;
     this.thinking.set(false);
   }
 
@@ -191,6 +249,8 @@ export class AssistantStore {
     this.owner = id;
     this.failure.set(null);
     this.enabled.set(null);
+    this.attention.set(null);
+    this.attentionFailed.set(false);
 
     const saved = id === null ? null : this.restore(id);
     this.lines.set(saved?.lines ?? []);
