@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subject, catchError, debounceTime, finalize, of, switchMap, tap } from 'rxjs';
 import { toApiProblem } from '../../core/api/api-problem';
 import { PagedResult } from '../../core/api/requests.models';
@@ -24,6 +25,7 @@ import { EmptyState, ErrorState, TableSkeleton } from '../../shared/ui/state-pan
 import { SystemHeader } from '../system-header';
 import { UserFormDialog } from './user-form-dialog';
 import { UserPasswordDialog } from './user-password-dialog';
+import { sameUserFilters, userFiltersFromParams, userParamsFromFilters } from './users-query-params';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -31,7 +33,10 @@ type DialogState =
   | { kind: 'form'; user: UserRecord | null }
   | { kind: 'password'; user: UserRecord; mode: 'unlock' | 'password'; returnTo: UserRecord | null };
 
-/** User management (US-2.1 to US-2.3): create and edit people, their role and manager, deactivate, unlock and set a password. */
+/**
+ * User management (US-2.1 to US-2.3): create and edit people, their role and manager, deactivate, unlock and set a password. The role,
+ * the status and the search are in the URL, so a link (such as the Admin assistant's "locked accounts") opens the list already narrowed.
+ */
 @Component({
   selector: 'app-users-page',
   imports: [EmptyState, ErrorState, Icon, Pagination, SystemHeader, TableSkeleton, UserFormDialog, UserPasswordDialog],
@@ -44,11 +49,13 @@ export class UsersPage {
   private readonly notifier = inject(Notifier);
   private readonly counts = inject(ManagementCounts);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly load$ = new Subject<UserFilters>();
   private readonly search$ = new Subject<string>();
 
   protected readonly roles = USER_ROLES;
-  protected readonly filters = signal<UserFilters>(DEFAULT_USER_FILTERS);
+  protected readonly filters = signal<UserFilters>(userFiltersFromParams(this.route.snapshot.queryParamMap, DEFAULT_USER_FILTERS));
   protected readonly loading = signal(true);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly result = signal<PagedResult<UserRecord> | null>(null);
@@ -86,6 +93,15 @@ export class UsersPage {
     this.search$
       .pipe(debounceTime(SEARCH_DEBOUNCE_MS), takeUntilDestroyed(this.destroyRef))
       .subscribe((search) => this.update({ search }));
+
+    // A link to this page from the page itself (the assistant's, for one) changes the URL and not the page, so the filters follow the URL.
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const fromUrl = userFiltersFromParams(params, this.filters());
+      if (!sameUserFilters(fromUrl, this.filters())) {
+        this.filters.set(fromUrl);
+        this.load$.next(fromUrl);
+      }
+    });
 
     this.refreshSide();
     this.load$.next(this.filters());
@@ -183,6 +199,7 @@ export class UsersPage {
 
   private apply(next: UserFilters): void {
     this.filters.set(next);
+    void this.router.navigate([], { relativeTo: this.route, queryParams: userParamsFromFilters(next), replaceUrl: true });
     this.load$.next(next);
   }
 

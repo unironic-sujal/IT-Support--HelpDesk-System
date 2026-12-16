@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ManagementCounts } from '../../core/api/management-counts';
@@ -391,5 +391,60 @@ describe('UsersPage', () => {
       expect(service.setPassword).not.toHaveBeenCalled();
       expect(element.textContent).toContain('Password must be at least 8 characters.');
     });
+  });
+});
+
+describe('UsersPage and the URL', () => {
+  it('opens already narrowed when the URL has a role, a status or a search', async () => {
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { snapshot: { queryParamMap: convertToParamMap({ role: 'Assignee', status: 'locked', search: 'lock' }) }, queryParamMap: of(convertToParamMap({ role: 'Assignee', status: 'locked', search: 'lock' })) },
+    });
+    const { fixture, element, service } = setup();
+    await settle(fixture);
+
+    expect(service.list).toHaveBeenCalledTimes(1);
+    expect(service.list).toHaveBeenCalledWith(expect.objectContaining({ role: 'Assignee', status: 'locked', search: 'lock', page: 1 }));
+    expect((find(element, 'users-role-select') as HTMLSelectElement).value).toBe('Assignee');
+    expect((find(element, 'users-status-select') as HTMLSelectElement).value).toBe('locked');
+    expect((find(element, 'users-search-input') as HTMLInputElement).value).toBe('lock');
+  });
+
+  it('follows a link to the page it is already on, such as one from the assistant', async () => {
+    const { fixture, element, service } = setup();
+    await settle(fixture);
+    const calls = service.list.mock.calls.length;
+
+    await TestBed.inject(Router).navigateByUrl('/?status=locked');
+    await settle(fixture);
+
+    expect(service.list).toHaveBeenCalledTimes(calls + 1);
+    expect(service.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'locked', role: '' }));
+    expect((find(element, 'users-status-select') as HTMLSelectElement).value).toBe('locked');
+  });
+
+  it('writes a chosen filter to the URL, so the same link works again after the filter was changed by hand', async () => {
+    const { fixture, element, service } = setup();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/?status=locked');
+    await settle(fixture);
+
+    type(find(element, 'users-status-select') as HTMLSelectElement, 'active', 'change');
+    await settle(fixture);
+    expect(router.url).toBe('/?status=active');
+
+    await router.navigateByUrl('/?status=locked');
+    await settle(fixture);
+    expect(service.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'locked' }));
+  });
+
+  it('does not load the list twice for a filter the Admin chose, once the URL has caught up', async () => {
+    const { fixture, element, service } = setup();
+    await settle(fixture);
+    const calls = service.list.mock.calls.length;
+
+    type(find(element, 'users-role-select') as HTMLSelectElement, 'Admin', 'change');
+    await settle(fixture);
+
+    expect(service.list).toHaveBeenCalledTimes(calls + 1);
   });
 });

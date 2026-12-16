@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { EMPTY, Subject, catchError, finalize, map, of, switchMap, tap, timer } from 'rxjs';
 import { toApiProblem } from '../../core/api/api-problem';
 import {
@@ -21,10 +22,14 @@ import { Icon } from '../../shared/ui/icon';
 import { Pagination } from '../../shared/ui/pagination';
 import { EmptyState, ErrorState, TableSkeleton } from '../../shared/ui/state-panels';
 import { SystemHeader } from '../system-header';
+import { auditFiltersFromParams, auditParamsFromFilters, sameAuditFilters } from './audit-query-params';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
-/** The audit log: every change an Admin made to an account or to the catalogue, newest first, with filters and a CSV export. */
+/**
+ * The audit log: every change an Admin made to an account or to the catalogue, newest first, with filters and a CSV export. The filters
+ * are in the URL, so a link (such as the Admin assistant's "deactivated accounts") opens the log already narrowed.
+ */
 @Component({
   selector: 'app-audit-page',
   imports: [DatePipe, EmptyState, ErrorState, Icon, Pagination, SystemHeader, TableSkeleton],
@@ -35,12 +40,14 @@ export class AuditPage {
   private readonly audit = inject(AuditService);
   private readonly notifier = inject(Notifier);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly load$ = new Subject<AuditFilters>();
   /** The text being typed, or null to drop a search that is still waiting for its pause in typing. */
   private readonly search$ = new Subject<string | null>();
 
   protected readonly actions = AUDIT_ACTIONS;
-  protected readonly filters = signal<AuditFilters>(DEFAULT_AUDIT_FILTERS);
+  protected readonly filters = signal<AuditFilters>(auditFiltersFromParams(this.route.snapshot.queryParamMap, DEFAULT_AUDIT_FILTERS));
   protected readonly loading = signal(true);
   protected readonly exporting = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
@@ -75,6 +82,17 @@ export class AuditPage {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((search) => this.update({ search }));
+
+    // A link to this page from the page itself (the assistant's, for one) changes the URL and not the page, so the filters follow the URL.
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const fromUrl = auditFiltersFromParams(params, this.filters());
+      if (!sameAuditFilters(fromUrl, this.filters())) {
+        // Text typed a moment ago must not come back over what the link chose.
+        this.search$.next(null);
+        this.filters.set(fromUrl);
+        this.load$.next(fromUrl);
+      }
+    });
 
     this.load$.next(this.filters());
   }
@@ -170,6 +188,7 @@ export class AuditPage {
 
   private apply(next: AuditFilters): void {
     this.filters.set(next);
+    void this.router.navigate([], { relativeTo: this.route, queryParams: auditParamsFromFilters(next), replaceUrl: true });
     this.load$.next(next);
   }
 }
