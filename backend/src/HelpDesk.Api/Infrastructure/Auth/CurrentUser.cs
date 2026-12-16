@@ -12,6 +12,12 @@ public interface ICurrentUser
     string FullName { get; }
 
     string Role { get; }
+
+    /// <summary>The id of the token this request signed in with.</summary>
+    string TokenId { get; }
+
+    /// <summary>When that token stops working by itself.</summary>
+    DateTimeOffset TokenExpiresAt { get; }
 }
 
 public sealed class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
@@ -26,6 +32,11 @@ public sealed class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
     public string FullName => ClaimValue(AppClaims.Name);
 
     public string Role => ClaimValue(AppClaims.Role);
+
+    public string TokenId => ClaimValue(AppClaims.TokenId);
+
+    public DateTimeOffset TokenExpiresAt =>
+        DateTimeOffset.FromUnixTimeSeconds(long.Parse(ClaimValue(AppClaims.Expires), CultureInfo.InvariantCulture));
 
     private string ClaimValue(string type) =>
         Principal.FindFirst(type)?.Value ?? throw new InvalidOperationException($"The token has no {type} claim.");

@@ -342,6 +342,11 @@ namespace HelpDesk.Api.Data.Migrations
                     b.Property<DateTimeOffset?>("LockoutEnd")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("MustChangePassword")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -996,6 +1001,23 @@ namespace HelpDesk.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_RequestRatings_Score", "[Score] BETWEEN 1 AND 5");
                         });
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RevokedToken", b =>
+                {
+                    b.Property<string>("TokenId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("TokenId");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("IX_RevokedTokens_ExpiresAt");
+
+                    b.ToTable("RevokedTokens", (string)null);
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.SubCategory", b =>

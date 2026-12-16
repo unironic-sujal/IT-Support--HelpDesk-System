@@ -13,6 +13,7 @@ public sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Appl
 
         builder.Property(user => user.FullName).HasMaxLength(100).IsRequired();
         builder.Property(user => user.Department).HasMaxLength(100);
+        builder.Property(user => user.MustChangePassword).HasDefaultValue(false);
 
         builder.HasOne(user => user.ReportingManager)
             .WithMany()

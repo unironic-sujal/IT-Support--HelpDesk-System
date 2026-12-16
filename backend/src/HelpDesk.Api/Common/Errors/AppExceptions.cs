@@ -13,3 +13,9 @@ public sealed class ConflictException(string message, string? field = null) : Ap
 public sealed class ForbiddenException(string message) : AppException(message);
 
 public sealed class UnauthorizedException(string message) : AppException(message);
+
+/// <summary>The account still has the password an Admin chose, so only choosing its own is allowed. The answer carries a code the web app recognises.</summary>
+public sealed class PasswordChangeRequiredException() : AppException("Choose your own password before you continue.")
+{
+    public const string Code = "password_change_required";
+}

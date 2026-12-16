@@ -33,7 +33,8 @@ public sealed record UserDto(
     DateTimeOffset? LockoutEnd,
     int FailedAttempts,
     int MaxFailedAttempts,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool MustChangePassword);
 
 /// <summary>The counts above the user list.</summary>
 public sealed record UserSummaryDto(int Total, int Active, int Inactive, int Locked, int Admins, int Assignees, int Requesters);

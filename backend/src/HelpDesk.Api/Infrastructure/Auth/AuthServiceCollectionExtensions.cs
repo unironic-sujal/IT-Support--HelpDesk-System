@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Entities;
@@ -32,27 +33,55 @@ public static class AuthServiceCollectionExtensions
         return services;
     }
 
-    private static async Task RejectInactiveAccountAsync(TokenValidatedContext context)
+    /// <summary>
+    /// A token is only as good as the account behind it, so the account is read again on every request. Deactivating a user, changing
+    /// their role, a new password (it changes the security stamp) and signing out all take effect at once, and the account's
+    /// "must choose a password" flag is added to the request for <see cref="PasswordChangeRequiredMiddleware"/>.
+    /// </summary>
+    private static async Task ValidateAccountAsync(TokenValidatedContext context)
     {
         var principal = context.Principal;
         var subject = principal?.FindFirst(AppClaims.Subject)?.Value;
         var role = principal?.FindFirst(AppClaims.Role)?.Value;
-        if (!int.TryParse(subject, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var userId) || role is null)
+        var tokenId = principal?.FindFirst(AppClaims.TokenId)?.Value;
+        var stamp = principal?.FindFirst(AppClaims.SecurityStamp)?.Value;
+        if (!int.TryParse(subject, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var userId)
+            || role is null
+            || string.IsNullOrEmpty(tokenId)
+            || string.IsNullOrEmpty(stamp))
         {
             context.Fail("The token has no valid user.");
             return;
         }
 
         var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-        var valid = await db.Users.AsNoTracking().AnyAsync(
-            user => user.Id == userId
+        var account = await db.Users.AsNoTracking()
+            .Where(user => user.Id == userId
                 && user.IsActive
-                && db.UserRoles.Any(userRole => userRole.UserId == user.Id && db.Roles.Any(item => item.Id == userRole.RoleId && item.Name == role)),
-            context.HttpContext.RequestAborted);
+                && db.UserRoles.Any(userRole => userRole.UserId == user.Id && db.Roles.Any(item => item.Id == userRole.RoleId && item.Name == role)))
+            .Select(user => new
+            {
+                user.SecurityStamp,
+                user.MustChangePassword,
+                SignedOut = db.RevokedTokens.Any(token => token.TokenId == tokenId),
+            })
+            .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
 
-        if (!valid)
+        if (account is null)
         {
             context.Fail("The account is no longer active.");
+        }
+        else if (account.SignedOut)
+        {
+            context.Fail("The token was signed out.");
+        }
+        else if (!string.Equals(account.SecurityStamp, stamp, StringComparison.Ordinal))
+        {
+            context.Fail("The password changed after this token was issued.");
+        }
+        else if (account.MustChangePassword && principal?.Identity is ClaimsIdentity identity)
+        {
+            identity.AddClaim(new Claim(AppClaims.PasswordChangeRequired, AppClaims.True));
         }
     }
 
@@ -88,8 +117,7 @@ public static class AuthServiceCollectionExtensions
                     RoleClaimType = AppClaims.Role,
                 };
 
-                // A token is only as good as the account behind it: deactivating a user or changing their role takes effect at once.
-                bearer.Events = new JwtBearerEvents { OnTokenValidated = RejectInactiveAccountAsync };
+                bearer.Events = new JwtBearerEvents { OnTokenValidated = ValidateAccountAsync };
             });
 
         // Deny by default: every endpoint needs a signed-in user unless it is marked [AllowAnonymous].
