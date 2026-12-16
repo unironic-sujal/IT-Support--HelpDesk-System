@@ -9,6 +9,9 @@ public interface ITestToolsService
 {
     /// <summary>Makes the pending approval of a request look `days` days older, so the reminder can be tried without waiting.</summary>
     Task BackdateApprovalAsync(int requestId, int days, CancellationToken cancellationToken);
+
+    /// <summary>Makes the hold of a request that waits for the Requester's answer look `days` days older, so the reply reminder can be tried without waiting.</summary>
+    Task BackdateHoldAsync(int requestId, int days, CancellationToken cancellationToken);
 }
 
 /// <summary>Helpers for automated tests only. Reachable only when Features:TestEndpoints is on.</summary>
@@ -21,6 +24,30 @@ public sealed class TestToolsService(AppDbContext db) : ITestToolsService
             ?? throw new NotFoundException("No approval is waiting for that request.");
 
         approval.RequestedAt = approval.RequestedAt.AddDays(-days);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task BackdateHoldAsync(int requestId, int days, CancellationToken cancellationToken)
+    {
+        var held = await db.Requests.AnyAsync(
+            item => item.Id == requestId && item.Status == RequestStatus.BlockedWaitingForApproval && item.HoldReason == HoldReason.Information,
+            cancellationToken);
+        var changes = held
+            ? await db.RequestHistories
+                .Where(item => item.RequestId == requestId && item.EventType == HistoryEventType.StatusChanged)
+                .ToListAsync(cancellationToken)
+            : [];
+        if (changes.Count == 0)
+        {
+            throw new NotFoundException("That request is not waiting for the Requester's answer.");
+        }
+
+        // Every status change moves back together, so the hold, the latest of them, is the one that looks old.
+        foreach (var change in changes)
+        {
+            change.CreatedAt = change.CreatedAt.AddDays(-days);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
     }
 }
