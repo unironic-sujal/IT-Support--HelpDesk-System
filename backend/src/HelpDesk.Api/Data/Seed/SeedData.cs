@@ -57,6 +57,7 @@ public static class SeedData
         Setting("Ai.DigestEnabled", "true", "bool", "Admins can ask for a short written digest of the last days on the Operations Dashboard."),
         Setting("Ai.AssistantEnabled", "true", "bool", "Assignees can chat with an assistant that knows their own queue and answers questions about it."),
         Setting("Ai.RequesterAssistantEnabled", "true", "bool", "Requesters can chat with an assistant that knows their own requests and approvals and answers questions about them."),
+        Setting("Ai.AdminAssistantEnabled", "true", "bool", "Admins can chat with an assistant that knows the whole help desk, explains what is going on and sends them to the right screen. It only reads."),
     ];
 
     private static SubCategory Sub(

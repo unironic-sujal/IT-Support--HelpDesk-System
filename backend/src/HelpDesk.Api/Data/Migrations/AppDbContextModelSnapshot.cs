@@ -282,6 +282,14 @@ namespace HelpDesk.Api.Data.Migrations
                             UpdatedAt = new DateTimeOffset(new DateTime(2026, 11, 25, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Value = "true",
                             ValueType = "bool"
+                        },
+                        new
+                        {
+                            Key = "Ai.AdminAssistantEnabled",
+                            Description = "Admins can chat with an assistant that knows the whole help desk, explains what is going on and sends them to the right screen. It only reads.",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 11, 25, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Value = "true",
+                            ValueType = "bool"
                         });
                 });
 

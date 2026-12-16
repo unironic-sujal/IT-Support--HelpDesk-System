@@ -41,6 +41,12 @@ public sealed partial class AiRedactionSession
         }
     }
 
+    /// <summary>
+    /// The placeholder for one value, made on demand and the same every time. It is for the people an assistant talks about, so even a name
+    /// too short for the text matching to find still never reaches a model, and <see cref="Restore"/> gives the name back.
+    /// </summary>
+    public string PlaceholderFor(string kind, string original) => Placeholder(kind, original);
+
     /// <summary>How many different values have been replaced so far.</summary>
     public int Count => originalByPlaceholder.Count;
 

@@ -82,7 +82,7 @@ public sealed record ReplyDraftDto(string? Hint);
 public sealed record ReplyDraftAnswerDto(string Text, string Source, string Label, long InteractionId);
 
 /// <summary>Which AI features are switched on, so the screens only offer the ones that work.</summary>
-public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion, bool Workbench, bool Digest, bool Assistant, bool RequesterAssistant);
+public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion, bool Workbench, bool Digest, bool Assistant, bool RequesterAssistant, bool AdminAssistant);
 
 /// <summary>
 /// One Assignee as the suggestion ranks them. Rank 1 is the best fit. IsRecommended marks the pick: only an available Assignee who
@@ -126,6 +126,28 @@ public sealed record AssistantMessageDto(bool FromUser, string Text);
 /// minutes, so "today" means their day. The last message is the question.
 /// </summary>
 public sealed record AssistantAskDto(IReadOnlyList<AssistantMessageDto> Messages, int UtcOffsetMinutes = 0);
+
+/// <summary>
+/// Where an answer of the Admin's assistant sends the Admin: a label, the path of the screen and what narrows it, ready for the router.
+/// The code built it from fixed screens and values, never from text a model wrote.
+/// </summary>
+public sealed record AdminLinkDto(string Label, string Path, IReadOnlyDictionary<string, string> Query);
+
+/// <summary>
+/// The Admin assistant's answer: the same as everyone's, and the screens worth opening and what was looked at to answer (for example
+/// "overdue requests, workload of the Assignees"), so the Admin can see where the answer came from.
+/// </summary>
+public sealed record AdminAssistantAnswerDto(
+    string Text,
+    IReadOnlyList<AssistantRequestCardDto> Requests,
+    IReadOnlyList<AdminLinkDto> Links,
+    IReadOnlyList<string> Checked,
+    string Source,
+    string Label,
+    bool OnTopic);
+
+/// <summary>One thing the help desk's own rules found that needs the Admin's attention. Severity is "high", "medium" or "info".</summary>
+public sealed record AdminAttentionDto(string Severity, string Text, AdminLinkDto? Link);
 
 /// <summary>A request an answer is about, as the help desk has it (never as the model wrote it), so a card can be shown and opened.</summary>
 public sealed record AssistantRequestCardDto(int Id, string Reference, string Title, string Status, string Priority, string Sla, string DueText);

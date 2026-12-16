@@ -48,6 +48,9 @@ public sealed class RuleBasedAiProvider : IAiProvider
     public Task<AssistantTurn> AssistRequesterAsync(RequesterAssistRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(RequesterAssistantRules.Answer(request));
 
+    public Task<AdminTurn> AssistAdminAsync(AdminAssistRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(AdminAssistantRules.Answer(request));
+
     public Task<UrgencyCues> ReadUrgencyAsync(UrgencyRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(UrgencyKeywords.Read(request.Text));
 

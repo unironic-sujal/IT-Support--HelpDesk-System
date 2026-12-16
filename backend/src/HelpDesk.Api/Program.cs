@@ -53,6 +53,8 @@ builder.Services.AddScoped<IThreadAssistService, ThreadAssistService>();
 builder.Services.AddScoped<IDigestService, DigestService>();
 builder.Services.AddScoped<IAssistantService, AssistantService>();
 builder.Services.AddScoped<IRequesterAssistantService, RequesterAssistantService>();
+builder.Services.AddScoped<AdminAssistantTools>();
+builder.Services.AddScoped<IAdminAssistantService, AdminAssistantService>();
 builder.Services.AddSingleton<IAiFeatures, AiFeatures>();
 builder.Services.AddScoped<IUserAdminService, UserAdminService>();
 builder.Services.AddHostedService<ReminderWorker>();
