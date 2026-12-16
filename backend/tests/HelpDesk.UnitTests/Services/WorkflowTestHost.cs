@@ -82,6 +82,7 @@ public sealed class WorkflowTestHost
         Storage = new InMemoryStorage();
         Attachments = new AttachmentService(db, Storage, settings, clock, NullLogger<AttachmentService>.Instance);
         Reminders = new ApprovalReminderService(db, settings, clock, notifier, NullLogger<ApprovalReminderService>.Instance);
+        ReplyReminders = new ReplyReminderService(db, settings, clock, notifier, NullLogger<ReplyReminderService>.Instance);
     }
 
     public AppDbContext Db { get; }
@@ -104,6 +105,8 @@ public sealed class WorkflowTestHost
     public RatingService Ratings { get; }
 
     public ApprovalReminderService Reminders { get; }
+
+    public ReplyReminderService ReplyReminders { get; }
 
     public ReportService Reports { get; }
 
@@ -146,6 +149,7 @@ public sealed class WorkflowTestHost
         settings.Setup(s => s.GetBool(SettingKeys.AiDigestEnabled)).Returns(true);
         settings.Setup(s => s.GetInt(SettingKeys.SlaAtRiskPercent)).Returns(80);
         settings.Setup(s => s.GetInt(SettingKeys.ApprovalReminderAfterWorkingDays)).Returns(2);
+        settings.Setup(s => s.GetInt(SettingKeys.ReplyReminderAfterWorkingDays)).Returns(2);
         settings.Setup(s => s.GetInt(SettingKeys.ReportsVpnExpiringSoonDays)).Returns(14);
         settings.Setup(s => s.GetInt(SettingKeys.UploadMaxFileSizeBytes)).Returns(5 * 1024 * 1024);
         settings.Setup(s => s.GetInt(SettingKeys.UploadMaxFilesPerRequest)).Returns(5);

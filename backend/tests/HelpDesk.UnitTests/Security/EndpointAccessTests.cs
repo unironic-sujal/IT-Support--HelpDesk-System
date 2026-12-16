@@ -80,6 +80,7 @@ public class EndpointAccessTests
         "POST /api/requests/{requestId:int}/attachments => signed-in",
         "POST /api/test/reminders/run => anonymous [test only]",
         "POST /api/test/requests/{requestId:int}/backdate-approval => anonymous [test only]",
+        "POST /api/test/requests/{requestId:int}/backdate-hold => anonymous [test only]",
         "POST /api/test/reset => anonymous [test only]",
         "PUT /api/admin/catalog/category => role Admin",
         "PUT /api/admin/catalog/sub-categories/{id:int} => role Admin",
