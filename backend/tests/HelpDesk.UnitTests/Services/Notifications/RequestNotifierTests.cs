@@ -115,9 +115,56 @@ public class RequestNotifierTests
             new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, HoldReason.Information, "Which laptop model is it?", null),
             default);
 
-        var email = To(host, Ravi, "StatusChanged").Single().Message;
+        var email = To(host, Ravi, "ReplyNeeded").Single().Message;
         Assert.Contains("Which laptop model is it?", email.HtmlBody);
         Assert.Contains("Blocked / Waiting (Information)", email.HtmlBody);
+        Assert.Contains($"https://helpdesk.test/requests/{id}", email.HtmlBody);
+    }
+
+    [Fact]
+    public async Task A_hold_for_information_tells_the_requester_plainly_that_support_needs_a_reply()
+    {
+        var host = await CreateAsync();
+        var id = await RaiseLinkedAsync(host);
+        await host.StartAsync(id);
+        host.Outbox.Sent.Clear();
+
+        await host.Workflow.ChangeStatusAsync(
+            Sam,
+            Roles.Assignee,
+            id,
+            new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, HoldReason.Information, "Which laptop model is it?", null),
+            default);
+
+        var email = To(host, Ravi, "ReplyNeeded").Single().Message;
+        Assert.Contains("Support needs your reply", email.Subject);
+        Assert.DoesNotContain("Status changed", email.Subject);
+        Assert.Empty(To(host, Ravi, "StatusChanged"));
+        var bell = await host.Db.Notifications.SingleAsync(item => item.UserId == Ravi && item.Type == "ReplyNeeded");
+        Assert.Equal("Support is waiting for your reply", bell.Title);
+        Assert.Equal(id, bell.RequestId);
+    }
+
+    [Theory]
+    [InlineData(HoldReason.Approval)]
+    [InlineData(HoldReason.ThirdParty)]
+    public async Task A_hold_for_another_reason_stays_a_routine_status_change(HoldReason reason)
+    {
+        var host = await CreateAsync();
+        var id = await RaiseLinkedAsync(host);
+        await host.StartAsync(id);
+        host.Outbox.Sent.Clear();
+
+        var response = await host.Workflow.ChangeStatusAsync(
+            Sam,
+            Roles.Assignee,
+            id,
+            new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, reason, "Waiting on someone else.", null),
+            default);
+
+        Assert.NotNull(response);
+        Assert.Empty(To(host, Ravi, "ReplyNeeded"));
+        Assert.Contains("Status changed to", To(host, Ravi, "StatusChanged").Single().Message.Subject);
     }
 
     [Fact]
