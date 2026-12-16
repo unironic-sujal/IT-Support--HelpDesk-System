@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { CatalogService } from '../core/api/catalog.service';
@@ -7,6 +7,9 @@ import { AllRequestItem, AllRequestsFilters, PagedResult } from '../core/api/req
 import { RequestsService } from '../core/api/requests.service';
 import { RoutingService } from '../core/api/routing.service';
 import { AllRequestsPage } from './all-requests-page';
+
+/** A route whose query parameters are these, as the page reads them at the start and follows them after. */
+const routeWith = (params: Record<string, string>) => ({ snapshot: { queryParamMap: convertToParamMap(params) }, queryParamMap: of(convertToParamMap(params)) });
 
 const row = (over: Partial<AllRequestItem>): AllRequestItem => ({
   id: 1,
@@ -93,7 +96,7 @@ describe('AllRequestsPage', () => {
   });
 
   it('selects the Open tab, once, when the Dashboard links to the Open view', async () => {
-    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { queryParamMap: convertToParamMap({ view: 'Open' }) } } });
+    TestBed.overrideProvider(ActivatedRoute, { useValue: routeWith({ view: 'Open' }) });
     const { element } = await render();
 
     expect(all(element, 'all-requests-tab-open-btn')).toHaveLength(1);
@@ -121,7 +124,7 @@ describe('AllRequestsPage', () => {
   });
 
   it('shows a tab for a view the Dashboard links to, only while that view is selected', async () => {
-    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { queryParamMap: convertToParamMap({ view: 'AtRisk' }) } } });
+    TestBed.overrideProvider(ActivatedRoute, { useValue: routeWith({ view: 'AtRisk' }) });
     const { element } = await render();
 
     expect(all(element, 'all-requests-tab-at-risk-btn')[0].textContent).toContain('At risk (3)');
@@ -142,5 +145,30 @@ describe('AllRequestsPage', () => {
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(getAll).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'All', assigneeId: 5 }));
+  });
+
+  it('follows a link to the page it is already on, such as one from the assistant', async () => {
+    const { fixture, element, getAll } = await render();
+    const calls = getAll.mock.calls.length;
+
+    await TestBed.inject(Router).navigateByUrl('/?view=Overdue&priority=High');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(getAll).toHaveBeenCalledTimes(calls + 1);
+    expect(getAll).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'Overdue', priority: 'High', page: 1 }));
+    expect(all(element, 'all-requests-tab-overdue-btn')[0].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('does not load the list twice for a filter the Admin chose, once the URL has caught up', async () => {
+    const { fixture, element, getAll } = await render();
+    const calls = getAll.mock.calls.length;
+
+    element.querySelector<HTMLElement>('[data-testid="all-requests-tab-open-btn"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(getAll).toHaveBeenCalledTimes(calls + 1);
+    expect(TestBed.inject(Router).url).toBe('/?view=Open');
   });
 });

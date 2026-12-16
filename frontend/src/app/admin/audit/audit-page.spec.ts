@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuditFilters, AuditLogEntry, auditActionLabel, auditTarget, hasAuditFilters, DEFAULT_AUDIT_FILTERS } from '../../core/api/audit.models';
@@ -254,5 +254,42 @@ describe('audit models', () => {
     expect(hasAuditFilters(DEFAULT_AUDIT_FILTERS)).toBe(false);
     expect(hasAuditFilters({ ...DEFAULT_AUDIT_FILTERS, search: '  ' })).toBe(false);
     expect(hasAuditFilters({ ...DEFAULT_AUDIT_FILTERS, from: '2026-12-01' })).toBe(true);
+  });
+});
+
+describe('AuditPage and the URL', () => {
+  it('opens already narrowed when the URL has an action', async () => {
+    const params = convertToParamMap({ action: 'UserDeactivated', from: '2026-12-01' });
+    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { queryParamMap: params }, queryParamMap: of(params) } });
+    const { fixture, element, service } = setup();
+    await settle(fixture);
+
+    expect(service.list).toHaveBeenCalledTimes(1);
+    expect(service.list).toHaveBeenCalledWith(expect.objectContaining({ action: 'UserDeactivated', from: '2026-12-01', page: 1 }));
+    expect(find(element, 'audit-clear-btn')).not.toBeNull();
+  });
+
+  it('follows a link to the page it is already on, such as one from the assistant', async () => {
+    const { fixture, service } = setup();
+    await settle(fixture);
+    const calls = service.list.mock.calls.length;
+
+    await TestBed.inject(Router).navigateByUrl('/?action=PasswordSet');
+    await settle(fixture);
+
+    expect(service.list).toHaveBeenCalledTimes(calls + 1);
+    expect(service.list).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'PasswordSet' }));
+  });
+
+  it('writes a chosen filter to the URL and does not load the log twice for it', async () => {
+    const { fixture, element, service } = setup();
+    await settle(fixture);
+    const calls = service.list.mock.calls.length;
+
+    type(find(element, 'audit-action-select') as HTMLSelectElement, 'PasswordSet', 'change');
+    await settle(fixture);
+
+    expect(TestBed.inject(Router).url).toBe('/?action=PasswordSet');
+    expect(service.list).toHaveBeenCalledTimes(calls + 1);
   });
 });

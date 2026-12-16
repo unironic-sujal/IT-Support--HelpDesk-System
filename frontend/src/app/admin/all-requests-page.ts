@@ -115,6 +115,15 @@ export class AllRequestsPage {
       )
       .subscribe();
 
+    // A link to this page from the page itself (the assistant's, for one) changes the URL and not the page, so the filters follow the URL.
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const fromUrl = allFiltersFromParams(params);
+      if (JSON.stringify(allParamsFromFilters(fromUrl)) !== JSON.stringify(allParamsFromFilters(this.filters()))) {
+        this.filters.set(fromUrl);
+        this.load$.next(fromUrl);
+      }
+    });
+
     this.catalog.getSubCategoryFilterOptions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (items) => this.subCategories.set(items), error: () => undefined });
     this.routingService.get().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (routing) => this.assignees.set(routing.assignees), error: () => undefined });
     this.requestsService.getAllSummary().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (counts) => this.summary.set(counts), error: () => undefined });
