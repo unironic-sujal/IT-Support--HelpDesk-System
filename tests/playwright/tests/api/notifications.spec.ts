@@ -76,6 +76,24 @@ test.describe('The notification bell: who is told', () => {
     expect(lines.map((item) => item.title)).toEqual(['The status of a request changed', 'Your request was resolved']);
   });
 
+  test('a question from support tells the Requester that support is waiting for a reply', async ({ request }) => {
+    const scenario = await raiseAssigned(request, '10.105.82');
+    expect((await changeStatus(request, scenario.assignee, scenario.id, { toStatus: 'InProgress' })).status()).toBe(200);
+
+    const asked = await changeStatus(request, scenario.assignee, scenario.id, {
+      toStatus: 'BlockedWaitingForApproval',
+      holdReason: 'Information',
+      comment: 'Which laptop model is it?',
+    });
+    expect(asked.status(), await asked.text()).toBe(200);
+
+    const lines = await about(request, scenario.requester, scenario.id);
+    const needed = lines.filter((item) => item.type === 'ReplyNeeded');
+    expect(needed).toHaveLength(1);
+    expect(needed[0]).toMatchObject({ title: 'Support is waiting for your reply', requestId: scenario.id, isRead: false });
+    expect(lines.filter((item) => item.type === 'StatusChanged')).toHaveLength(1);
+  });
+
   test('comments tell the other side, an internal note never tells the Requester', async ({ request }) => {
     const scenario = await raiseAssigned(request, '10.105.62');
 
