@@ -127,7 +127,7 @@ export class NewRequestPage {
   }
 
   /**
-   * The chat is where a Requester starts, unless they came with a sub-category already chosen (a quick-start launcher) or asked
+   * The chat is where a Requester starts, unless they came with a sub-category already chosen (a link from the trends panel) or asked
    * for the form. A failure to learn whether the assistant is on is not shown: the form always works.
    */
   private chooseStartingMode(): void {
