@@ -19,7 +19,8 @@ test.describe('login', () => {
     const body = await response.json();
     expect(body.accessToken).toBeTruthy();
     expect(body.user).toMatchObject({ email: users.requester.email, role: 'Requester' });
-    expect(JSON.stringify(body).toLowerCase()).not.toContain('password');
+    expect(body.user.mustChangePassword).toBe(false);
+    expect(JSON.stringify(body).replace('mustChangePassword', '').toLowerCase()).not.toContain('password');
   });
 
   test('gives the same generic 401 for a wrong password and an unknown email', async ({ request }) => {

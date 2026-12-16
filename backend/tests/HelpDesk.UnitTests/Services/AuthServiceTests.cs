@@ -1,4 +1,5 @@
 using System.Text.Json;
+using FluentValidation;
 using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Constants;
@@ -9,6 +10,7 @@ using HelpDesk.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Xunit;
 
 namespace HelpDesk.UnitTests.Services;
@@ -18,7 +20,15 @@ public class AuthServiceTests
     private const string Password = "Test_Pass_1!";
     private const string Email = "ravi@helpdesk.local";
 
+    private sealed record Rig(IAuthService Auth, UserManager<ApplicationUser> Users, AppDbContext Db);
+
     private static async Task<(IAuthService Auth, UserManager<ApplicationUser> Users)> CreateAsync()
+    {
+        var rig = await CreateRigAsync();
+        return (rig.Auth, rig.Users);
+    }
+
+    private static async Task<Rig> CreateRigAsync()
     {
         var databaseName = Guid.NewGuid().ToString();
         var services = new ServiceCollection();
@@ -35,12 +45,13 @@ public class AuthServiceTests
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync();
         await scope.ServiceProvider.GetRequiredService<ISettingsService>().LoadAsync();
 
-        return (
+        return new Rig(
             scope.ServiceProvider.GetRequiredService<IAuthService>(),
-            scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>());
+            scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
+            scope.ServiceProvider.GetRequiredService<AppDbContext>());
     }
 
-    private static async Task CreateUserAsync(UserManager<ApplicationUser> users, bool active = true)
+    private static async Task CreateUserAsync(UserManager<ApplicationUser> users, bool active = true, bool mustChangePassword = false)
     {
         var user = new ApplicationUser
         {
@@ -48,6 +59,7 @@ public class AuthServiceTests
             Email = Email,
             FullName = "Ravi Requester",
             IsActive = active,
+            MustChangePassword = mustChangePassword,
             CreatedAt = DateTimeOffset.UtcNow,
         };
         Assert.True((await users.CreateAsync(user, Password)).Succeeded);
@@ -67,7 +79,8 @@ public class AuthServiceTests
 
         Assert.False(string.IsNullOrWhiteSpace(response.AccessToken));
         Assert.Equal("Requester", response.User.Role);
-        Assert.DoesNotContain("assword", JsonSerializer.Serialize(response));
+        Assert.DoesNotContain("assword", JsonSerializer.Serialize(response).Replace("MustChangePassword", string.Empty, StringComparison.Ordinal));
+        Assert.False(response.User.MustChangePassword);
     }
 
     [Theory]
@@ -127,5 +140,149 @@ public class AuthServiceTests
         {
             await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(auth, Email, "Wrong_Pass_1!"));
         }
+    }
+
+    private const string NewPassword = "Fresh_Pass_2@";
+
+    private static Task<LoginResponse> ChangeAsync(Rig rig, int userId, string current, string next) =>
+        rig.Auth.ChangePasswordAsync(userId, new ChangePasswordRequest(current, next), CancellationToken.None);
+
+    private static async Task<ApplicationUser> UserAsync(Rig rig) => (await rig.Users.FindByEmailAsync(Email))!;
+
+    [Fact]
+    public async Task Signing_in_with_a_password_an_Admin_chose_says_so_in_the_answer_and_in_the_profile()
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users, mustChangePassword: true);
+
+        var response = await LoginAsync(rig.Auth, Email, Password);
+
+        Assert.True(response.User.MustChangePassword);
+        Assert.True((await rig.Auth.GetProfileAsync(response.User.Id, "Requester", CancellationToken.None)).MustChangePassword);
+    }
+
+    [Fact]
+    public async Task Choosing_a_password_replaces_it_clears_the_flag_and_answers_with_a_fresh_token()
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users, mustChangePassword: true);
+        var user = await UserAsync(rig);
+        var stampBefore = user.SecurityStamp;
+
+        var response = await ChangeAsync(rig, user.Id, Password, NewPassword);
+
+        Assert.False(response.User.MustChangePassword);
+        Assert.False(string.IsNullOrWhiteSpace(response.AccessToken));
+        var stored = await UserAsync(rig);
+        Assert.False(stored.MustChangePassword);
+        Assert.NotNull(stored.UpdatedAt);
+        Assert.NotEqual(stampBefore, stored.SecurityStamp);
+        var token = new JsonWebTokenHandler().ReadJsonWebToken(response.AccessToken);
+        Assert.Equal(stored.SecurityStamp, token.GetClaim(AppClaims.SecurityStamp).Value);
+        await LoginAsync(rig.Auth, Email, NewPassword);
+        await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, Email, Password));
+    }
+
+    [Theory]
+    [InlineData(true, "Chose their own password in place of the one an Admin set.")]
+    [InlineData(false, "Changed their own password.")]
+    public async Task Choosing_a_password_leaves_one_audit_line_and_never_the_password(bool wasTemporary, string detail)
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users, mustChangePassword: wasTemporary);
+        var user = await UserAsync(rig);
+
+        await ChangeAsync(rig, user.Id, Password, NewPassword);
+
+        var entry = Assert.Single(await rig.Db.AuditEntries.ToListAsync());
+        Assert.Equal((AuditActions.PasswordChanged, user.Id, user.Id, detail), (entry.Action, entry.ActorId, entry.TargetUserId, entry.Detail));
+        Assert.DoesNotContain(NewPassword, entry.Detail);
+        Assert.DoesNotContain(Password, entry.Detail);
+    }
+
+    [Fact]
+    public async Task A_wrong_current_password_changes_nothing_and_counts_toward_the_lock()
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users, mustChangePassword: true);
+        var user = await UserAsync(rig);
+
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            var refused = await Assert.ThrowsAsync<ValidationException>(() => ChangeAsync(rig, user.Id, "Wrong_Pass_1!", NewPassword));
+            Assert.Equal("currentPassword", char.ToLowerInvariant(refused.Errors.Single().PropertyName[0]) + refused.Errors.Single().PropertyName[1..]);
+        }
+
+        var locked = await Assert.ThrowsAsync<ForbiddenException>(() => ChangeAsync(rig, user.Id, "Wrong_Pass_1!", NewPassword));
+        Assert.Contains("locked", locked.Message);
+        await Assert.ThrowsAsync<ForbiddenException>(() => ChangeAsync(rig, user.Id, Password, NewPassword));
+
+        var stored = await UserAsync(rig);
+        Assert.True(stored.MustChangePassword);
+        Assert.True(await rig.Users.CheckPasswordAsync(stored, Password));
+        Assert.Empty(rig.Db.AuditEntries);
+    }
+
+    [Fact]
+    public async Task The_right_current_password_resets_the_failed_count()
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users);
+        var user = await UserAsync(rig);
+
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            await Assert.ThrowsAsync<ValidationException>(() => ChangeAsync(rig, user.Id, "Wrong_Pass_1!", NewPassword));
+        }
+
+        await ChangeAsync(rig, user.Id, Password, NewPassword);
+
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, Email, "Wrong_Pass_1!"));
+        }
+    }
+
+    [Fact]
+    public async Task A_new_password_the_rules_refuse_changes_nothing()
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users, mustChangePassword: true);
+        var user = await UserAsync(rig);
+
+        var refused = await Assert.ThrowsAsync<ValidationException>(() => ChangeAsync(rig, user.Id, Password, "short"));
+
+        Assert.Equal("NewPassword", refused.Errors.Single().PropertyName, ignoreCase: true);
+        var stored = await UserAsync(rig);
+        Assert.True(stored.MustChangePassword);
+        Assert.True(await rig.Users.CheckPasswordAsync(stored, Password));
+        Assert.Empty(rig.Db.AuditEntries);
+    }
+
+    [Fact]
+    public async Task An_inactive_or_unknown_account_cannot_choose_a_password()
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users, active: false);
+        var user = await UserAsync(rig);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() => ChangeAsync(rig, user.Id, Password, NewPassword));
+        await Assert.ThrowsAsync<UnauthorizedException>(() => ChangeAsync(rig, 9999, Password, NewPassword));
+    }
+
+    [Fact]
+    public async Task Signing_out_remembers_the_token_until_it_would_expire_anyway_and_forgets_older_ones()
+    {
+        var rig = await CreateRigAsync();
+        rig.Db.RevokedTokens.Add(new RevokedToken { TokenId = "old", ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-5) });
+        await rig.Db.SaveChangesAsync();
+        var expires = DateTimeOffset.UtcNow.AddMinutes(30);
+
+        await rig.Auth.LogoutAsync("tok-1", expires, CancellationToken.None);
+        await rig.Auth.LogoutAsync("tok-1", expires, CancellationToken.None);
+
+        var row = Assert.Single(await rig.Db.RevokedTokens.ToListAsync());
+        Assert.Equal("tok-1", row.TokenId);
+        Assert.True(row.ExpiresAt >= expires);
     }
 }

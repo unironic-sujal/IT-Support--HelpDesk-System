@@ -16,6 +16,7 @@ interface UserView {
   isLocked: boolean;
   failedAttempts: number;
   maxFailedAttempts: number;
+  mustChangePassword: boolean;
 }
 
 const run = Date.now().toString(36);
@@ -35,6 +36,19 @@ async function create(request: APIRequestContext, overrides: Record<string, unkn
 
 const login = (request: APIRequestContext, email: string, password: string, ip: string) =>
   request.post(`${apiUrl}/api/auth/login`, { data: { email, password }, headers: { 'X-Forwarded-For': ip } });
+
+/** A first password is only for the first sign-in: this signs in with it and chooses a password of the person's own, as they would. */
+async function settle(request: APIRequestContext, email: string, first: string, ip: string): Promise<{ token: string; password: string }> {
+  const own = 'Mine_Pass_2@x';
+  const signedIn = await login(request, email, first, ip);
+  expect(signedIn.status()).toBe(200);
+  const changed = await request.post(`${apiUrl}/api/auth/change-password`, {
+    headers: { ...bearer((await signedIn.json()).accessToken), 'X-Forwarded-For': ip },
+    data: { currentPassword: first, newPassword: own },
+  });
+  expect(changed.status(), await changed.text()).toBe(200);
+  return { token: (await changed.json()).accessToken, password: own };
+}
 
 const update = (request: APIRequestContext, user: UserView, overrides: Record<string, unknown> = {}) =>
   request.put(`${base}/${user.id}`, {
@@ -79,12 +93,13 @@ test.describe('Admin user management', () => {
   test('creates a user who can sign in with the first password, and never sends a password back', async ({ request }) => {
     const { user, email, password } = await create(request, { fullName: 'Tess Newcomer', department: 'Finance', role: 'Assignee' });
 
-    expect(user).toMatchObject({ fullName: 'Tess Newcomer', role: 'Assignee', department: 'Finance', isActive: true, isLocked: false });
-    expect(JSON.stringify(user).toLowerCase()).not.toContain('password');
+    expect(user).toMatchObject({ fullName: 'Tess Newcomer', role: 'Assignee', department: 'Finance', isActive: true, isLocked: false, mustChangePassword: true });
+    expect(JSON.stringify(user)).not.toContain(password);
+    expect(JSON.stringify(user).toLowerCase()).not.toContain('hash');
 
     const response = await login(request, email, password, '10.102.2.1');
     expect(response.status()).toBe(200);
-    expect((await response.json()).user.role).toBe('Assignee');
+    expect((await response.json()).user).toMatchObject({ role: 'Assignee', mustChangePassword: true });
 
     const fetched = await request.get(`${base}/${user.id}`, { headers: admin });
     expect(JSON.stringify(await fetched.json()).toLowerCase()).not.toContain('hash');
@@ -177,8 +192,8 @@ test.describe('Admin user management', () => {
   });
 
   test('a deactivated user cannot sign in, loses a live session at once, and keeps their requests', async ({ request }) => {
-    const { user, email, password } = await create(request, { reportingManagerId: null });
-    const token = await loginAs(request, { email, password }, '10.102.3.1');
+    const { user, email, password: first } = await create(request, { reportingManagerId: null });
+    const { token, password } = await settle(request, email, first, '10.102.3.1');
     const raised = await request.post(`${apiUrl}/api/requests`, { headers: bearer(token), data: validHardwareRequest(`Left behind ${run}`) });
     expect(raised.status()).toBe(201);
     const requestId = (await raised.json()).id as number;
@@ -199,8 +214,8 @@ test.describe('Admin user management', () => {
   });
 
   test('a role change takes effect on a live session at once', async ({ request }) => {
-    const { user, email, password } = await create(request);
-    const token = await loginAs(request, { email, password }, '10.102.4.1');
+    const { user, email, password: first } = await create(request);
+    const { token, password } = await settle(request, email, first, '10.102.4.1');
     expect((await request.get(`${apiUrl}/api/requests/mine`, { headers: bearer(token) })).status()).toBe(200);
 
     expect((await update(request, user, { role: 'Assignee' })).status()).toBe(200);
@@ -287,11 +302,13 @@ test.describe('Admin user management', () => {
     const fresh = 'Fresh_Temp_7$x';
     const set = await request.post(`${base}/${user.id}/password`, { headers: admin, data: { newPassword: fresh } });
     expect(set.status()).toBe(200);
-    expect(await set.json()).toMatchObject({ isLocked: false });
+    expect(await set.json()).toMatchObject({ isLocked: false, mustChangePassword: true });
     expect(JSON.stringify(await set.json())).not.toContain(fresh);
 
     expect((await login(request, email, password, '10.102.9.2')).status()).toBe(401);
-    expect((await login(request, email, fresh, '10.102.9.3')).status()).toBe(200);
+    const signedIn = await login(request, email, fresh, '10.102.9.3');
+    expect(signedIn.status()).toBe(200);
+    expect((await signedIn.json()).user.mustChangePassword).toBe(true);
 
     const audit = await (await request.get(`${base}/${user.id}/audit`, { headers: admin })).json();
     expect(JSON.stringify(audit)).not.toContain(fresh);

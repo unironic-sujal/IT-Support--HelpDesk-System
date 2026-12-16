@@ -183,6 +183,15 @@ const rows: Row[] = [
     path: () => '/api/auth/me',
     expected: { anonymous: 401, requester: 200, otherRequester: 200, assignee: 200, otherAssignee: 200, admin: 200 },
   },
+  {
+    // Nothing is filled in, so this changes nothing and counts as no wrong attempt; it only shows who may reach the endpoint.
+    name: 'choose a password with nothing filled in',
+    method: 'POST',
+    path: () => '/api/auth/change-password',
+    body: { currentPassword: '', newPassword: '' },
+    headers: { 'X-Forwarded-For': '10.109.20.250' },
+    expected: { anonymous: 401, requester: 400, otherRequester: 400, assignee: 400, otherAssignee: 400, admin: 400 },
+  },
 ];
 
 for (const row of rows) {
