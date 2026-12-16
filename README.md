@@ -52,8 +52,9 @@ stretch of equal length just before it (`GET /api/admin/reports/volumes` returns
 per day or week that reads with the pointer, with the arrow keys or as a table, and a bar per sub-category.
 Admins also manage people on the Users screen: create a user with a role, department, reporting manager and a first
 password (checked against the password rule, with a generator), edit them, deactivate or reactivate them, unlock a locked
-account and set a temporary password. Nobody is deleted: an inactive person cannot sign in, and a live session ends at
-once, but their requests and history stay. An Admin cannot deactivate or demote themselves, a person who still has open
+account and set a temporary password. A first or temporary password is only for the first sign-in: the person has to
+choose their own before anything else works, and setting one signs them out everywhere else. Nobody is deleted: an
+inactive person cannot sign in, and a live session ends at once, but their requests and history stay. An Admin cannot deactivate or demote themselves, a person who still has open
 requests or an approval waiting for their decision cannot be deactivated or moved to another role, and manager loops are
 refused. Every change is written to an audit trail (who, what, when; never a password), shown in the edit dialog.
 Users and Sub-categories are the two tabs of System Management (menu link "System"). On the Sub-categories tab an Admin
@@ -291,6 +292,16 @@ The screens follow the designs in `docs/designs` (Stitch exports and the design 
   role that may not use the action. A unit test keeps a reviewed list of all endpoints and their access, so adding or
   loosening one fails the build until the list is changed on purpose. The Playwright permission matrix runs every action
   on a request as nobody, the owner, another Requester, the Assignee, another Assignee and an Admin.
+- **Passwords and sessions.** Passwords are stored only as ASP.NET Core Identity hashes. A first password (an Admin
+  creating a person) and a temporary password (an Admin setting one) are only for the first sign-in: until the person
+  chooses their own with `POST /api/auth/change-password`, the API answers 403 with the code `password_change_required` on
+  everything except reading who they are, choosing the password and signing out. The change asks for the current
+  password, and a wrong one counts toward the lockout like a wrong sign-in (5 failures lock the account for 15 minutes; an
+  Admin can unlock it earlier). The audit log records that a person chose a password, never the password. Every token
+  carries the account's security stamp and its own id, and both are checked against the database on every request: a new
+  password (chosen by the person or set by an Admin), a deactivation and a role change end the open sessions at once, and
+  `POST /api/auth/logout` ends that one token (its id is kept only until the token would have expired anyway). The seeded
+  demo accounts are not asked to choose a password, so the demo and the tests can sign in as they are.
 - **API headers.** Every answer carries `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a
   `Permissions-Policy` that switches off camera, microphone, location, payment and USB, cross-origin opener and resource
   policies, and `Cache-Control: no-store`. Answers from the API carry a Content-Security-Policy of `default-src 'none'`.
@@ -435,7 +446,9 @@ The 80% service-layer coverage target is tracked, not enforced.
 - The AI privacy rule rests on pattern-based redaction. It catches emails, web and IP addresses, phone numbers, long
   numbers, asset tags and the names in the user directory, but not a name that is not in the directory or a secret written in
   plain words. The chat tells people what is hidden; it cannot make them careful.
-- Sessions are JWTs that live in the browser; there is no server-side token revocation other than deactivating the user.
+- Sessions are JWTs kept in the browser's session storage. The strict Content-Security-Policy is what keeps a script from
+  reading them; an httpOnly cookie would remove that risk but needs CSRF protection and credentialed CORS between the web
+  app and the API, so it is left out. A locked account does not end sessions that are already open.
 
 ## Documentation
 
