@@ -50,6 +50,24 @@ public class GlobalExceptionHandlerTests
     }
 
     [Fact]
+    public async Task PasswordChangeRequiredException_becomes_403_with_a_code_the_web_app_recognises()
+    {
+        var (status, body) = await HandleAsync(new PasswordChangeRequiredException());
+
+        Assert.Equal(403, status);
+        Assert.Equal("password_change_required", body.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Other_403_answers_carry_no_code()
+    {
+        var (status, body) = await HandleAsync(new ForbiddenException("No."));
+
+        Assert.Equal(403, status);
+        Assert.False(body.TryGetProperty("code", out _));
+    }
+
+    [Fact]
     public async Task Unknown_exception_becomes_500_without_leaking_the_message()
     {
         var (status, body) = await HandleAsync(new InvalidOperationException("secret detail"));

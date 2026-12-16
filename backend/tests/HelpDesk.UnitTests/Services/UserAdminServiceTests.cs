@@ -134,6 +134,18 @@ public class UserAdminServiceTests
     }
 
     [Fact]
+    public async Task A_first_password_is_only_for_the_first_sign_in()
+    {
+        var host = await CreateAsync();
+
+        var created = await host.Service.CreateAsync(host.Admin, NewUser(), default);
+
+        Assert.True(created.MustChangePassword);
+        Assert.True((await host.Users.FindByEmailAsync("tess.new@helpdesk.local"))!.MustChangePassword);
+        Assert.False((await host.Service.GetAsync(host.Ravi, default)).MustChangePassword);
+    }
+
+    [Fact]
     public async Task A_duplicate_email_is_a_conflict_naming_the_email_field_whatever_its_case()
     {
         var host = await CreateAsync();
@@ -365,6 +377,22 @@ public class UserAdminServiceTests
         var entries = await host.Service.GetAuditAsync(host.Ravi, default);
         Assert.All(entries, entry => Assert.DoesNotContain(fresh, entry.Detail ?? string.Empty));
         Assert.Contains(entries, entry => entry.Action == AuditActions.PasswordSet);
+    }
+
+    [Fact]
+    public async Task A_temporary_password_has_to_be_replaced_at_the_next_sign_in_and_ends_the_open_sessions()
+    {
+        var host = await CreateAsync();
+        var stampBefore = (await Users(host, host.Ravi)).SecurityStamp;
+
+        var result = await host.Service.SetPasswordAsync(host.Admin, host.Ravi, new SetPasswordDto("Temp_Pass_9#"), default);
+
+        var stored = await Users(host, host.Ravi);
+        Assert.True(result.MustChangePassword);
+        Assert.True(stored.MustChangePassword);
+        Assert.NotEqual(stampBefore, stored.SecurityStamp);
+        var entries = await host.Service.GetAuditAsync(host.Ravi, default);
+        Assert.Contains(entries, entry => entry.Action == AuditActions.PasswordSet && entry.Detail!.Contains("choose their own", StringComparison.Ordinal));
     }
 
     [Fact]
