@@ -33,6 +33,10 @@ When an approved VPN request is resolved, its expiry date is set from the start 
 An approval nobody has decided after 2 working days (Monday to Friday, both settings in the database) gets one reminder
 email to the approver, sent by a background job that checks every 15 minutes and never sends it twice. The Pending
 Approvals card shows a "Waiting too long" flag from the same moment.
+A question that support asked the Requester and that is still unanswered after 2 working days (setting
+`Reply.ReminderAfterWorkingDays`) gets one reminder, as an email with the question and as a bell line, from the same
+background job. A Requester who has written on the request since the question is not reminded, and a later question on the
+same request is reminded again.
 Files can be attached on the request form and later on the request page (up to 5 files, 5 MB each; PNG, JPG, JPEG, PDF,
 TXT or LOG). The type is checked from the contents in the browser and again on the server, a file name is cleaned of
 path characters, and the bytes are stored outside the web root under a random name in the `uploads` volume, so they
