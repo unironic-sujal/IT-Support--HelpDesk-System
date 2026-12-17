@@ -53,7 +53,9 @@ per day or week that reads with the pointer, with the arrow keys or as a table, 
 Admins also manage people on the Users screen: create a user with a role, department, reporting manager and a first
 password (checked against the password rule, with a generator), edit them, deactivate or reactivate them, unlock a locked
 account and set a temporary password. A first or temporary password is only for the first sign-in: the person has to
-choose their own before anything else works, and setting one signs them out everywhere else. Nobody is deleted: an
+choose their own before anything else works, and setting one signs them out everywhere else. The web app shows a
+"Set a new password" screen at that first sign-in that cannot be skipped (Sign out is the only other way out), the Users
+list marks people who have not chosen one yet, and the key button in the top bar lets anyone change their own password. Nobody is deleted: an
 inactive person cannot sign in, and a live session ends at once, but their requests and history stay. An Admin cannot deactivate or demote themselves, a person who still has open
 requests or an approval waiting for their decision cannot be deactivated or moved to another role, and manager loops are
 refused. Every change is written to an audit trail (who, what, when; never a password), shown in the edit dialog.
