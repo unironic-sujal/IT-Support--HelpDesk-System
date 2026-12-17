@@ -6,6 +6,8 @@ export interface ApiProblem {
   status?: number;
   detail?: string;
   traceId?: string;
+  /** A short code for answers the app reacts to, such as password_change_required. */
+  code?: string;
   errors?: Record<string, string[]>;
 }
 

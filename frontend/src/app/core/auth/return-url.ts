@@ -8,5 +8,5 @@ export function safeReturnUrl(value: string | null | undefined): string | null {
   }
 
   const path = value.split(/[?#]/)[0];
-  return path === '/' || path === '/login' ? null : value;
+  return path === '/' || path === '/login' || path === '/set-password' ? null : value;
 }

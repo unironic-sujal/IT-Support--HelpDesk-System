@@ -42,10 +42,24 @@
             </div>
           </div>
 
-          <button type="button" class="btn-secondary" (click)="logout()" data-testid="app-logout-btn">
-            <app-icon name="logout" [size]="16" class="text-on-surface-variant" />
-            <span class="max-xl:sr-only">Sign out</span>
-          </button>
+          <!-- The key sits against Sign out, so the bar stays as wide as before at the widths the top-bar spec checks. -->
+          <div class="flex items-center">
+            <button
+              type="button"
+              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm text-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
+              (click)="changingPassword.set(true)"
+              aria-label="Change password"
+              title="Change password"
+              data-testid="app-change-password-btn"
+            >
+              <app-icon name="key" [size]="20" />
+            </button>
+
+            <button type="button" class="btn-secondary" (click)="logout()" data-testid="app-logout-btn">
+              <app-icon name="logout" [size]="16" class="text-on-surface-variant" />
+              <span class="max-xl:sr-only">Sign out</span>
+            </button>
+          </div>
         </div>
       }
     </div>
@@ -56,4 +70,8 @@
   </main>
 
   <app-assistant-widget />
+
+  @if (changingPassword()) {
+    <app-change-password-dialog (closed)="changingPassword.set(false)" />
+  }
 </div>
