@@ -1,7 +1,7 @@
 import { APIRequestContext, Page, expect, test } from '@playwright/test';
 import { bearer, loginAs } from '../support/api';
 import { apiUrl, users } from '../support/env';
-import { signInAs } from '../support/session';
+import { signInAs, useOwnClientAddress } from '../support/session';
 
 /** A first password is only for the first sign-in. These tests make their own accounts and never change a seeded one. */
 const run = Date.now().toString(36);
@@ -43,6 +43,7 @@ test.describe('The first sign-in with a password an Admin chose', () => {
     request,
   }) => {
     const person = await makePerson(request, '10.109.30.1');
+    await useOwnClientAddress(page, '10.109.30.9');
 
     await page.goto('/login');
     await loginThroughThePage(page, person.email, first);
@@ -88,6 +89,7 @@ test.describe('The first sign-in with a password an Admin chose', () => {
 
   test('a wrong current password is shown under its field and the person stays on the screen', async ({ page, request }) => {
     const person = await makePerson(request, '10.109.31.1');
+    await useOwnClientAddress(page, '10.109.31.9');
     await signInAs(page, { email: person.email, password: first }, '10.109.31.2');
     await page.goto('/my-requests');
     await expect(page).toHaveURL(/\/set-password/);
@@ -101,6 +103,7 @@ test.describe('The first sign-in with a password an Admin chose', () => {
 
   test('after the page the person wanted, the new password leads back to it', async ({ page, request }) => {
     const person = await makePerson(request, '10.109.32.1');
+    await useOwnClientAddress(page, '10.109.32.9');
 
     await page.goto('/login?returnUrl=%2Frequests%2Fnew');
     await loginThroughThePage(page, person.email, first);
@@ -132,6 +135,7 @@ test.describe('The first sign-in with a password an Admin chose', () => {
 test.describe('Changing your own password later', () => {
   test('anyone can do it from the top bar, stays signed in, and other sessions end', async ({ page, request }) => {
     const person = await makePerson(request, '10.109.34.1');
+    await useOwnClientAddress(page, '10.109.34.9');
     const firstSession = await signIn(request, person.email, first, '10.109.34.2');
     const settled = await (
       await request.post(`${apiUrl}/api/auth/change-password`, {
@@ -171,6 +175,7 @@ test.describe('Changing your own password later', () => {
     await expect(page.getByTestId('change-password-dialog')).toHaveCount(0);
 
     await page.getByTestId('app-change-password-btn').click();
+    await expect(page.getByTestId('change-password-dialog')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('change-password-dialog')).toHaveCount(0);
   });
