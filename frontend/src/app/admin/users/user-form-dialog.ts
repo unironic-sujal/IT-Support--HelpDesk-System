@@ -109,7 +109,7 @@ import { Icon } from '../../shared/ui/icon';
                 </li>
               }
             </ul>
-            <p class="font-body text-body-sm text-on-surface-variant">The password is shown only now. Share it with the person safely; it is never displayed again.</p>
+            <p class="font-body text-body-sm text-on-surface-variant">The password is shown only now. Share it with the person safely; it is never displayed again. They choose their own password when they first sign in.</p>
           }
 
           <label class="flex items-start gap-gutter-sm">

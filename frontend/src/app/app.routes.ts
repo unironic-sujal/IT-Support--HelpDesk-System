@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, landingGuard, roleGuard } from './core/auth/auth.guards';
+import { authGuard, guestGuard, landingGuard, passwordChangeGuard, roleGuard } from './core/auth/auth.guards';
 import { AppShell } from './layout/app-shell';
 
 export const routes: Routes = [
@@ -14,6 +14,12 @@ export const routes: Routes = [
     title: 'Sign in',
     canActivate: [guestGuard],
     loadComponent: () => import('./login/login-page').then((m) => m.LoginPage),
+  },
+  {
+    path: 'set-password',
+    title: 'Set a new password',
+    canActivate: [passwordChangeGuard],
+    loadComponent: () => import('./account/set-password-page').then((m) => m.SetPasswordPage),
   },
   {
     path: '',

@@ -43,7 +43,7 @@ import { Icon } from '../../shared/ui/icon';
             @if (mode() === 'unlock') {
               {{ user().fullName }} is locked after {{ user().maxFailedAttempts }} failed sign-ins. Unlocking lets them sign in at once. You can also give them a new temporary password.
             } @else {
-              Set a temporary password for {{ user().fullName }}. It also unlocks the account if it is locked.
+              Set a temporary password for {{ user().fullName }}. It also unlocks the account if it is locked, and signs them out wherever they are signed in.
             }
           </p>
 
@@ -85,7 +85,7 @@ import { Icon } from '../../shared/ui/icon';
               </li>
             }
           </ul>
-          <p class="font-body text-body-sm text-on-surface-variant">The password is stored hashed and is never shown again. Share it with the person safely.</p>
+          <p class="font-body text-body-sm text-on-surface-variant">The password is stored hashed and is never shown again. Share it with the person safely. They choose their own password the next time they sign in.</p>
 
           <div class="flex flex-wrap justify-end gap-gutter-sm">
             <button type="button" class="btn-ghost" (click)="close()" [disabled]="saving()" data-testid="user-password-cancel-btn">Cancel</button>

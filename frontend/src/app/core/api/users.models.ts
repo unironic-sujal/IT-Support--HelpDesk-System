@@ -19,6 +19,8 @@ export interface UserRecord {
   lockoutEnd: string | null;
   failedAttempts: number;
   maxFailedAttempts: number;
+  /** Still has the first or temporary password an Admin chose. */
+  mustChangePassword?: boolean;
   createdAt: string;
 }
 

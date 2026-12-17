@@ -82,8 +82,16 @@ export class LoginPage {
       .login(this.form.getRawValue())
       .pipe(finalize(() => this.submitting.set(false)))
       .subscribe({
-        next: (user) =>
-          void this.router.navigateByUrl(safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')) ?? this.auth.landingPath(user.role)),
+        next: (user) => {
+          const returnUrl = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
+          if (user.mustChangePassword) {
+            // A first or temporary password: choosing their own comes before anything else, then on to where they were going.
+            void this.router.navigate(['/set-password'], { queryParams: returnUrl ? { returnUrl } : {} });
+            return;
+          }
+
+          void this.router.navigateByUrl(returnUrl ?? this.auth.landingPath(user.role));
+        },
         error: (error: unknown) => {
           const problem = toApiProblem(error);
           const unmatched = applyServerErrors(this.form, problem);

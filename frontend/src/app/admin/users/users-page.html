@@ -84,7 +84,14 @@
                   <td class="table-td whitespace-nowrap">
                     <span class="font-body text-body-md" [class]="user.reportingManagerName ? 'text-on-surface' : 'text-on-surface-variant'" data-testid="users-manager-text">{{ user.reportingManagerName ?? 'None (an Admin approves)' }}</span>
                   </td>
-                  <td class="table-td whitespace-nowrap"><span [class]="statusClass(user)" data-testid="users-status-text">{{ statusText(user) }}</span></td>
+                  <td class="table-td whitespace-nowrap">
+                    <div class="flex flex-col items-start gap-gutter-xs">
+                      <span [class]="statusClass(user)" data-testid="users-status-text">{{ statusText(user) }}</span>
+                      @if (user.mustChangePassword && user.isActive) {
+                        <span class="font-body text-body-sm text-on-surface-variant" data-testid="users-must-change-text">Has not chosen a password yet</span>
+                      }
+                    </div>
+                  </td>
                   <td class="table-td whitespace-nowrap text-right">
                     <div class="inline-flex items-center gap-gutter-sm">
                       @if (user.isLocked && user.isActive) {
