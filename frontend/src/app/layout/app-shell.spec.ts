@@ -58,6 +58,37 @@ describe('AppShell', () => {
     expect(element.querySelector('[data-testid="app-logout-btn"]')).not.toBeNull();
   });
 
+  it('opens the dialog for changing the password from the top bar, and closes it again', async () => {
+    sessionStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        accessToken: 'jwt-token',
+        expiresAtUtc: '2099-01-01T00:00:00Z',
+        user: { id: 3, email: 'ravi@helpdesk.local', fullName: 'Ravi Requester', role: 'Requester' },
+      }),
+    );
+    const element = await render();
+    expect(element.querySelector('[data-testid="change-password-dialog"]')).toBeNull();
+
+    element.querySelector<HTMLElement>('[data-testid="app-change-password-btn"]')!.click();
+    const fixtureElement = element;
+    await Promise.resolve();
+    TestBed.tick();
+
+    expect(fixtureElement.querySelector('[data-testid="change-password-dialog"]')).not.toBeNull();
+
+    fixtureElement.querySelector<HTMLElement>('[data-testid="change-password-close-btn"]')!.click();
+    TestBed.tick();
+
+    expect(fixtureElement.querySelector('[data-testid="change-password-dialog"]')).toBeNull();
+  });
+
+  it('has no button for changing the password when signed out', async () => {
+    const element = await render();
+
+    expect(element.querySelector('[data-testid="app-change-password-btn"]')).toBeNull();
+  });
+
   it('shows Pending Approvals with the count for someone who approves', async () => {
     sessionStorage.setItem(
       SESSION_STORAGE_KEY,
