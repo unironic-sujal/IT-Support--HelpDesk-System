@@ -24,7 +24,7 @@ test.describe('The top bar', () => {
       await openAsBusyAdmin(page, width, `10.105.81.${index + 1}`);
 
       expect(await overflowOf(page)).toEqual({ nav: 0, page: 0 });
-      for (const id of ['nav-dashboard-link', 'nav-all-requests-link', 'nav-assignee-routing-link', 'nav-users-link', 'nav-pending-approvals-link', 'notifications-bell-btn', 'app-logout-btn']) {
+      for (const id of ['nav-dashboard-link', 'nav-all-requests-link', 'nav-assignee-routing-link', 'nav-users-link', 'nav-pending-approvals-link', 'notifications-bell-btn', 'app-change-password-btn', 'app-logout-btn']) {
         await expect(page.getByTestId(id), id).toBeInViewport({ ratio: 1 });
       }
     });

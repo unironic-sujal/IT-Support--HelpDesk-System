@@ -8,7 +8,7 @@ import {
   provideRouter,
 } from '@angular/router';
 import { describe, expect, it } from 'vitest';
-import { authGuard, guestGuard, roleGuard } from './auth.guards';
+import { authGuard, guestGuard, landingGuard, passwordChangeGuard, roleGuard } from './auth.guards';
 import { AuthUser } from './auth.models';
 import { AuthService } from './auth.service';
 
@@ -24,6 +24,7 @@ function outcome(guard: CanActivateFn, user: AuthUser | null, wanted?: { url?: s
         useValue: {
           user: () => user,
           isAuthenticated: () => user !== null,
+          mustChangePassword: () => user?.mustChangePassword === true,
           landingPath: (role: string) => (role === 'Requester' ? '/my-requests' : '/assigned'),
         },
       },
@@ -41,7 +42,33 @@ function outcome(guard: CanActivateFn, user: AuthUser | null, wanted?: { url?: s
   return result instanceof UrlTree ? router.serializeUrl(result) : result;
 }
 
+const mustChoose: AuthUser = { ...requester, mustChangePassword: true };
+
 describe('route guards', () => {
+  it('sends a person who has to choose a password to that screen from every page, remembering the page', () => {
+    expect(outcome(authGuard, mustChoose, { url: '/requests/12' })).toBe('/set-password?returnUrl=%2Frequests%2F12');
+    expect(outcome(authGuard, mustChoose)).toBe('/set-password');
+    expect(outcome(roleGuard('Requester'), mustChoose, { url: '/my-requests' })).toBe('/set-password?returnUrl=%2Fmy-requests');
+    expect(outcome(guestGuard, mustChoose, { returnUrl: '/requests/12' })).toBe('/set-password?returnUrl=%2Frequests%2F12');
+    expect(outcome(landingGuard, mustChoose)).toBe('/set-password');
+  });
+
+  it('never remembers the screen for choosing a password as the page to come back to', () => {
+    expect(outcome(authGuard, mustChoose, { url: '/set-password' })).toBe('/set-password');
+  });
+
+  it('sends everybody else from the root to their landing page, and a signed-out visitor to the login page', () => {
+    expect(outcome(landingGuard, requester)).toBe('/my-requests');
+    expect(outcome(landingGuard, null)).toBe('/login');
+  });
+
+  it('opens the screen for choosing a password only to a person who has to choose one', () => {
+    expect(outcome(passwordChangeGuard, mustChoose)).toBe(true);
+    expect(outcome(passwordChangeGuard, requester)).toBe('/my-requests');
+    expect(outcome(passwordChangeGuard, requester, { returnUrl: '/requests/12' })).toBe('/requests/12');
+    expect(outcome(passwordChangeGuard, null)).toBe('/login');
+  });
+
   it('remembers the page a signed-out visitor wanted, so sign in can go back to it', () => {
     expect(outcome(authGuard, null, { url: '/requests/12' })).toBe('/login?returnUrl=%2Frequests%2F12');
     expect(outcome(roleGuard('Requester'), null, { url: '/requests/12?tab=history' })).toBe('/login?returnUrl=%2Frequests%2F12%3Ftab%3Dhistory');

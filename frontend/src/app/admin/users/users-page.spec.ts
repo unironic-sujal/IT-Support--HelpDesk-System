@@ -25,6 +25,7 @@ const user = (over: Partial<UserRecord>): UserRecord => ({
   lockoutEnd: null,
   failedAttempts: 0,
   maxFailedAttempts: 5,
+  mustChangePassword: false,
   createdAt: '2026-12-01T09:00:00Z',
   ...over,
 });
@@ -82,6 +83,21 @@ function type(input: HTMLInputElement | HTMLSelectElement, value: string, event 
 }
 
 describe('UsersPage', () => {
+  it('marks a person who still has the password an Admin chose, and nobody else', async () => {
+    const { fixture, element } = setup({}, [
+      user({ id: 1 }),
+      user({ id: 2, fullName: 'New Hire', mustChangePassword: true }),
+      user({ id: 3, fullName: 'Gone Hire', mustChangePassword: true, isActive: false }),
+    ]);
+    await settle(fixture);
+
+    const rows = all(element, 'users-row');
+    expect(rows[0].querySelector('[data-testid="users-must-change-text"]')).toBeNull();
+    expect(rows[1].querySelector('[data-testid="users-must-change-text"]')?.textContent).toContain('Has not chosen a password yet');
+    expect(rows[1].querySelector('[data-testid="users-status-text"]')?.textContent).toBe('Active');
+    expect(rows[2].querySelector('[data-testid="users-must-change-text"]')).toBeNull();
+  });
+
   it('lists each person with role, manager and account status, and the counts above', async () => {
     const { fixture, element } = setup();
     await settle(fixture);

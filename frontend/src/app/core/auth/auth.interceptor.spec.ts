@@ -7,13 +7,14 @@ import { authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
 
 describe('authInterceptor', () => {
-  const auth = { token: 'jwt-token', logout: vi.fn() };
+  const auth = { token: 'jwt-token', logout: vi.fn(), requirePasswordChange: vi.fn() };
   const notifier = { show: vi.fn() };
   let http: HttpClient;
   let controller: HttpTestingController;
 
   beforeEach(() => {
     auth.logout.mockClear();
+    auth.requirePasswordChange.mockClear();
     notifier.show.mockClear();
     TestBed.configureTestingModule({
       providers: [
@@ -59,6 +60,38 @@ describe('authInterceptor', () => {
 
     expect(auth.logout).not.toHaveBeenCalled();
     expect(notifier.show).toHaveBeenCalledWith('You are not allowed to do this.');
+  });
+
+  it('sends a person whose account has to choose a password to that screen, without a message', () => {
+    http.get('/api/requests/mine').subscribe({ error: () => undefined });
+
+    controller
+      .expectOne('/api/requests/mine')
+      .flush({ status: 403, code: 'password_change_required' }, { status: 403, statusText: 'Forbidden' });
+
+    expect(auth.requirePasswordChange).toHaveBeenCalled();
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(notifier.show).not.toHaveBeenCalled();
+  });
+
+  it('leaves a refusal of the password change to the form, such as a locked account', () => {
+    http.post('/api/auth/change-password', {}).subscribe({ error: () => undefined });
+
+    controller.expectOne('/api/auth/change-password').flush({ status: 403 }, { status: 403, statusText: 'Forbidden' });
+
+    expect(notifier.show).not.toHaveBeenCalled();
+    expect(auth.requirePasswordChange).not.toHaveBeenCalled();
+  });
+
+  it('does not treat a refused sign-out as an expired session', () => {
+    http.post('/api/auth/logout', null).subscribe({ error: () => undefined });
+
+    const call = controller.expectOne('/api/auth/logout');
+    expect(call.request.headers.get('Authorization')).toBe('Bearer jwt-token');
+    call.flush({}, { status: 401, statusText: 'Unauthorized' });
+
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(notifier.show).not.toHaveBeenCalled();
   });
 
   it('does not treat a wrong password on the login call as an expired session', () => {

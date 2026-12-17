@@ -20,5 +20,7 @@ describe('safeReturnUrl', () => {
     expect(safeReturnUrl('/')).toBeNull();
     expect(safeReturnUrl('/login')).toBeNull();
     expect(safeReturnUrl('/login?reason=expired')).toBeNull();
+    expect(safeReturnUrl('/set-password')).toBeNull();
+    expect(safeReturnUrl('/set-password?returnUrl=%2Fassigned')).toBeNull();
   });
 });
