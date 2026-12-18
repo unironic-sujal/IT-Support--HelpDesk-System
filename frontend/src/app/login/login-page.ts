@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, finalize, map, of } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { safeReturnUrl } from '../core/auth/return-url';
@@ -22,7 +22,7 @@ interface DemoAccount {
 
 @Component({
   selector: 'app-login-page',
-  imports: [Field, Icon, ReactiveFormsModule],
+  imports: [Field, Icon, ReactiveFormsModule, RouterLink],
   templateUrl: './login-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

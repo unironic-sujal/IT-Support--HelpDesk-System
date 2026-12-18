@@ -54,6 +54,16 @@ export class AuthService {
     );
   }
 
+  /** Asks for an emailed link to choose a new password. The API answers the same whether or not the address has an account. */
+  requestPasswordReset(email: string): Observable<void> {
+    return this.http.post<void>(`${environment.apiBaseUrl}/api/auth/forgot-password`, { email });
+  }
+
+  /** Chooses a new password with the token of an emailed link. It ends the account's sessions and does not sign anyone in. */
+  resetPassword(token: string, newPassword: string): Observable<void> {
+    return this.http.post<void>(`${environment.apiBaseUrl}/api/auth/reset-password`, { token, newPassword });
+  }
+
   /**
    * The API said this account has to choose a password (for example from a tab that was open before an Admin set a new one):
    * remember it and go to the screen for it.
