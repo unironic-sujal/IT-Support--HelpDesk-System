@@ -19,12 +19,13 @@ export async function signInAs(
 }
 
 /**
- * Sends the sign-in and the choose-a-password calls that the page makes straight to the API, under a client address of this test's own.
- * Through the web server every page shares one client address, and those two calls count against the same limit of 10 a minute,
- * so a few tests that use them would use up the room the other tests need to sign in through the page.
+ * Sends the sign-in, choose-a-password, forgot-password and reset-password calls that the page makes straight to the API, under a
+ * client address of this test's own. Through the web server every page shares one client address, and sign-in and choosing a password
+ * count against the same limit of 10 a minute (asking for and using a reset link have 5 a minute of their own), so a few tests that
+ * use them would use up the room the other tests need to sign in through the page.
  */
 export async function useOwnClientAddress(page: Page, clientIp: string): Promise<void> {
-  await page.route(/\/api\/auth\/(login|change-password)$/, async (route) => {
+  await page.route(/\/api\/auth\/(login|change-password|forgot-password|reset-password)$/, async (route) => {
     const request = route.request();
     const headers: Record<string, string> = { ...request.headers(), 'x-forwarded-for': clientIp };
     delete headers['host'];
