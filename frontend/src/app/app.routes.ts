@@ -16,6 +16,18 @@ export const routes: Routes = [
     loadComponent: () => import('./login/login-page').then((m) => m.LoginPage),
   },
   {
+    path: 'forgot-password',
+    title: 'Forgot your password',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./account/forgot-password-page').then((m) => m.ForgotPasswordPage),
+  },
+  {
+    path: 'reset-password',
+    title: 'Choose a new password',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./account/reset-password-page').then((m) => m.ResetPasswordPage),
+  },
+  {
     path: 'set-password',
     title: 'Set a new password',
     canActivate: [passwordChangeGuard],

@@ -100,6 +100,10 @@
             </div>
           </app-field>
 
+          <div class="-mt-gutter-xs flex justify-end">
+            <a routerLink="/forgot-password" class="font-label text-label-md text-primary hover:underline" data-testid="login-forgot-link">Forgot your password?</a>
+          </div>
+
           <button type="submit" class="btn-primary mt-gutter-sm w-full py-2.5" [disabled]="submitting()" data-testid="login-submit-btn">
             <span>{{ submitting() ? 'Signing in…' : 'Sign in' }}</span>
             <app-icon name="arrow_forward" [size]="18" class="icon-nudge" />
