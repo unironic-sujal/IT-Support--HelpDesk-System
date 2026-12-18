@@ -35,6 +35,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   UserUnlocked: 'Account unlocked',
   PasswordSet: 'Temporary password set',
   PasswordChanged: 'Password changed by the person',
+  PasswordReset: 'Password reset by email',
   SubCategoryCreated: 'Sub-category added',
   SubCategoryUpdated: 'Sub-category changed',
   SubCategoryDeactivated: 'Sub-category deactivated',

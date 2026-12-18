@@ -12,7 +12,8 @@ public sealed record EmailContent(
     IReadOnlyList<(string Label, string Value)> Facts,
     string ButtonLabel,
     string Link,
-    (string Label, string Text)? Quote = null);
+    (string Label, string Text)? Quote = null,
+    string? Footer = null);
 
 /// <summary>
 /// The one look of every email: a plum header bar, a heading, a few facts, an optional quote and a button
@@ -22,6 +23,9 @@ public sealed record EmailContent(
 public static class EmailTemplate
 {
     private const string Plum = "#5300B7";
+
+    /// <summary>What the foot of an email says when the content has no line of its own.</summary>
+    private const string DefaultFooter = "You need to sign in to see the request.";
 
     public static EmailMessage Render(string to, EmailContent content)
     {
@@ -58,7 +62,7 @@ public static class EmailTemplate
             $"<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\">{facts}</table>" +
             quote +
             $"<p style=\"margin:24px 0 0\"><a href=\"{Encode(content.Link)}\" style=\"display:inline-block;background:{Plum};color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:10px 20px;border-radius:999px\">{Encode(content.ButtonLabel)}</a></p>" +
-            "<p style=\"margin:16px 0 0;font-size:12px;color:#7a7585\">You need to sign in to see the request.</p>" +
+            $"<p style=\"margin:16px 0 0;font-size:12px;color:#7a7585\">{Encode(content.Footer ?? DefaultFooter)}</p>" +
             "</td></tr></table></td></tr></table></body></html>";
     }
 
@@ -76,7 +80,7 @@ public static class EmailTemplate
             text.AppendLine().AppendLine($"{q.Label}:").AppendLine(q.Text);
         }
 
-        text.AppendLine().AppendLine($"{content.ButtonLabel}: {content.Link}").AppendLine("You need to sign in to see the request.");
+        text.AppendLine().AppendLine($"{content.ButtonLabel}: {content.Link}").AppendLine(content.Footer ?? DefaultFooter);
         return text.ToString();
     }
 

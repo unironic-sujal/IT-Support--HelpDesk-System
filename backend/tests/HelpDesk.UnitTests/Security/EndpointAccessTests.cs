@@ -64,8 +64,10 @@ public class EndpointAccessTests
         "POST /api/ai/intake => role Requester",
         "POST /api/ai/requester-assistant => role Requester",
         "POST /api/auth/change-password => signed-in",
+        "POST /api/auth/forgot-password => anonymous",
         "POST /api/auth/login => anonymous",
         "POST /api/auth/logout => signed-in",
+        "POST /api/auth/reset-password => anonymous",
         "POST /api/dev/ai-check => anonymous [dev only]",
         "POST /api/dev/ai-summary => anonymous [dev only]",
         "POST /api/dev/test-email => anonymous [dev only]",
@@ -106,14 +108,14 @@ public class EndpointAccessTests
     }
 
     [Fact]
-    public void Only_sign_in_and_the_status_page_are_open_to_anyone_on_every_deployment()
+    public void Only_sign_in_the_password_reset_and_the_status_page_are_open_to_anyone_on_every_deployment()
     {
         var open = EndpointInventory.Describe()
             .Where(line => line.EndsWith("=> anonymous", StringComparison.Ordinal))
             .ToList();
 
         Assert.Equal(
-            ["GET /api/system/info => anonymous", "POST /api/auth/login => anonymous"],
+            ["GET /api/system/info => anonymous", "POST /api/auth/forgot-password => anonymous", "POST /api/auth/login => anonymous", "POST /api/auth/reset-password => anonymous"],
             open.Order(StringComparer.Ordinal));
     }
 
