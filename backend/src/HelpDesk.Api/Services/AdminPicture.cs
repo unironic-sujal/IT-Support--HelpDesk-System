@@ -218,7 +218,7 @@ public static class AdminPictureLoader
             recent is null ? null : Math.Round(recent.Average, 1),
             recent?.Count ?? 0,
             reopened,
-            audit.Where(item => item.Action is AuditActions.PasswordSet or AuditActions.UserUnlocked).Sum(item => item.Count),
+            audit.Where(item => item.Action is AuditActions.PasswordSet or AuditActions.PasswordReset or AuditActions.UserUnlocked).Sum(item => item.Count),
             audit.Where(item => item.Action == AuditActions.UserDeactivated).Sum(item => item.Count));
     }
 }

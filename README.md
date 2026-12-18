@@ -304,6 +304,17 @@ The screens follow the designs in `docs/designs` (Stitch exports and the design 
   password (chosen by the person or set by an Admin), a deactivation and a role change end the open sessions at once, and
   `POST /api/auth/logout` ends that one token (its id is kept only until the token would have expired anyway). The seeded
   demo accounts are not asked to choose a password, so the demo and the tests can sign in as they are.
+- **Forgotten passwords.** `POST /api/auth/forgot-password` takes an email address and always answers 202, whether or not an
+  active account has that address, so it cannot be used to find out who has one; only an active account is emailed. The
+  email holds a link, `{Notifications__PublicBaseUrl}/reset-password#token=...`, with the token after the `#` so that it
+  never reaches a server log or a Referer header. The token is 32 random bytes, only its SHA-256 is stored
+  (`PasswordResetTokens`), and the link works once, for 30 minutes; a newer link replaces an older one, and asking again
+  within 2 minutes sends nothing new (so an address cannot be flooded). `POST /api/auth/reset-password` takes the token
+  and the new password (the usual rule). A password the rule refuses does not use the link up. Choosing a password this way
+  ends every open session, clears a lockout, clears the first-password flag and leaves one `PasswordReset` line in the audit
+  log (never the password or the token). Asking for a link and using one share their own limit of 5 a minute per client
+  address, apart from the sign-in limit. The 30 minutes, the 2 minutes and the 5 a minute are fixed, not settings. An Admin
+  can still set a temporary password for a person whose mailbox is not available.
 - **API headers.** Every answer carries `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a
   `Permissions-Policy` that switches off camera, microphone, location, payment and USB, cross-origin opener and resource
   policies, and `Cache-Control: no-store`. Answers from the API carry a Content-Security-Policy of `default-src 'none'`.

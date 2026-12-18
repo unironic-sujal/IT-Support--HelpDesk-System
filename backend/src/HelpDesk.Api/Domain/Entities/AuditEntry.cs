@@ -38,6 +38,7 @@ public static class AuditActions
     public const string UserUnlocked = "UserUnlocked";
     public const string PasswordSet = "PasswordSet";
     public const string PasswordChanged = "PasswordChanged";
+    public const string PasswordReset = "PasswordReset";
     public const string SubCategoryCreated = "SubCategoryCreated";
     public const string SubCategoryUpdated = "SubCategoryUpdated";
     public const string SubCategoryDeactivated = "SubCategoryDeactivated";
@@ -49,7 +50,7 @@ public static class AuditActions
 
     public static readonly IReadOnlyList<string> All =
     [
-        UserCreated, UserUpdated, UserDeactivated, UserReactivated, UserUnlocked, PasswordSet, PasswordChanged,
+        UserCreated, UserUpdated, UserDeactivated, UserReactivated, UserUnlocked, PasswordSet, PasswordChanged, PasswordReset,
         SubCategoryCreated, SubCategoryUpdated, SubCategoryDeactivated, SubCategoryReactivated, SubCategoryDeleted,
         CategoryUpdated, CategoryDeactivated, CategoryReactivated,
     ];

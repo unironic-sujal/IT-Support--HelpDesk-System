@@ -14,7 +14,11 @@ public static class SecurityServiceCollectionExtensions
 {
     public const string CorsPolicyName = "frontend";
     public const string LoginRateLimitPolicy = "login";
+    public const string ResetRateLimitPolicy = "reset";
     public const string AiRateLimitPolicy = "ai";
+
+    /// <summary>How many times a minute one client address may ask for a reset link or use one.</summary>
+    public const int ResetRequestsPerMinute = 5;
 
     public static IServiceCollection AddHelpDeskSecurity(this IServiceCollection services, IConfiguration configuration)
     {
@@ -52,6 +56,17 @@ public static class SecurityServiceCollectionExtensions
                     });
             });
 
+            // Asking for a reset link and using one have an allowance of their own, so they neither use up nor are starved by sign-ins.
+            options.AddPolicy(ResetRateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = ResetRequestsPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }));
+
             options.AddPolicy(AiRateLimitPolicy, httpContext =>
             {
                 var limit = httpContext.RequestServices.GetRequiredService<IOptions<AiOptions>>().Value.CheckRateLimitPerMinute;
@@ -82,7 +97,7 @@ public static class SecurityServiceCollectionExtensions
                     {
                         Status = StatusCodes.Status429TooManyRequests,
                         Title = "Too many requests",
-                        Detail = "Too many login attempts. Wait a minute and try again.",
+                        Detail = "Too many attempts. Wait a minute and try again.",
                     },
                 });
             };
