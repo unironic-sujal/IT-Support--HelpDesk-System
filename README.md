@@ -55,7 +55,10 @@ password (checked against the password rule, with a generator), edit them, deact
 account and set a temporary password. A first or temporary password is only for the first sign-in: the person has to
 choose their own before anything else works, and setting one signs them out everywhere else. The web app shows a
 "Set a new password" screen at that first sign-in that cannot be skipped (Sign out is the only other way out), the Users
-list marks people who have not chosen one yet, and the key button in the top bar lets anyone change their own password. Nobody is deleted: an
+list marks people who have not chosen one yet, and the key button in the top bar lets anyone change their own password. Someone who has forgotten
+their password uses "Forgot your password?" on the sign-in page: they type their email and always see "If an account uses it, we have sent a link"
+(the page cannot be used to find out who has an account), and the link in the email opens a screen to choose a new password. The link works once, for 30
+minutes, and a link that is used up, has run out or is not complete says so and offers a new one. Nobody is deleted: an
 inactive person cannot sign in, and a live session ends at once, but their requests and history stay. An Admin cannot deactivate or demote themselves, a person who still has open
 requests or an approval waiting for their decision cannot be deactivated or moved to another role, and manager loops are
 refused. Every change is written to an audit trail (who, what, when; never a password), shown in the edit dialog.
