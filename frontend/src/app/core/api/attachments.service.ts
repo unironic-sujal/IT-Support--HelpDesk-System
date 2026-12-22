@@ -45,6 +45,11 @@ export class AttachmentsService {
     return this.http.post<Attachment[]>(`${this.api}/api/requests/${requestId}/attachments`, body);
   }
 
+  /** Deletes the file for good. Whoever added it may, until the request is resolved, and an Admin at any time. */
+  remove(requestId: number, attachmentId: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/api/requests/${requestId}/attachments/${attachmentId}`);
+  }
+
   /** Fetches the file with the signed-in user's token (there is no public link) and hands it to the browser as a download. */
   download(requestId: number, attachment: Attachment): Observable<Blob> {
     return this.http
