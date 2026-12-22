@@ -143,6 +143,21 @@ public class RequestPermissionsTests
         Assert.Equal(allowed, RequestPermissions.CanAttach(status, Ravi, Sam, userId, role));
     }
 
+    [Theory]
+    [InlineData(RequestStatus.InProgress, Ravi, Ravi, Roles.Requester, true)]
+    [InlineData(RequestStatus.Resolved, Ravi, Ravi, Roles.Requester, false)]
+    [InlineData(RequestStatus.InProgress, Sam, Sam, Roles.Assignee, true)]
+    [InlineData(RequestStatus.Resolved, Sam, Sam, Roles.Assignee, false)]
+    [InlineData(RequestStatus.InProgress, Ravi, Sam, Roles.Assignee, false)]
+    [InlineData(RequestStatus.InProgress, Sam, Ravi, Roles.Requester, false)]
+    [InlineData(RequestStatus.InProgress, Ravi, Asha, Roles.Admin, true)]
+    [InlineData(RequestStatus.Resolved, Ravi, Asha, Roles.Admin, true)]
+    [InlineData(RequestStatus.Resolved, Asha, Asha, Roles.Admin, true)]
+    public void A_file_can_be_removed_by_who_added_it_until_the_request_is_resolved_and_by_an_admin_at_any_time(RequestStatus status, int uploadedById, int userId, string role, bool allowed)
+    {
+        Assert.Equal(allowed, RequestPermissions.CanRemoveAttachment(status, uploadedById, userId, role));
+    }
+
     [Fact]
     public void An_approver_reading_someone_elses_request_cannot_add_files()
     {
