@@ -248,6 +248,16 @@ export class RequestDetailPage {
     this.load(this.requestId);
   }
 
+  /** A file was added or removed: the history has a new line for it. */
+  protected reloadHistory(): void {
+    const id = this.requestId;
+    this.requestsService.getHistory(id).subscribe((history) => {
+      if (id === this.requestId) {
+        this.history.set(history);
+      }
+    });
+  }
+
   /** Another request: forget everything about the last one before the new one loads. */
   private open(id: number): void {
     this.requestId = id;

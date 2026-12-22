@@ -387,4 +387,6 @@ export interface Attachment {
   sizeBytes: number;
   uploadedByName: string;
   createdAt: string;
+  /** The server's answer to "may the signed-in person remove this file?", so the screen never repeats the rule. */
+  canRemove: boolean;
 }

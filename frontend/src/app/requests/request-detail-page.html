@@ -246,7 +246,7 @@
           }
         </article>
 
-        <app-attachments-card [requestId]="request.id" [canAttach]="can('Attach')" />
+        <app-attachments-card [requestId]="request.id" [canAttach]="can('Attach')" (changed)="reloadHistory()" />
 
         <app-conversation-panel [request]="request" [refreshKey]="conversationKey()" />
       </div>

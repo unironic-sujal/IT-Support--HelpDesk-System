@@ -5,6 +5,7 @@ import {
   DestroyRef,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -15,12 +16,16 @@ import { Attachment } from '../../core/api/requests.models';
 import { Notifier } from '../../core/ui/notifier';
 import { Icon } from '../../shared/ui/icon';
 import { AttachmentPicker } from './attachment-picker';
+import { AttachmentRemoveDialog } from './attachment-remove-dialog';
 import { formatSize, iconFor } from './attachment-rules';
 
-/** The files on a request, with a download for each (design: request_details) and, for those who may, a way to add more. */
+/**
+ * The files on a request, with a download for each (design: request_details), for those who may a way to add more, and
+ * for each file the server says they may remove, a remove button that asks first.
+ */
 @Component({
   selector: 'app-attachments-card',
-  imports: [AttachmentPicker, DatePipe, Icon],
+  imports: [AttachmentPicker, AttachmentRemoveDialog, DatePipe, Icon],
   template: `
     <article class="card flex flex-col gap-gutter-md p-gutter-xl" data-testid="attachments-card">
       <header class="flex items-center justify-between">
@@ -52,10 +57,10 @@ import { formatSize, iconFor } from './attachment-rules';
       } @else {
         <ul class="grid grid-cols-1 gap-gutter-sm sm:grid-cols-2">
           @for (item of items(); track item.id) {
-            <li data-testid="attachment-item">
+            <li class="flex items-stretch gap-gutter-xs" data-testid="attachment-item">
               <button
                 type="button"
-                class="flex w-full items-center justify-between gap-gutter-sm rounded border border-outline-variant bg-surface-container-low px-gutter-md py-gutter-sm text-left transition-colors hover:border-primary disabled:opacity-60"
+                class="flex min-w-0 flex-1 items-center justify-between gap-gutter-sm rounded border border-outline-variant bg-surface-container-low px-gutter-md py-gutter-sm text-left transition-colors hover:border-primary disabled:opacity-60"
                 [disabled]="downloading() === item.id"
                 [attr.aria-label]="'Download ' + item.fileName"
                 (click)="download(item)"
@@ -84,6 +89,18 @@ import { formatSize, iconFor } from './attachment-rules';
                 </span>
                 <app-icon name="download" [size]="18" class="shrink-0 text-on-surface-variant" />
               </button>
+              @if (item.canRemove) {
+                <button
+                  type="button"
+                  class="flex w-10 shrink-0 items-center justify-center rounded border border-outline-variant text-on-surface-variant transition-colors hover:border-error hover:text-error focus-visible:outline-2 focus-visible:outline-primary"
+                  [attr.aria-label]="'Remove ' + item.fileName"
+                  title="Remove this file"
+                  (click)="removing.set(item)"
+                  data-testid="attachment-remove-btn"
+                >
+                  <app-icon name="delete" [size]="18" />
+                </button>
+              }
             </li>
           }
         </ul>
@@ -136,6 +153,15 @@ import { formatSize, iconFor } from './attachment-rules';
         </div>
       }
     </article>
+
+    @if (removing(); as file) {
+      <app-attachment-remove-dialog
+        [requestId]="requestId()"
+        [attachment]="file"
+        (done)="removed(file)"
+        (closed)="removing.set(null)"
+      />
+    }
   `,
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -148,6 +174,9 @@ export class AttachmentsCard {
   readonly requestId = input.required<number>();
   readonly canAttach = input(false);
 
+  /** A file was added or removed, so the history on the page has a new line to show. */
+  readonly changed = output<void>();
+
   protected readonly items = signal<Attachment[]>([]);
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
@@ -156,6 +185,8 @@ export class AttachmentsCard {
   protected readonly uploadError = signal<string | null>(null);
   protected readonly downloading = signal<number | null>(null);
   protected readonly downloadError = signal<string | null>(null);
+  /** The file the person asked to remove, while the dialog asks them to be sure. */
+  protected readonly removing = signal<Attachment | null>(null);
 
   protected icon = iconFor;
   protected size = formatSize;
@@ -200,6 +231,7 @@ export class AttachmentsCard {
           this.notifier.success(
             count === 1 ? 'The file was attached.' : `${count} files were attached.`,
           );
+          this.changed.emit();
         },
         error: (error: unknown) => {
           const problem = toApiProblem(error);
@@ -210,6 +242,14 @@ export class AttachmentsCard {
           );
         },
       });
+  }
+
+  protected removed(item: Attachment): void {
+    this.items.update((items) => items.filter((entry) => entry.id !== item.id));
+    this.removing.set(null);
+    this.downloadError.set(null);
+    this.notifier.success('The file was removed.');
+    this.changed.emit();
   }
 
   protected download(item: Attachment): void {
