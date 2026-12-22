@@ -44,7 +44,8 @@ survive a restart. There is no public link: a download goes through the API, whi
 A file can be removed by the person who added it, until the request is resolved, and by an Admin at any time, so a
 screenshot that shows a password can always be taken out. Removing deletes the bytes from the volume and frees the place
 in the five file limit; the request history keeps one line (who removed which file, and who had added it), and each
-upload leaves a line too.
+upload leaves a line too. On the request page, each file the signed-in person may remove has a Remove button that asks
+first; the server says which files those are, so the screen never repeats the rule.
 The Admin Operations Dashboard (the Admin's landing page) has two parts. The top is the situation now: all open outages
 in one red bar (the most urgent one in full, a button opens the whole list, most urgent first), click-through counts for
 open, unassigned, overdue, at risk, on hold, reopened, resolved and "approval waiting too long" requests (each equals the
