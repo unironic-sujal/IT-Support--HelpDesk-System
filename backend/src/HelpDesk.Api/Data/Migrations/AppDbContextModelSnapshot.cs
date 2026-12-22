@@ -1012,7 +1012,7 @@ namespace HelpDesk.Api.Data.Migrations
 
                     b.ToTable("RequestHistory", null, t =>
                         {
-                            t.HasCheckConstraint("CK_RequestHistory_EventType", "[EventType] BETWEEN 1 AND 11");
+                            t.HasCheckConstraint("CK_RequestHistory_EventType", "[EventType] BETWEEN 1 AND 13");
                         });
                 });
 
