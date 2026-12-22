@@ -171,6 +171,10 @@ export class RequestDetailPage {
         return 'VPN expiry date set';
       case 'Rated':
         return entry.oldValue ? `Rating changed: ${entry.oldValue} to ${entry.newValue} of 5` : `Rated ${entry.newValue} of 5`;
+      case 'AttachmentAdded':
+        return `File added: ${entry.newValue ?? 'unknown'}`;
+      case 'AttachmentRemoved':
+        return `File removed: ${entry.oldValue ?? 'unknown'}`;
       default:
         return entry.reason ?? entry.eventType;
     }

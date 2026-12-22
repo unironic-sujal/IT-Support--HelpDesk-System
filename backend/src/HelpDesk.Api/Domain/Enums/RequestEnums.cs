@@ -46,6 +46,12 @@ public enum HistoryEventType : byte
 
     /// <summary>The Requester rated the resolution. The score is the new value, the comment the reason.</summary>
     Rated = 11,
+
+    /// <summary>A file was attached. The new value is its name.</summary>
+    AttachmentAdded = 12,
+
+    /// <summary>A file was removed and its bytes deleted. The old value is its name; the reason names the uploader when someone else removed it.</summary>
+    AttachmentRemoved = 13,
 }
 
 public enum ApprovalKind : byte

@@ -28,11 +28,14 @@ public interface IAttachmentService
     Task<IReadOnlyList<AttachmentDto>> AddAsync(int userId, string role, int requestId, IReadOnlyList<IncomingFile> files, CancellationToken cancellationToken);
 
     Task<AttachmentDownload> DownloadAsync(int userId, string role, int requestId, int attachmentId, CancellationToken cancellationToken);
+
+    Task RemoveAsync(int userId, string role, int requestId, int attachmentId, CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// Attachments (US-12.1 to 12.3). All files of one upload are checked first: if any one is refused, nothing is stored. Access follows
-/// the request: whoever can open it can list and download its files (404 otherwise); only the people who can attach may add.
+/// the request: whoever can open it can list and download its files (404 otherwise); only the people who can attach may add. A file can be
+/// removed by the person who added it (until the request is resolved) and by an Admin: its bytes are deleted and the history keeps one line.
 /// </summary>
 public sealed class AttachmentService(
     AppDbContext db,
@@ -41,6 +44,9 @@ public sealed class AttachmentService(
     TimeProvider clock,
     ILogger<AttachmentService> logger) : IAttachmentService
 {
+    /// <summary>The width of the history's old and new value columns; a longer file name is cut, keeping its extension.</summary>
+    private const int HistoryValueLength = 100;
+
     public AttachmentRulesDto GetRules() => new(
         settings.GetInt(SettingKeys.UploadMaxFileSizeBytes),
         settings.GetInt(SettingKeys.UploadMaxFilesPerRequest),
@@ -48,21 +54,36 @@ public sealed class AttachmentService(
 
     public async Task<IReadOnlyList<AttachmentDto>> ListAsync(int userId, string role, int requestId, CancellationToken cancellationToken)
     {
-        _ = await LoadAccessAsync(userId, role, requestId, cancellationToken);
+        var request = await LoadAccessAsync(userId, role, requestId, cancellationToken);
 
-        return await db.Attachments
+        var rows = await db.Attachments
             .AsNoTracking()
             .Where(attachment => attachment.RequestId == requestId)
             .OrderBy(attachment => attachment.CreatedAt)
             .ThenBy(attachment => attachment.Id)
-            .Select(attachment => new AttachmentDto(
+            .Select(attachment => new
+            {
                 attachment.Id,
                 attachment.OriginalFileName,
                 attachment.ContentType,
                 attachment.SizeBytes,
-                attachment.UploadedBy!.FullName,
-                attachment.CreatedAt))
+                UploadedByName = attachment.UploadedBy!.FullName,
+                attachment.CreatedAt,
+                attachment.UploadedById,
+            })
             .ToListAsync(cancellationToken);
+
+        // The server says who may remove each file, so the screen never has to repeat the rule.
+        return rows
+            .Select(row => new AttachmentDto(
+                row.Id,
+                row.OriginalFileName,
+                row.ContentType,
+                row.SizeBytes,
+                row.UploadedByName,
+                row.CreatedAt,
+                RequestPermissions.CanRemoveAttachment(request.Status, row.UploadedById, userId, role)))
+            .ToList();
     }
 
     public async Task<IReadOnlyList<AttachmentDto>> AddAsync(int userId, string role, int requestId, IReadOnlyList<IncomingFile> files, CancellationToken cancellationToken)
@@ -129,6 +150,15 @@ public sealed class AttachmentService(
                     SizeBytes = bytes.Length,
                     CreatedAt = now,
                 });
+
+                db.RequestHistories.Add(new RequestHistory
+                {
+                    RequestId = requestId,
+                    EventType = Domain.Enums.HistoryEventType.AttachmentAdded,
+                    NewValue = FileNameCleaner.Shorten(name, HistoryValueLength),
+                    ActorUserId = userId,
+                    CreatedAt = now,
+                });
             }
 
             await db.SaveChangesAsync(cancellationToken);
@@ -164,6 +194,48 @@ public sealed class AttachmentService(
         }
 
         return new AttachmentDownload(content, attachment.OriginalFileName, attachment.ContentType);
+    }
+
+    public async Task RemoveAsync(int userId, string role, int requestId, int attachmentId, CancellationToken cancellationToken)
+    {
+        var request = await LoadAccessAsync(userId, role, requestId, cancellationToken);
+
+        var attachment = await db.Attachments
+            .Include(item => item.UploadedBy)
+            .FirstOrDefaultAsync(item => item.Id == attachmentId && item.RequestId == requestId, cancellationToken)
+            ?? throw new NotFoundException("Attachment not found.");
+
+        if (!RequestPermissions.CanRemoveAttachment(request.Status, attachment.UploadedById, userId, role))
+        {
+            throw attachment.UploadedById == userId
+                ? new ConflictException("A resolved request cannot lose files. Reopen it first, or ask an Admin to remove this one.")
+                : new ForbiddenException("Only the person who added a file, or an Admin, can remove it.");
+        }
+
+        // The bytes go first. If that fails nothing else has changed and the person can try again; the other way round could leave a file
+        // nobody can see on the disk, and the reason to remove it is usually that it holds something private.
+        storage.Delete(attachment.StoredFileName);
+
+        db.Attachments.Remove(attachment);
+        db.RequestHistories.Add(new RequestHistory
+        {
+            RequestId = requestId,
+            EventType = Domain.Enums.HistoryEventType.AttachmentRemoved,
+            OldValue = FileNameCleaner.Shorten(attachment.OriginalFileName, HistoryValueLength),
+            Reason = attachment.UploadedById == userId ? null : $"Added by {attachment.UploadedBy!.FullName}",
+            ActorUserId = userId,
+            CreatedAt = clock.GetUtcNow(),
+        });
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Someone else removed the same file a moment ago, so it is gone either way.
+            throw new NotFoundException("Attachment not found.");
+        }
     }
 
     private async Task<(string? Error, string Extension, string? ContentType, byte[]? Bytes)> CheckAsync(string name, Stream content, CancellationToken cancellationToken)

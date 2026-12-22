@@ -59,4 +59,13 @@ public sealed class AttachmentsController(IAttachmentService attachments, ICurre
         Response.Headers.CacheControl = "private, no-store";
         return File(file.Content, file.ContentType, file.FileName);
     }
+
+    /// <summary>Deletes the file's bytes and its row. Whoever added it may (until the request is resolved), and an Admin always may.</summary>
+    [HttpDelete("api/requests/{requestId:int}/attachments/{attachmentId:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Remove(int requestId, int attachmentId, CancellationToken cancellationToken)
+    {
+        await attachments.RemoveAsync(currentUser.Id, currentUser.Role, requestId, attachmentId, cancellationToken);
+        return NoContent();
+    }
 }

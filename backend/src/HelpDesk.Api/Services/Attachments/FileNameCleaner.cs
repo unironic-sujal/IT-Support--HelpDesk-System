@@ -28,7 +28,18 @@ public static class FileNameCleaner
             return cleaned;
         }
 
-        var extension = Path.GetExtension(cleaned);
-        return cleaned[..(MaxLength - extension.Length)] + extension;
+        return Shorten(cleaned, MaxLength);
+    }
+
+    /// <summary>The name cut to fit a column, keeping the extension so it still says what kind of file it was.</summary>
+    public static string Shorten(string name, int maxLength)
+    {
+        if (name.Length <= maxLength)
+        {
+            return name;
+        }
+
+        var extension = Path.GetExtension(name);
+        return extension.Length >= maxLength ? name[..maxLength] : name[..(maxLength - extension.Length)] + extension;
     }
 }

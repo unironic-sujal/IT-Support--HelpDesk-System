@@ -37,6 +37,13 @@ public static class RequestPermissions
             _ => false,
         };
 
+    /// <summary>
+    /// Who may remove a file: whoever added it, until the request is resolved, and an Admin at any time, so a file that should never have been
+    /// uploaded (a screenshot showing a password) can always be taken out. The caller has already checked that the user can open the request.
+    /// </summary>
+    public static bool CanRemoveAttachment(RequestStatus status, int uploadedById, int userId, string role) =>
+        role == Roles.Admin || (uploadedById == userId && status != RequestStatus.Resolved);
+
     public static TransitionActor ActorFor(string role) => role switch
     {
         Roles.Admin => TransitionActor.Admin,
