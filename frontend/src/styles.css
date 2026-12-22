@@ -420,8 +420,12 @@
     @apply px-gutter-md py-4;
   }
 
+  /*
+   * "backwards", not "both": the last keyframe is the element's normal look, so keeping it would change nothing on screen, but a
+   * kept transform turns every full-screen overlay inside the element into a box inside the page (a dialog opened from a card).
+   */
   .animate-enter {
-    animation: surface-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: surface-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 }
 
