@@ -33,4 +33,16 @@ public class FileNameCleanerTests
         Assert.Equal(255, cleaned.Length);
         Assert.EndsWith(".png", cleaned);
     }
+
+    [Fact]
+    public void A_name_that_fits_is_left_alone_and_a_longer_one_is_cut_to_the_width_keeping_its_extension()
+    {
+        Assert.Equal("screen.png", FileNameCleaner.Shorten("screen.png", 100));
+        Assert.Equal(new string('a', 100), FileNameCleaner.Shorten(new string('a', 100), 100));
+
+        var cut = FileNameCleaner.Shorten(new string('a', 300) + ".log", 100);
+
+        Assert.Equal(100, cut.Length);
+        Assert.EndsWith(".log", cut);
+    }
 }

@@ -162,6 +162,39 @@ describe('RequestDetailPage', () => {
     expect(items[1]).toContain('Request IT-000012 created');
   });
 
+  it('words the history lines for files added and removed, naming who added a file an Admin removed', async () => {
+    const files: HistoryEntry[] = [
+      {
+        id: 3,
+        eventType: 'AttachmentAdded',
+        oldValue: null,
+        newValue: 'screen.png',
+        reason: null,
+        actorName: 'Ravi Requester',
+        createdAt: '2026-12-08T15:00:00Z',
+      },
+      {
+        id: 4,
+        eventType: 'AttachmentRemoved',
+        oldValue: 'screen.png',
+        newValue: null,
+        reason: 'Added by Ravi Requester',
+        actorName: 'Asha Admin',
+        createdAt: '2026-12-08T15:10:00Z',
+      },
+    ];
+    const element = await render({ getById: () => of(detail), getHistory: () => of([...history, ...files]) });
+
+    const items = Array.from(element.querySelectorAll('[data-testid="request-history-item"]')).map(
+      (item) => item.textContent ?? '',
+    );
+    expect(items[0]).toContain('File removed: screen.png');
+    expect(items[0]).toContain('Added by Ravi Requester');
+    expect(items[0]).toContain('Asha Admin');
+    expect(items[1]).toContain('File added: screen.png');
+    expect(items[1]).toContain('Ravi Requester');
+  });
+
   it('shows another request when the address changes to its id while this page is open', async () => {
     const other: RequestDetail = { ...detail, id: 13, reference: 'IT-000013', title: 'Printer is jammed' };
     const getById = vi.fn((id: number) => of(id === 13 ? other : detail));

@@ -13,6 +13,7 @@ public class EndpointAccessTests
     private static readonly string[] Reviewed =
     [
         "DELETE /api/admin/catalog/sub-categories/{id:int} => role Admin",
+        "DELETE /api/requests/{requestId:int}/attachments/{attachmentId:int} => signed-in",
         "GET /api/admin/audit => role Admin",
         "GET /api/admin/audit/export => role Admin",
         "GET /api/admin/catalog/audit => role Admin",
