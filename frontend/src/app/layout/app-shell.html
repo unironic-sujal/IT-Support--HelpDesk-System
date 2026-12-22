@@ -42,8 +42,8 @@
             </div>
           </div>
 
-          <!-- The key sits against Sign out, so the bar stays as wide as before at the widths the top-bar spec checks. -->
-          <div class="flex items-center">
+          <!-- The key sits midway between the name and Sign out: the bar's own gap is split into two equal halves, so the bar is no wider than before at the widths the top-bar spec checks. -->
+          <div class="-ml-gutter-xs flex items-center gap-gutter-xs lg:-ml-gutter-sm lg:gap-gutter-sm">
             <button
               type="button"
               class="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm text-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
