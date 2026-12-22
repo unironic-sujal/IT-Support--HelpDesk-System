@@ -41,6 +41,10 @@ Files can be attached on the request form and later on the request page (up to 5
 TXT or LOG). The type is checked from the contents in the browser and again on the server, a file name is cleaned of
 path characters, and the bytes are stored outside the web root under a random name in the `uploads` volume, so they
 survive a restart. There is no public link: a download goes through the API, which checks access to the request.
+A file can be removed by the person who added it, until the request is resolved, and by an Admin at any time, so a
+screenshot that shows a password can always be taken out. Removing deletes the bytes from the volume and frees the place
+in the five file limit; the request history keeps one line (who removed which file, and who had added it), and each
+upload leaves a line too.
 The Admin Operations Dashboard (the Admin's landing page) has two parts. The top is the situation now: all open outages
 in one red bar (the most urgent one in full, a button opens the whole list, most urgent first), click-through counts for
 open, unassigned, overdue, at risk, on hold, reopened, resolved and "approval waiting too long" requests (each equals the
