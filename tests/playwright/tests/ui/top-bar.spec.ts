@@ -30,6 +30,21 @@ test.describe('The top bar', () => {
     });
   }
 
+  for (const [index, width] of [900, 1024, 1280].entries()) {
+    test(`${width} px wide: the key to change the password sits midway between the name and "Sign out"`, async ({ page }) => {
+      await openAsBusyAdmin(page, width, `10.105.81.${30 + index}`);
+
+      const key = (await page.getByTestId('app-change-password-btn').boundingBox())!;
+      const logout = (await page.getByTestId('app-logout-btn').boundingBox())!;
+      const person = (await page.locator('[data-testid="app-user-text"]').locator('xpath=ancestor::div[@title][1]').boundingBox())!;
+      const gapBefore = key.x - (person.x + person.width);
+      const gapAfter = logout.x - (key.x + key.width);
+
+      expect(gapAfter).toBeGreaterThan(2);
+      expect(Math.abs(gapBefore - gapAfter)).toBeLessThanOrEqual(1);
+    });
+  }
+
   test('keeps the name, the role and "Sign out" on a normal laptop screen', async ({ page }) => {
     await openAsBusyAdmin(page, 1280, '10.105.81.20');
 
