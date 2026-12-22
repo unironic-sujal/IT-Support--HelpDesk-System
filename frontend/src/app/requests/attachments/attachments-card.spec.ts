@@ -10,8 +10,8 @@ import { AttachmentsCard } from './attachments-card';
 import { DEFAULT_ATTACHMENT_RULES } from './attachment-rules';
 
 const items: Attachment[] = [
-  { id: 1, fileName: 'dock-diag.log', contentType: 'text/plain', sizeBytes: 142 * 1024, uploadedByName: 'Ravi Requester', createdAt: '2026-12-08T14:30:00Z' },
-  { id: 2, fileName: 'display-settings.png', contentType: 'image/png', sizeBytes: 384 * 1024, uploadedByName: 'Sam Assignee', createdAt: '2026-12-09T09:00:00Z' },
+  { id: 1, fileName: 'dock-diag.log', contentType: 'text/plain', sizeBytes: 142 * 1024, uploadedByName: 'Ravi Requester', createdAt: '2026-12-08T14:30:00Z', canRemove: true },
+  { id: 2, fileName: 'display-settings.png', contentType: 'image/png', sizeBytes: 384 * 1024, uploadedByName: 'Sam Assignee', createdAt: '2026-12-09T09:00:00Z', canRemove: false },
 ];
 
 const find = (element: HTMLElement, id: string) => element.querySelector(`[data-testid="${id}"]`);
@@ -72,9 +72,11 @@ describe('AttachmentsCard', () => {
   });
 
   it('offers the picker to someone who may add files, uploads, and shows the new list', async () => {
-    const added: Attachment[] = [...items, { id: 3, fileName: 'new.png', contentType: 'image/png', sizeBytes: 11, uploadedByName: 'Ravi Requester', createdAt: '2026-12-10T10:00:00Z' }];
+    const added: Attachment[] = [...items, { id: 3, fileName: 'new.png', contentType: 'image/png', sizeBytes: 11, uploadedByName: 'Ravi Requester', createdAt: '2026-12-10T10:00:00Z', canRemove: true }];
     const upload = vi.fn(() => of(added));
     const { element, fixture } = await render({ list: () => of(items), upload }, true);
+    const changed = vi.fn();
+    fixture.componentInstance.changed.subscribe(changed);
 
     expect(find(element, 'attachment-picker')).not.toBeNull();
     expect(find(element, 'attachments-upload-btn')).toBeNull();
@@ -89,6 +91,7 @@ describe('AttachmentsCard', () => {
     expect(findAll(element, 'attachment-item')).toHaveLength(3);
     expect(find(element, 'attachments-upload-btn')).toBeNull();
     expect(TestBed.inject(Notifier).toasts()[0].message).toBe('The file was attached.');
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the chosen files and shows the server message when the upload is refused', async () => {
@@ -103,5 +106,66 @@ describe('AttachmentsCard', () => {
 
     expect(find(element, 'attachments-error-text')?.textContent).toContain('The contents do not match');
     expect(find(element, 'attachments-upload-btn')).not.toBeNull();
+  });
+
+  it('offers Remove only on the files the server says this person may remove', async () => {
+    const { element } = await render({ list: () => of(items) });
+
+    const rows = findAll(element, 'attachment-item');
+    expect(rows[0].querySelector('[data-testid="attachment-remove-btn"]')).not.toBeNull();
+    expect(rows[1].querySelector('[data-testid="attachment-remove-btn"]')).toBeNull();
+    expect(rows[0].querySelector('[data-testid="attachment-remove-btn"]')?.getAttribute('aria-label')).toBe('Remove dock-diag.log');
+  });
+
+  it('asks first; Cancel keeps the file and removes nothing', async () => {
+    const remove = vi.fn(() => of(undefined));
+    const { element, fixture } = await render({ list: () => of(items), remove });
+    expect(find(element, 'attachment-remove-dialog')).toBeNull();
+
+    (find(element, 'attachment-remove-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(find(element, 'attachment-remove-message-text')?.textContent).toContain('dock-diag.log');
+    (find(element, 'attachment-remove-cancel-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(find(element, 'attachment-remove-dialog')).toBeNull();
+    expect(remove).not.toHaveBeenCalled();
+    expect(findAll(element, 'attachment-item')).toHaveLength(2);
+  });
+
+  it('removes the file once confirmed: it leaves the list, the count drops, a notice shows and the page is told', async () => {
+    const remove = vi.fn(() => of(undefined));
+    const { element, fixture } = await render({ list: () => of(items), remove });
+    const changed = vi.fn();
+    fixture.componentInstance.changed.subscribe(changed);
+
+    (find(element, 'attachment-remove-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (find(element, 'attachment-remove-confirm-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(remove).toHaveBeenCalledWith(12, 1);
+    expect(find(element, 'attachment-remove-dialog')).toBeNull();
+    expect(findAll(element, 'attachment-name-text').map((name) => name.textContent)).toEqual(['display-settings.png']);
+    expect(find(element, 'attachments-count-text')?.textContent?.trim()).toBe('1');
+    expect(TestBed.inject(Notifier).toasts()[0].message).toBe('The file was removed.');
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the file and says why when the server refuses the removal', async () => {
+    const remove = () =>
+      throwError(() => new HttpErrorResponse({ status: 409, error: { status: 409, detail: 'A resolved request cannot lose files. Reopen it first, or ask an Admin to remove this one.' } }));
+    const { element, fixture } = await render({ list: () => of(items), remove });
+    const changed = vi.fn();
+    fixture.componentInstance.changed.subscribe(changed);
+
+    (find(element, 'attachment-remove-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (find(element, 'attachment-remove-confirm-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(find(element, 'attachment-remove-error-text')?.textContent).toContain('Reopen it first');
+    expect(findAll(element, 'attachment-item')).toHaveLength(2);
+    expect(changed).not.toHaveBeenCalled();
   });
 });

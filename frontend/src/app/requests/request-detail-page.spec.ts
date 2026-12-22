@@ -1,12 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { HistoryEntry, RequestComment, RequestDetail } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
 import { AttachmentsService } from '../core/api/attachments.service';
+import { AttachmentsCard } from './attachments/attachments-card';
 import { DEFAULT_ATTACHMENT_RULES } from './attachments/attachment-rules';
 import { AuthService } from '../core/auth/auth.service';
 import { RequestDetailPage } from './request-detail-page';
@@ -193,6 +195,17 @@ describe('RequestDetailPage', () => {
     expect(items[0]).toContain('Asha Admin');
     expect(items[1]).toContain('File added: screen.png');
     expect(items[1]).toContain('Ravi Requester');
+  });
+
+  it('loads the history again when a file is added or removed, so the new line shows without a reload', async () => {
+    const getHistory = vi.fn(() => of(history));
+    await render({ getById: () => of(detail), getHistory });
+    expect(getHistory).toHaveBeenCalledTimes(1);
+
+    lastFixture.debugElement.query(By.directive(AttachmentsCard)).componentInstance.changed.emit();
+
+    expect(getHistory).toHaveBeenCalledTimes(2);
+    expect(getHistory).toHaveBeenLastCalledWith(12);
   });
 
   it('shows another request when the address changes to its id while this page is open', async () => {
