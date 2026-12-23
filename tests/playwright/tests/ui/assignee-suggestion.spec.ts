@@ -62,9 +62,9 @@ test.describe('Assignee suggestion on the request page', () => {
     await expect(page.getByTestId('assign-suggest-btn')).toHaveCount(0);
   });
 
-  test('the dashboard says how much the AI help was used', async ({ page }) => {
+  test('the Trends page says how much the AI help was used', async ({ page }) => {
     await signInAs(page, users.admin, '10.106.52.59');
-    await page.goto('/dashboard');
+    await page.goto('/dashboard/trends');
 
     await expect(page.getByTestId('dashboard-ai-usage-text')).toContainText('AI help (30d)');
     await expect(page.getByTestId('dashboard-ai-usage-text')).toContainText('chat draft');

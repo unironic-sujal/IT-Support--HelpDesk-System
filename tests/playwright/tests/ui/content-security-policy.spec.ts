@@ -74,6 +74,9 @@ test.describe('The strict Content-Security-Policy does not break the app', () =>
 
     await page.goto('/dashboard');
     await settle(page, 'dashboard-title-text');
+    await page.goto('/dashboard/trends');
+    await settle(page, 'dashboard-title-text');
+    await expect(page.getByTestId('dashboard-trends')).toBeVisible();
     await page.goto('/admin/requests');
     await settle(page, 'all-requests-title-text');
     await page.goto('/admin/routing');
