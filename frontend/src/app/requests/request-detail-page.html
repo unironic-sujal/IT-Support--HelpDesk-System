@@ -158,6 +158,12 @@
                 <dt class="font-label text-label-md text-on-surface-variant">Asked</dt>
                 <dd class="font-body text-body-md text-on-surface tabular-nums">{{ approval.requestedAt | date: 'dd MMM yyyy, HH:mm' }}</dd>
               </div>
+              @if (approval.requestedByName) {
+                <div class="flex flex-col gap-0.5">
+                  <dt class="font-label text-label-md text-on-surface-variant">Asked by</dt>
+                  <dd class="font-body text-body-md text-on-surface" data-testid="request-approval-asked-by-text">{{ approval.requestedByName }}</dd>
+                </div>
+              }
               @if (approval.decidedAt) {
                 <div class="flex flex-col gap-0.5">
                   <dt class="font-label text-label-md text-on-surface-variant">Decided by</dt>
@@ -169,6 +175,12 @@
                 </div>
               }
             </dl>
+            @if (approval.requestNote) {
+              <div class="flex flex-col gap-gutter-xs border-t border-outline-variant pt-gutter-sm">
+                <span class="font-label text-label-md text-on-surface-variant">Why approval is needed</span>
+                <p class="whitespace-pre-line rounded-sm bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-md text-on-surface" data-testid="request-approval-note-text">{{ approval.requestNote }}</p>
+              </div>
+            }
             @if (approval.decisionReason) {
               <p class="whitespace-pre-line border-t border-outline-variant pt-gutter-sm font-body text-body-md text-on-surface" data-testid="request-approval-reason-text">{{ approval.decisionReason }}</p>
             }

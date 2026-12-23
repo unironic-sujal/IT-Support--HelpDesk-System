@@ -92,6 +92,19 @@ const APPROVER_TYPE: Record<ApproverType, string> = {
           put this request on hold and needs your approval to continue. The SLA clock is paused
           until you decide.
         </p>
+        @if (card.requestNote) {
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface-variant"
+              >Why approval is needed</span
+            >
+            <p
+              class="max-w-prose whitespace-pre-line rounded-sm bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-md text-on-surface"
+              data-testid="approval-card-note-text"
+            >
+              {{ card.requestNote }}
+            </p>
+          </div>
+        }
       }
 
       <div class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2 md:grid-cols-4">

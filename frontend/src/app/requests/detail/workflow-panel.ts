@@ -3,7 +3,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { Observable, finalize } from 'rxjs';
 import { toApiProblem } from '../../core/api/api-problem';
 import { applyServerErrors } from '../../core/api/apply-server-errors';
-import { HoldReason, RequestDetail } from '../../core/api/requests.models';
+import { HOLD_REASON_LABEL, HoldReason, RequestDetail } from '../../core/api/requests.models';
 import { RequestsService } from '../../core/api/requests.service';
 import { visibleError } from '../../core/forms/error-text';
 import { Field } from '../../shared/ui/field';
@@ -71,11 +71,25 @@ const COPY: Record<WorkflowPanelKind, PanelCopy> = {
   },
 };
 
-const HOLD_REASONS: { value: HoldReason; label: string }[] = [
-  { value: 'Information', label: 'Waiting for information from the requester' },
-  { value: 'ThirdParty', label: 'Waiting for a third party' },
-  { value: 'Approval', label: 'Waiting for an Admin to approve' },
-];
+const HOLD_REASONS: { value: HoldReason; label: string }[] = (['Information', 'ThirdParty', 'Approval'] as const).map((value) => ({
+  value,
+  label: HOLD_REASON_LABEL[value],
+}));
+
+/** What the words of a hold are for depends on why the request is on hold, and who reads them. */
+const HOLD_COPY: Record<HoldReason, { label: string; placeholder: string; hint: string | null }> = {
+  Information: { label: 'Message to the requester', placeholder: 'What do you need from the requester?', hint: null },
+  ThirdParty: {
+    label: 'Update for the requester',
+    placeholder: 'Who or what are you waiting for?',
+    hint: 'The requester reads this in the conversation.',
+  },
+  Approval: {
+    label: 'Why does this need approval?',
+    placeholder: 'Tell the Admin what needs approving and why.',
+    hint: 'The Admin who decides reads this with the approval. The requester reads it in the conversation too.',
+  },
+};
 
 /**
  * The inline panel under the header for the actions that need words: hold, resolve, reopen, approve and reject.
@@ -116,9 +130,11 @@ const HOLD_REASONS: { value: HoldReason; label: string }[] = [
       }
 
       <app-field
-        [label]="copy().label"
+        [label]="label()"
         [requirement]="required() ? 'Required' : 'Optional'"
-        [error]="visibleError(form.controls.message, copy().label)"
+        [error]="visibleError(form.controls.message, label())"
+        [hint]="hint()"
+        hintTestId="workflow-message-hint-text"
         [counter]="form.controls.message.value.length + ' / 2000'"
       >
         <textarea
@@ -126,7 +142,7 @@ const HOLD_REASONS: { value: HoldReason; label: string }[] = [
           rows="3"
           maxlength="2000"
           formControlName="message"
-          [placeholder]="copy().placeholder"
+          [placeholder]="placeholder()"
           data-testid="workflow-message-input"
         ></textarea>
       </app-field>
@@ -163,6 +179,10 @@ export class WorkflowPanel {
   protected readonly visibleError = visibleError;
   protected readonly holdReasons = HOLD_REASONS;
   protected readonly copy = computed(() => COPY[this.kind()]);
+  private readonly holdReasonValue = signal<HoldReason>('Information');
+  protected readonly label = computed(() => (this.kind() === 'hold' ? HOLD_COPY[this.holdReasonValue()].label : this.copy().label));
+  protected readonly placeholder = computed(() => (this.kind() === 'hold' ? HOLD_COPY[this.holdReasonValue()].placeholder : this.copy().placeholder));
+  protected readonly hint = computed(() => (this.kind() === 'hold' ? HOLD_COPY[this.holdReasonValue()].hint : null));
   protected readonly submitting = signal(false);
   protected readonly formError = signal<string | null>(null);
 
@@ -183,7 +203,10 @@ export class WorkflowPanel {
       this.updateRequirement(kind);
     });
 
-    this.form.controls.holdReason.valueChanges.subscribe(() => this.updateRequirement(this.kind()));
+    this.form.controls.holdReason.valueChanges.subscribe((reason) => {
+      this.holdReasonValue.set(reason);
+      this.updateRequirement(this.kind());
+    });
   }
 
   protected submit(): void {
