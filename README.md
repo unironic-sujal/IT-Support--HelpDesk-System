@@ -299,6 +299,12 @@ Angular CLI 22.3.0 with Tailwind CSS 4 and Angular CDK, Docker 29.9.3 and Compos
 
 The screens follow the designs in `docs/designs` (Stitch exports and the design system notes).
 
+**Light and dark.** The switch in the top bar and on the signed-out pages changes the theme. Until somebody uses it the app follows
+the device; a choice is kept in the browser (`helpdesk.theme`), wins over the device and reaches the other open tabs. The theme is
+one class on `<html>`: components use colour tokens (`bg-surface`, `text-primary`) and never a fixed colour, and both sets of
+values are in `src/styles.css`. `public/theme-init.js` sets the class before the first paint, so there is no white flash; it is a
+file because the CSP allows no inline script. `theme.spec.ts` fails when text on a main screen is too faint in the dark (WCAG AA).
+
 - Styling is Tailwind CSS 4. The design tokens (colours, type scale, spacing, radius, motion) are CSS variables in
   `frontend/src/styles.css`, with a light and a dark set, and are exposed to Tailwind through `@theme inline`.
   Shared look-and-feel classes (`card`, `btn-primary`, `field-control`, `table-row`) live in the same file.
