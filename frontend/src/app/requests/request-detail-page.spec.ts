@@ -81,6 +81,8 @@ const comments: RequestComment[] = [
     body: 'Which dock is it?',
     isInternal: false,
     createdAt: '2026-12-08T15:00:00Z',
+    kind: 'Reply',
+    holdReason: null,
   },
   {
     id: 2,
@@ -90,6 +92,8 @@ const comments: RequestComment[] = [
     body: 'Probably the firmware.',
     isInternal: true,
     createdAt: '2026-12-08T15:05:00Z',
+    kind: 'Reply',
+    holdReason: null,
   },
 ];
 
@@ -263,6 +267,8 @@ describe('RequestDetailPage', () => {
         decidedAt: null,
         decisionReason: null,
         aiSummary: null,
+        requestedByName: null,
+        requestNote: null,
       },
     };
     const element = await render({ getById: () => of(vpn), getHistory: () => of(history) });
@@ -282,6 +288,38 @@ describe('RequestDetailPage', () => {
       'Client project',
     );
     expect(find(element, 'request-approval-ai-summary-text')).toBeNull();
+  });
+
+  it('shows who asked for an Assignee hold and what they wrote, and nothing of the kind when nobody wrote anything', async () => {
+    const held: RequestDetail = {
+      ...staffDetail,
+      approval: {
+        id: 5,
+        kind: 'AssigneeHold',
+        approverName: 'Asha Admin',
+        approverType: 'Admin',
+        requestedAt: '2026-12-08T14:30:00Z',
+        decision: 'Pending',
+        decidedByName: null,
+        decidedAt: null,
+        decisionReason: null,
+        aiSummary: null,
+        requestedByName: 'Sam Assignee',
+        requestNote: 'Needs a licence for the CAD tool.',
+      },
+    };
+    const element = await render({ getById: () => of(held), getHistory: () => of(history) });
+
+    expect(find(element, 'request-approval-asked-by-text')?.textContent).toContain('Sam Assignee');
+    expect(find(element, 'request-approval-note-text')?.textContent).toContain('Needs a licence for the CAD tool.');
+    TestBed.resetTestingModule();
+
+    const silent = await render({
+      getById: () => of({ ...held, approval: { ...held.approval!, requestNote: null } }),
+      getHistory: () => of(history),
+    });
+    expect(find(silent, 'request-approval-asked-by-text')?.textContent).toContain('Sam Assignee');
+    expect(find(silent, 'request-approval-note-text')).toBeNull();
   });
 
   it('shows the decision, who made it and the reason once decided, and the saved expiry date', async () => {
@@ -304,6 +342,8 @@ describe('RequestDetailPage', () => {
         decidedAt: '2026-12-09T09:00:00Z',
         decisionReason: 'Fine for the project.',
         aiSummary: 'Needs VPN for a client project.',
+        requestedByName: null,
+        requestNote: null,
       },
     };
     const element = await render({ getById: () => of(decided), getHistory: () => of(history) });
