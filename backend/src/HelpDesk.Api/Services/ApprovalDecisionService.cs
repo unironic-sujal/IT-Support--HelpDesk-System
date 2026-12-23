@@ -162,6 +162,20 @@ public sealed class ApprovalDecisionService(
             CreatedAt = now,
         });
 
+        if (decision == ApprovalDecision.Approved && cleanReason is not null)
+        {
+            // The approver's note is part of the conversation, so the Requester and the Assignee read it where they talk.
+            db.RequestComments.Add(new RequestComment
+            {
+                RequestId = request.Id,
+                AuthorId = actorId,
+                Body = cleanReason,
+                IsInternal = false,
+                Kind = CommentKind.Approval,
+                CreatedAt = now,
+            });
+        }
+
         try
         {
             if (decision == ApprovalDecision.Rejected)

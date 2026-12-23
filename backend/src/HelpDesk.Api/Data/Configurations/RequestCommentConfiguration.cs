@@ -11,7 +11,7 @@ public sealed class RequestCommentConfiguration : IEntityTypeConfiguration<Reque
     {
         builder.ToTable("RequestComments", table =>
         {
-            table.HasCheckConstraint("CK_RequestComments_Kind", "[Kind] BETWEEN 0 AND 3");
+            table.HasCheckConstraint("CK_RequestComments_Kind", "[Kind] BETWEEN 0 AND 5");
             table.HasCheckConstraint("CK_RequestComments_HoldReason", "([Kind] = 1 AND [HoldReason] IN (1, 2, 3)) OR ([Kind] <> 1 AND [HoldReason] IS NULL)");
             table.HasCheckConstraint("CK_RequestComments_NoteIsReply", "[IsInternal] = 0 OR [Kind] = 0");
         });

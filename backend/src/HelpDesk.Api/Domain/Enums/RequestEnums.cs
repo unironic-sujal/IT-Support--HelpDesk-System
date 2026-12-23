@@ -31,6 +31,12 @@ public enum CommentKind : byte
 
     /// <summary>The approver's reason for rejecting the request.</summary>
     Rejection = 3,
+
+    /// <summary>The approver's note when approving. There is no comment when they approved without one.</summary>
+    Approval = 4,
+
+    /// <summary>Why the Requester (or an Admin) reopened a resolved request.</summary>
+    Reopening = 5,
 }
 
 public enum ResolutionType : byte
