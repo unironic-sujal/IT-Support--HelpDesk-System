@@ -98,6 +98,12 @@ export const routes: Routes = [
         loadComponent: () => import('./admin/routing-page').then((m) => m.RoutingPage),
       },
       {
+        path: 'dashboard/trends',
+        title: 'Trends',
+        canActivate: [roleGuard('Admin')],
+        loadComponent: () => import('./admin/trends-page').then((m) => m.TrendsPage),
+      },
+      {
         path: 'dashboard',
         title: 'Dashboard',
         canActivate: [roleGuard('Admin')],
