@@ -15,6 +15,7 @@ import { AuthService } from '../core/auth/auth.service';
 import { visibleError } from '../core/forms/error-text';
 import { Field } from '../shared/ui/field';
 import { Icon } from '../shared/ui/icon';
+import { ThemeToggle } from '../shared/ui/theme-toggle';
 
 /**
  * Someone who cannot sign in asks for a link to choose a new password. The answer is the same whether or not the address has an
@@ -22,12 +23,13 @@ import { Icon } from '../shared/ui/icon';
  */
 @Component({
   selector: 'app-forgot-password-page',
-  imports: [Field, Icon, ReactiveFormsModule, RouterLink],
+  imports: [Field, Icon, ReactiveFormsModule, RouterLink, ThemeToggle],
   template: `
     <div
-      class="flex min-h-screen items-center justify-center bg-surface p-gutter-lg"
+      class="relative flex min-h-screen items-center justify-center bg-surface p-gutter-lg"
       data-testid="forgot-password-page"
     >
+      <app-theme-toggle class="absolute right-gutter-lg top-gutter-lg" />
       <div class="animate-enter flex w-full max-w-md flex-col gap-gutter-lg">
         <div class="flex items-center justify-center gap-gutter-sm">
           <span class="flex h-9 w-9 items-center justify-center rounded-sm bg-primary">

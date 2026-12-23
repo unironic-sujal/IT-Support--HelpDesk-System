@@ -10,7 +10,7 @@ import { PasswordChangeForm } from './password-change-form';
   imports: [A11yModule, Icon, PasswordChangeForm],
   template: `
     <div
-      class="fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/40 p-gutter-md"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-gutter-md"
       data-testid="change-password-backdrop"
     >
       <div

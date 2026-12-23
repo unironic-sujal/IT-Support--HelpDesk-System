@@ -1,51 +1,52 @@
 <div class="grid min-h-screen grid-cols-1 lg:grid-cols-12" data-testid="login-page">
   <!-- Brand and context -->
-  <aside class="flex flex-col justify-between gap-gutter-xl bg-primary p-gutter-xl text-on-primary lg:col-span-5 lg:p-section">
+  <aside class="flex flex-col justify-between gap-gutter-xl bg-brand p-gutter-xl text-on-brand lg:col-span-5 lg:p-section">
     <div class="flex flex-col gap-gutter-xl">
       <div class="flex items-center gap-gutter-sm">
-        <span class="flex h-9 w-9 items-center justify-center rounded-sm border border-on-primary/20 bg-primary-container">
-          <app-icon name="support_agent" [size]="20" class="text-on-primary" />
+        <span class="flex h-9 w-9 items-center justify-center rounded-sm border border-on-brand/20 bg-brand-container">
+          <app-icon name="support_agent" [size]="20" class="text-on-brand" />
         </span>
-        <span class="font-title text-title-lg text-on-primary">HelpDesk IT Support</span>
+        <span class="font-title text-title-lg text-on-brand">HelpDesk IT Support</span>
       </div>
 
       <div class="flex max-w-md flex-col gap-gutter-md">
-        <h1 class="font-headline text-display-md-mobile text-balance text-on-primary lg:text-display-md">
+        <h1 class="font-headline text-display-md-mobile text-balance text-on-brand lg:text-display-md">
           Structured IT support, tracked to resolution.
         </h1>
-        <p class="font-body text-body-lg text-pretty text-on-primary-container">
+        <p class="font-body text-body-lg text-pretty text-on-brand-muted">
           Raise hardware, software, network, or VPN requests with automatic routing, transparent SLA targets, and manager approvals in one place.
         </p>
       </div>
 
-      <div class="grid max-w-md grid-cols-1 gap-gutter-md border-t border-on-primary/20 pt-gutter-md">
+      <div class="grid max-w-md grid-cols-1 gap-gutter-md border-t border-on-brand/20 pt-gutter-md">
         <div class="flex items-start gap-gutter-md">
-          <app-icon name="bolt" [size]="20" class="mt-0.5 text-on-primary-container" />
+          <app-icon name="bolt" [size]="20" class="mt-0.5 text-on-brand-muted" />
           <div class="flex flex-col gap-gutter-xs">
-            <span class="font-label text-label-lg text-on-primary">Automatic priority &amp; assignment</span>
-            <span class="font-body text-body-sm text-on-primary-container">Sub-categories set your default SLA target and route directly to an available engineer.</span>
+            <span class="font-label text-label-lg text-on-brand">Automatic priority &amp; assignment</span>
+            <span class="font-body text-body-sm text-on-brand-muted">Sub-categories set your default SLA target and route directly to an available engineer.</span>
           </div>
         </div>
         <div class="flex items-start gap-gutter-md">
-          <app-icon name="verified_user" [size]="20" class="mt-0.5 text-on-primary-container" />
+          <app-icon name="verified_user" [size]="20" class="mt-0.5 text-on-brand-muted" />
           <div class="flex flex-col gap-gutter-xs">
-            <span class="font-label text-label-lg text-on-primary">Role-based workspace</span>
-            <span class="font-body text-body-sm text-on-primary-container">Signed-in users land directly in their Requester, Assignee, or Admin view.</span>
+            <span class="font-label text-label-lg text-on-brand">Role-based workspace</span>
+            <span class="font-body text-body-sm text-on-brand-muted">Signed-in users land directly in their Requester, Assignee, or Admin view.</span>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="flex items-center justify-between border-t border-on-primary/20 pt-gutter-lg">
-      <span class="font-mono text-mono-sm tabular-nums text-on-primary-container" data-testid="login-build-text">
+    <div class="flex items-center justify-between border-t border-on-brand/20 pt-gutter-lg">
+      <span class="font-mono text-mono-sm tabular-nums text-on-brand-muted" data-testid="login-build-text">
         Spec v1.0@if (build(); as number) { · Build {{ number }} }
       </span>
-      <span class="font-label text-label-md text-on-primary-container">Internal Portal</span>
+      <span class="font-label text-label-md text-on-brand-muted">Internal Portal</span>
     </div>
   </aside>
 
   <!-- Sign in -->
-  <main class="flex items-center justify-center bg-surface p-gutter-lg lg:col-span-7 lg:p-section">
+  <main class="relative flex items-center justify-center bg-surface p-gutter-lg lg:col-span-7 lg:p-section">
+    <app-theme-toggle class="absolute right-gutter-lg top-gutter-lg" />
     <div class="animate-enter flex w-full max-w-md flex-col gap-gutter-lg">
       <article class="card flex flex-col gap-gutter-lg p-gutter-xl" data-testid="login-card">
         <header class="flex flex-col gap-gutter-xs">

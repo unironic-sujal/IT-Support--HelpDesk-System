@@ -5,6 +5,7 @@ import { AuthService } from '../core/auth/auth.service';
 import { safeReturnUrl } from '../core/auth/return-url';
 import { Notifier } from '../core/ui/notifier';
 import { Icon } from '../shared/ui/icon';
+import { ThemeToggle } from '../shared/ui/theme-toggle';
 import { PasswordChangeForm } from './password-change-form';
 
 /**
@@ -13,12 +14,13 @@ import { PasswordChangeForm } from './password-change-form';
  */
 @Component({
   selector: 'app-set-password-page',
-  imports: [Icon, PasswordChangeForm],
+  imports: [Icon, PasswordChangeForm, ThemeToggle],
   template: `
     <div
-      class="flex min-h-screen items-center justify-center bg-surface p-gutter-lg"
+      class="relative flex min-h-screen items-center justify-center bg-surface p-gutter-lg"
       data-testid="set-password-page"
     >
+      <app-theme-toggle class="absolute right-gutter-lg top-gutter-lg" />
       <div class="animate-enter flex w-full max-w-md flex-col gap-gutter-lg">
         <div class="flex items-center justify-center gap-gutter-sm">
           <span class="flex h-9 w-9 items-center justify-center rounded-sm bg-primary">

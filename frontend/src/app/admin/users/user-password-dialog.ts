@@ -21,7 +21,7 @@ import { Icon } from '../../shared/ui/icon';
   selector: 'app-user-password-dialog',
   imports: [A11yModule, Field, Icon, ReactiveFormsModule],
   template: `
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/40 p-gutter-md" data-testid="user-password-backdrop">
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-gutter-md" data-testid="user-password-backdrop">
       <div
         class="card flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden"
         role="dialog"

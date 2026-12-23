@@ -25,6 +25,7 @@ import { passwordChecklist, passwordRule } from '../core/forms/password-rule';
 import { Notifier } from '../core/ui/notifier';
 import { Field } from '../shared/ui/field';
 import { Icon } from '../shared/ui/icon';
+import { ThemeToggle } from '../shared/ui/theme-toggle';
 
 const NOT_COMPLETE = 'This link is not complete. Ask for a new one.';
 
@@ -43,12 +44,13 @@ export function resetTokenFrom(fragment: string | null | undefined): string | nu
  */
 @Component({
   selector: 'app-reset-password-page',
-  imports: [Field, Icon, ReactiveFormsModule, RouterLink],
+  imports: [Field, Icon, ReactiveFormsModule, RouterLink, ThemeToggle],
   template: `
     <div
-      class="flex min-h-screen items-center justify-center bg-surface p-gutter-lg"
+      class="relative flex min-h-screen items-center justify-center bg-surface p-gutter-lg"
       data-testid="reset-password-page"
     >
+      <app-theme-toggle class="absolute right-gutter-lg top-gutter-lg" />
       <div class="animate-enter flex w-full max-w-md flex-col gap-gutter-lg">
         <div class="flex items-center justify-center gap-gutter-sm">
           <span class="flex h-9 w-9 items-center justify-center rounded-sm bg-primary">

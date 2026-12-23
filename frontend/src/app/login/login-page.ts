@@ -12,6 +12,7 @@ import { AuthService } from '../core/auth/auth.service';
 import { visibleError } from '../core/forms/error-text';
 import { Field } from '../shared/ui/field';
 import { Icon } from '../shared/ui/icon';
+import { ThemeToggle } from '../shared/ui/theme-toggle';
 
 interface DemoAccount {
   role: string;
@@ -22,7 +23,7 @@ interface DemoAccount {
 
 @Component({
   selector: 'app-login-page',
-  imports: [Field, Icon, ReactiveFormsModule, RouterLink],
+  imports: [Field, Icon, ReactiveFormsModule, RouterLink, ThemeToggle],
   templateUrl: './login-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

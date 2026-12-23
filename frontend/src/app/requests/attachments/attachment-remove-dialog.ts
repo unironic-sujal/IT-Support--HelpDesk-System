@@ -15,7 +15,7 @@ import { Icon } from '../../shared/ui/icon';
   imports: [A11yModule, Icon],
   template: `
     <div
-      class="fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/40 p-gutter-md"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-gutter-md"
       data-testid="attachment-remove-backdrop"
     >
       <div
