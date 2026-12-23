@@ -15,6 +15,24 @@ public enum HoldReason : byte
     ThirdParty = 3,
 }
 
+/// <summary>
+/// Where a comment came from. A reply is what a person typed in the conversation. The others are the words that went with a
+/// change of status, so the conversation can show them as part of that change and not as one more reply.
+/// </summary>
+public enum CommentKind : byte
+{
+    Reply = 0,
+
+    /// <summary>The message that went with putting the request on hold. The comment's hold reason says why.</summary>
+    OnHold = 1,
+
+    /// <summary>What the Assignee did to fix it, written when the request was resolved.</summary>
+    Resolution = 2,
+
+    /// <summary>The approver's reason for rejecting the request.</summary>
+    Rejection = 3,
+}
+
 public enum ResolutionType : byte
 {
     Completed = 1,

@@ -24,6 +24,14 @@ public class RequestApproval
 
     public DateTimeOffset RequestedAt { get; set; }
 
+    /// <summary>Who asked for it: the Assignee (or Admin) who put the request on hold. Empty when the sub-category asked for it.</summary>
+    public int? RequestedById { get; set; }
+
+    public ApplicationUser? RequestedBy { get; set; }
+
+    /// <summary>What the person who asked wrote to the approver, so the approver does not have to hunt for it in the conversation.</summary>
+    public string? RequestNote { get; set; }
+
     public ApprovalDecision Decision { get; set; } = ApprovalDecision.Pending;
 
     public int? DecidedById { get; set; }

@@ -893,8 +893,15 @@ namespace HelpDesk.Api.Data.Migrations
                     b.Property<int>("RequestId")
                         .HasColumnType("int");
 
+                    b.Property<string>("RequestNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<DateTimeOffset>("RequestedAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("RequestedById")
+                        .HasColumnType("int");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -917,6 +924,8 @@ namespace HelpDesk.Api.Data.Migrations
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("RequestedAt"), new[] { "ReminderSentAt", "ApproverId" });
 
+                    b.HasIndex("RequestedById");
+
                     b.HasIndex("ApproverId", "Decision")
                         .HasDatabaseName("IX_RequestApprovals_Approver");
 
@@ -931,6 +940,8 @@ namespace HelpDesk.Api.Data.Migrations
                             t.HasCheckConstraint("CK_RequestApprovals_Kind", "[Kind] BETWEEN 1 AND 2");
 
                             t.HasCheckConstraint("CK_RequestApprovals_RejectionReason", "[Decision] <> 2 OR [DecisionReason] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_RequestApprovals_RequestNote", "[RequestNote] IS NULL OR [Kind] = 2");
                         });
                 });
 
@@ -953,10 +964,18 @@ namespace HelpDesk.Api.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<byte?>("HoldReason")
+                        .HasColumnType("tinyint");
+
                     b.Property<bool>("IsInternal")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
+
+                    b.Property<byte>("Kind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)0);
 
                     b.Property<int>("RequestId")
                         .HasColumnType("int");
@@ -968,7 +987,14 @@ namespace HelpDesk.Api.Data.Migrations
                     b.HasIndex("RequestId", "CreatedAt", "Id")
                         .HasDatabaseName("IX_RequestComments_Request");
 
-                    b.ToTable("RequestComments", (string)null);
+                    b.ToTable("RequestComments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RequestComments_HoldReason", "([Kind] = 1 AND [HoldReason] IN (1, 2, 3)) OR ([Kind] <> 1 AND [HoldReason] IS NULL)");
+
+                            t.HasCheckConstraint("CK_RequestComments_Kind", "[Kind] BETWEEN 0 AND 3");
+
+                            t.HasCheckConstraint("CK_RequestComments_NoteIsReply", "[IsInternal] = 0 OR [Kind] = 0");
+                        });
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestHistory", b =>
@@ -1627,11 +1653,18 @@ namespace HelpDesk.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "RequestedBy")
+                        .WithMany()
+                        .HasForeignKey("RequestedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Approver");
 
                     b.Navigation("DecidedBy");
 
                     b.Navigation("Request");
+
+                    b.Navigation("RequestedBy");
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.RequestComment", b =>
