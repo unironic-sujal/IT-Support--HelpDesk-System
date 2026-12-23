@@ -12,6 +12,7 @@
 
   --c-primary: #5300b7;
   --c-on-primary: #ffffff;
+  --c-primary-hover: #6d28d9;
   --c-primary-container: #6d28d9;
   --c-on-primary-container: #dac5ff;
   --c-secondary: #9b4500;
@@ -45,6 +46,13 @@
   --c-inverse-on-surface: #f6eefc;
   --c-inverse-primary: #d3bbff;
 
+  /* The brand panel beside the sign-in form, and the veil behind a dialog. Neither may turn pale in the dark theme. */
+  --c-brand: #5300b7;
+  --c-brand-container: #6d28d9;
+  --c-on-brand: #ffffff;
+  --c-on-brand-muted: #dac5ff;
+  --c-scrim: rgb(51 47 57 / 0.4);
+
   --c-success: #15803d;
   --c-on-success: #ffffff;
   --c-success-container: #dcfce7;
@@ -63,13 +71,19 @@
   --c-chart-2: #15803d;
 }
 
+/*
+ * The surfaces keep the relations of the light theme: a card is lighter than the page it lies on, an inset inside a card
+ * (surface-container-low) is a step darker than the card, and the higher containers are a step lighter. The tinted containers are
+ * deep and quiet, because a whole panel in a bright colour is tiring on a dark screen; the coloured text on them carries the tone.
+ */
 .dark {
   color-scheme: dark;
 
-  --c-primary: #d3bbff;
-  --c-on-primary: #3f008d;
-  --c-primary-container: #6d28d9;
-  --c-on-primary-container: #dac5ff;
+  --c-primary: #cdb2ff;
+  --c-on-primary: #31006f;
+  --c-primary-hover: #e0d0ff;
+  --c-primary-container: #4f2a96;
+  --c-on-primary-container: #e6d9ff;
   --c-secondary: #ffb68e;
   --c-on-secondary: #532200;
   --c-secondary-container: #ab4c00;
@@ -78,41 +92,47 @@
   --c-on-tertiary: #522300;
   --c-tertiary-container: #8f4200;
   --c-on-tertiary-container: #ffc19e;
-  --c-error: #ffb4ab;
-  --c-on-error: #690005;
-  --c-error-container: #93000a;
-  --c-on-error-container: #ffdad6;
-  --c-background: #15121b;
-  --c-on-background: #e8e0ee;
-  --c-surface: #15121b;
-  --c-surface-dim: #15121b;
+  --c-error: #ff8279;
+  --c-on-error: #560004;
+  --c-error-container: #45161a;
+  --c-on-error-container: #ffcfc9;
+  --c-background: #0c0a12;
+  --c-on-background: #ebe5f2;
+  --c-surface: #0c0a12;
+  --c-surface-dim: #0c0a12;
   --c-surface-bright: #3c3742;
-  --c-surface-container-lowest: #100d16;
-  --c-surface-container-low: #1d1a24;
-  --c-surface-container: #221e28;
-  --c-surface-container-high: #2c2833;
-  --c-surface-container-highest: #37333e;
-  --c-on-surface: #e8e0ee;
-  --c-surface-variant: #4a4455;
-  --c-on-surface-variant: #ccc3d7;
-  --c-outline: #958da1;
-  --c-outline-variant: #4a4455;
-  --c-inverse-surface: #e8e0ee;
-  --c-inverse-on-surface: #332f39;
-  --c-inverse-primary: #7331df;
+  --c-surface-container-lowest: #181421;
+  --c-surface-container-low: #100d17;
+  --c-surface-container: #241e31;
+  --c-surface-container-high: #2e273d;
+  --c-surface-container-highest: #383048;
+  --c-on-surface: #ebe5f2;
+  --c-surface-variant: #31254f;
+  --c-on-surface-variant: #bdb4ca;
+  --c-outline: #968da4;
+  --c-outline-variant: #2f283d;
+  --c-inverse-surface: #ebe5f2;
+  --c-inverse-on-surface: #2b2734;
+  --c-inverse-primary: #6420cf;
+
+  --c-brand: #1d0d40;
+  --c-brand-container: #4b2894;
+  --c-on-brand: #ffffff;
+  --c-on-brand-muted: #cdbcf2;
+  --c-scrim: rgb(5 3 10 / 0.68);
 
   --c-success: #4ade80;
   --c-on-success: #052e16;
-  --c-success-container: #14532d;
-  --c-on-success-container: #dcfce7;
+  --c-success-container: #113322;
+  --c-on-success-container: #b4f2ca;
   --c-warning: #fbbf24;
   --c-on-warning: #451a03;
-  --c-warning-container: #78350f;
-  --c-on-warning-container: #fef3c7;
-  --c-info: #38bdf8;
+  --c-warning-container: #3a290d;
+  --c-on-warning-container: #fbdc92;
+  --c-info: #4cc2fa;
   --c-on-info: #082f49;
-  --c-info-container: #0c4a6e;
-  --c-on-info-container: #e0f2fe;
+  --c-info-container: #0f3047;
+  --c-on-info-container: #bde6fd;
 
   --c-chart-1: #8b5cf6;
   --c-chart-2: #16a34a;
@@ -125,6 +145,7 @@
 
   --color-primary: var(--c-primary);
   --color-on-primary: var(--c-on-primary);
+  --color-primary-hover: var(--c-primary-hover);
   --color-primary-container: var(--c-primary-container);
   --color-on-primary-container: var(--c-on-primary-container);
   --color-secondary: var(--c-secondary);
@@ -157,6 +178,11 @@
   --color-inverse-surface: var(--c-inverse-surface);
   --color-inverse-on-surface: var(--c-inverse-on-surface);
   --color-inverse-primary: var(--c-inverse-primary);
+  --color-brand: var(--c-brand);
+  --color-brand-container: var(--c-brand-container);
+  --color-on-brand: var(--c-on-brand);
+  --color-on-brand-muted: var(--c-on-brand-muted);
+  --color-scrim: var(--c-scrim);
   --color-success: var(--c-success);
   --color-on-success: var(--c-on-success);
   --color-success-container: var(--c-success-container);
@@ -363,7 +389,7 @@
 
   /* Buttons: .btn-primary is the filled pill, .btn-secondary the outlined control, .btn-ghost a text action. */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-gutter-sm rounded-full bg-primary px-gutter-lg py-gutter-sm font-label text-label-lg text-on-primary transition-[transform,background-color] duration-interactive-lift ease-interactive-lift hover:-translate-y-0.5 hover:bg-primary-container active:translate-y-0 active:scale-[0.98];
+    @apply inline-flex items-center justify-center gap-gutter-sm rounded-full bg-primary px-gutter-lg py-gutter-sm font-label text-label-lg text-on-primary transition-[transform,background-color] duration-interactive-lift ease-interactive-lift hover:-translate-y-0.5 hover:bg-primary-hover active:translate-y-0 active:scale-[0.98];
   }
 
   .btn-primary:disabled {
@@ -445,6 +471,38 @@
   50% {
     opacity: 0.45;
   }
+}
+
+/* The tick is a white picture, so a chosen box needs a deeper violet than the pale one that text uses in the dark theme. */
+.dark :is([type='checkbox'], [type='radio']):checked {
+  border-color: transparent;
+  background-color: #7c4ddb;
+}
+
+/*
+ * Changing the theme (ThemeService). The new page is laid over the old one and uncovered by a growing circle, so neither may fade.
+ * The toggle has a layer of its own above both, where it plays its sunrise or sunset.
+ */
+.theme-switching *:not(.theme-toggle, .theme-toggle *) {
+  transition: none !important;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(theme-toggle) {
+  display: none;
+}
+
+::view-transition-new(theme-toggle) {
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -14,7 +14,7 @@ import { Icon } from '../../shared/ui/icon';
   selector: 'app-sub-category-delete-dialog',
   imports: [A11yModule, Icon],
   template: `
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/40 p-gutter-md" data-testid="subcat-delete-backdrop">
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-gutter-md" data-testid="subcat-delete-backdrop">
       <div
         class="card flex w-full max-w-md flex-col overflow-hidden"
         role="alertdialog"

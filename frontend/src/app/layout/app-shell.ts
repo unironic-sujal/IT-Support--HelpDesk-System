@@ -7,6 +7,7 @@ import { ApprovalsService } from '../core/api/approvals.service';
 import { AuthService } from '../core/auth/auth.service';
 import { Avatar } from '../shared/ui/avatar';
 import { Icon } from '../shared/ui/icon';
+import { ThemeToggle } from '../shared/ui/theme-toggle';
 import { APPROVALS_NAV_ITEM, NAV_ITEMS, NavItem } from './nav-items';
 import { AssistantWidget } from './assistant/assistant-widget';
 import { NotificationBell } from './notification-bell';
@@ -14,7 +15,7 @@ import { NotificationBell } from './notification-bell';
 /** The signed-in portal: top bar with the role's navigation and the user menu, then the page. */
 @Component({
   selector: 'app-shell',
-  imports: [AssistantWidget, Avatar, ChangePasswordDialog, Icon, NotificationBell, RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [AssistantWidget, Avatar, ChangePasswordDialog, Icon, NotificationBell, RouterLink, RouterLinkActive, RouterOutlet, ThemeToggle],
   templateUrl: './app-shell.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -41,6 +42,8 @@ export class AppShell {
     const approvals: NavItem = { ...APPROVALS_NAV_ITEM, badge: summary.pendingCount };
     return user.role === 'Admin' ? [...base, approvals] : [approvals, ...base];
   });
+  /** An Admin who approves has five links. On a wide screen the title, the name and the labels show too, so the links move closer. */
+  protected readonly crowded = computed(() => this.items().length > 4);
   protected readonly subtitle = computed(() => {
     const user = this.user();
     return user ? [user.role, user.department].filter(Boolean).join(' · ') : '';
