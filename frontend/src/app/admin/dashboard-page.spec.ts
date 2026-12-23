@@ -3,8 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { AiService } from '../core/api/ai.service';
-import { Dashboard, VolumeQuery, VolumeReport } from '../core/api/reports.models';
+import { Dashboard } from '../core/api/reports.models';
 import { ReportsService } from '../core/api/reports.service';
 import { DashboardPage } from './dashboard-page';
 
@@ -85,61 +84,19 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
   ...over,
 });
 
-const volume = (): VolumeReport => ({
-  from: '2026-11-13',
-  to: '2026-12-12',
-  granularity: 'Day',
-  created: 14,
-  resolved: 11,
-  completionPercent: 79,
-  averageResolveMinutes: 200,
-  slaMetPercent: 91,
-  satisfactionAverage: 4.5,
-  satisfactionCount: 2,
-  previous: {
-    from: '2026-10-14',
-    to: '2026-11-12',
-    created: 10,
-    resolved: 9,
-    completionPercent: 90,
-    averageResolveMinutes: 240,
-    slaMetPercent: 88,
-    satisfactionAverage: 4,
-    satisfactionCount: 3,
-  },
-  points: [
-    { periodStart: '2026-12-10', created: 3, resolved: 1 },
-    { periodStart: '2026-12-11', created: 0, resolved: 2 },
-  ],
-  bySubCategory: [
-    {
-      subCategoryId: 1,
-      name: 'Hardware',
-      created: 14,
-      resolvedOfCreated: 11,
-      completionPercent: 79,
-      averageResolveMinutes: 200,
-    },
-  ],
-});
-
 async function render(
-  options: { dashboard?: Dashboard; dashboardError?: boolean; volumeError?: boolean } = {},
+  options: { dashboard?: Dashboard; dashboardError?: boolean } = {},
 ) {
   const dashboardCall = vi.fn(() =>
     options.dashboardError
       ? throwError(() => new HttpErrorResponse({ status: 500 }))
       : of(options.dashboard ?? dashboard()),
   );
-  const volumes = vi.fn<(query: VolumeQuery) => unknown>(() =>
-    options.volumeError ? throwError(() => new HttpErrorResponse({ status: 500 })) : of(volume()),
-  );
   await TestBed.configureTestingModule({
     imports: [DashboardPage],
     providers: [
       provideRouter([]),
-      { provide: AiService, useValue: { digest: vi.fn() } },
-      { provide: ReportsService, useValue: { dashboard: dashboardCall, volumes } },
+      { provide: ReportsService, useValue: { dashboard: dashboardCall } },
     ],
   }).compileComponents();
 
@@ -147,7 +104,7 @@ async function render(
   fixture.detectChanges();
   await fixture.whenStable();
   fixture.detectChanges();
-  return { fixture, element: fixture.nativeElement as HTMLElement, dashboardCall, volumes };
+  return { fixture, element: fixture.nativeElement as HTMLElement, dashboardCall };
 }
 
 const one = (element: HTMLElement, id: string) =>
@@ -354,58 +311,6 @@ describe('DashboardPage', () => {
     expect(text(element, 'dashboard-updated-text')).toMatch(/^Live · updated \d\d:\d\d$/);
   });
 
-  it('shows how much the AI help was used, only for the features that are on, and nothing when both are off', async () => {
-    const both = await render();
-    expect(text(both.element, 'dashboard-ai-usage-text')).toBe(
-      'AI help (30d): 8 chat drafts, 5 raised · 1 suggestion, 1 followed · 3 priority suggestions, 2 followed · 4 catch-ups · 3 reply drafts, 1 posted · 2 digests',
-    );
-
-    TestBed.resetTestingModule();
-    const chatOnly = await render({
-      dashboard: dashboard({
-        aiUsage: {
-          windowDays: 30,
-          intakeEnabled: true,
-          intakeDrafts: 1,
-          intakeUsed: 0,
-          suggestionsEnabled: false,
-          suggestions: 0,
-          suggestionsUsed: 0,
-          workbenchEnabled: false,
-          prioritySuggestions: 0,
-          prioritySuggestionsUsed: 0,
-          catchUps: 0,
-          replyDrafts: 0,
-          replyDraftsUsed: 0,
-          digestEnabled: false,
-          digests: 0,
-        },
-      }),
-    });
-    expect(text(chatOnly.element, 'dashboard-ai-usage-text')).toBe(
-      'AI help (30d): 1 chat draft, 0 raised',
-    );
-
-    TestBed.resetTestingModule();
-    const off = await render({ dashboard: dashboard({ aiUsage: null }) });
-    expect(off.element.querySelector('[data-testid="dashboard-ai-usage-text"]')).toBeNull();
-  });
-
-  it('shows the digest card only while the digest is switched on', async () => {
-    const on = await render();
-    expect(on.element.querySelector('[data-testid="digest-card"]')).not.toBeNull();
-
-    TestBed.resetTestingModule();
-    const off = await render({
-      dashboard: dashboard({ aiUsage: { ...dashboard().aiUsage!, digestEnabled: false } }),
-    });
-    expect(off.element.querySelector('[data-testid="digest-card"]')).toBeNull();
-
-    TestBed.resetTestingModule();
-    const none = await render({ dashboard: dashboard({ aiUsage: null }) });
-    expect(none.element.querySelector('[data-testid="digest-card"]')).toBeNull();
-  });
-
   it('shows an error with a retry when the dashboard cannot be loaded', async () => {
     const { element } = await render({ dashboardError: true });
 
@@ -413,26 +318,24 @@ describe('DashboardPage', () => {
     expect(all(element, 'dashboard-open-card')).toHaveLength(0);
   });
 
-  it('keeps the dashboard when only the trends fail, and the trends when only the dashboard fails', async () => {
-    const trendsDown = await render({ volumeError: true });
-    expect(text(trendsDown.element, 'dashboard-open-value-text')).toBe('12');
-    expect(one(trendsDown.element, 'dashboard-trend-error')).not.toBeNull();
-
-    TestBed.resetTestingModule();
-    const dashboardDown = await render({ dashboardError: true });
-    expect(one(dashboardDown.element, 'dashboard-trend-tiles')).not.toBeNull();
-  });
-
-  it('asks again for the queue and for the trends when Refresh is pressed', async () => {
-    const { fixture, element, dashboardCall, volumes } = await render();
+  it('asks again for the figures when Refresh is pressed', async () => {
+    const { fixture, element, dashboardCall } = await render();
     expect(dashboardCall).toHaveBeenCalledTimes(1);
-    expect(volumes).toHaveBeenCalledTimes(1);
 
     one(element, 'dashboard-refresh-btn')!.click();
     fixture.detectChanges();
     await fixture.whenStable();
 
     expect(dashboardCall).toHaveBeenCalledTimes(2);
-    expect(volumes).toHaveBeenCalledTimes(2);
+  });
+
+  it('has the two tabs, and the trends, the digest and the AI usage are on the other one', async () => {
+    const { element } = await render();
+
+    expect(one(element, 'dashboard-tab-live-link')?.getAttribute('href')).toBe('/dashboard');
+    expect(one(element, 'dashboard-tab-trends-link')?.getAttribute('href')).toBe('/dashboard/trends');
+    expect(one(element, 'dashboard-trends')).toBeNull();
+    expect(one(element, 'digest-card')).toBeNull();
+    expect(one(element, 'dashboard-ai-usage-text')).toBeNull();
   });
 });
