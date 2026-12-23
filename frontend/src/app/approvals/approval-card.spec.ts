@@ -19,6 +19,7 @@ const vpn: PendingApproval = {
   approverType: 'ReportingManager',
   requestedAt: '2026-12-08T14:30:00Z',
   requestedByAssigneeName: null,
+  requestNote: null,
   justification: 'I need to reach the finance share during the audit.',
   targetSystem: 'Finance share',
   vpnStartDate: '2026-12-15',
@@ -106,6 +107,16 @@ describe('ApprovalCard', () => {
     expect(find(element, 'approval-card-hold-text')?.textContent).toContain('Sam Assignee');
     expect(find(element, 'approval-card-start-text')).toBeNull();
     expect(find(element, 'approval-card-approve-btn')?.textContent).toContain('Approve & resume');
+  });
+
+  it('shows what the Assignee wrote when asking, and no box when they wrote nothing', async () => {
+    const written = await render({ ...hold, requestNote: 'Needs a licence for the CAD tool.' });
+    expect(find(written.element, 'approval-card-note-text')?.textContent).toContain('Needs a licence for the CAD tool.');
+    expect(find(written.element, 'approval-card-justification-text')).not.toBeNull();
+    TestBed.resetTestingModule();
+
+    const silent = await render(hold);
+    expect(find(silent.element, 'approval-card-note-text')).toBeNull();
   });
 
   it('approves at once and tells the list', async () => {

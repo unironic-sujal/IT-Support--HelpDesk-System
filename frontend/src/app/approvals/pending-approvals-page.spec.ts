@@ -20,6 +20,7 @@ const item = (id: number): PendingApproval => ({
   approverType: 'ReportingManager',
   requestedAt: '2026-12-08T14:30:00Z',
   requestedByAssigneeName: null,
+  requestNote: null,
   justification: 'Because.',
   targetSystem: null,
   vpnStartDate: null,
