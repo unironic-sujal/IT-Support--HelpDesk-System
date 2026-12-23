@@ -38,6 +38,10 @@ On the request page the conversation reads like a chat: what you wrote sits on t
 one person's messages in a row are grouped, and each day has a divider. A hold, a resolution or a rejection that came with
 words is a card of its own, with who did it and, for a hold, why, so it is not mistaken for a reply. Ctrl + Enter sends. The
 hold form asks for what its reason needs: a message to the requester, an update, or why approval is needed.
+The request history is a timeline, newest first, with a heading for each day. Each line says what happened in words (not the
+stored codes), with an icon for the kind of moment: a hold says why and, when work resumes, how long it lasted; an approval
+request names who was asked; a priority change says whether it was raised or lowered and what it was; things the system did
+itself are marked Automatic. Every line the API sends is shown: the history is the record, so nothing is hidden or merged.
 When an approved VPN request is resolved, its expiry date is set from the start date and the number of months.
 An approval nobody has decided after 2 working days (Monday to Friday, both settings in the database) gets one reminder
 email to the approver, sent by a background job that checks every 15 minutes and never sends it twice. The Pending
