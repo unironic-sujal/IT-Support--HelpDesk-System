@@ -212,7 +212,7 @@ public sealed class RequestNotifier(
                 Facts(request, ApproverFacts(request, approval).ToArray()),
                 "Review request",
                 Link(request),
-                ReasonQuote(request));
+                ReasonQuote(request, approval));
 
             foreach (var approver in await ApproversAsync(approval, request))
             {
@@ -361,6 +361,7 @@ public sealed class RequestNotifier(
         var approval = await db.RequestApprovals
             .AsNoTracking()
             .Include(item => item.Approver)
+            .Include(item => item.RequestedBy)
             .Where(item => item.RequestId == request.Id && item.Decision == ApprovalDecision.Pending)
             .FirstOrDefaultAsync();
         if (approval is null)
@@ -381,7 +382,7 @@ public sealed class RequestNotifier(
         }
 
         var asked = approval.Kind == ApprovalKind.AssigneeHold
-            ? $"{request.Assignee?.FullName ?? "The Assignee"} put this {request.SubCategory!.Name} request on hold and asks for approval to continue. The SLA clock is paused until you decide."
+            ? $"{approval.RequestedBy?.FullName ?? request.Assignee?.FullName ?? "The Assignee"} put this {request.SubCategory!.Name} request on hold and asks for approval to continue. The SLA clock is paused until you decide."
             : $"{request.Requester!.FullName} asked for {request.SubCategory!.Name}. Nothing starts until it is approved. Sign in to read the details and approve or reject it.";
         var content = new EmailContent(
             $"[{request.Reference}] Approval needed: {request.SubCategory.Name} for {request.Requester!.FullName}",
@@ -390,7 +391,7 @@ public sealed class RequestNotifier(
             Facts(request, ApproverFacts(request, approval).ToArray()),
             "Review request",
             Link(request),
-            ReasonQuote(request));
+            ReasonQuote(request, approval));
 
         foreach (var approver in await ApproversAsync(approval, request))
         {
@@ -446,8 +447,14 @@ public sealed class RequestNotifier(
     }
 
     /// <summary>What the Requester wrote: the VPN reason, or else the description. It never replaces what they wrote.</summary>
-    private static (string Label, string Text)? ReasonQuote(Request request) =>
-        ("Reason", !string.IsNullOrWhiteSpace(request.VpnReason) ? request.VpnReason : request.Description);
+    /// <summary>
+    /// What the approver should read first. When an Assignee put the request on hold and wrote why, that is the reason to decide on;
+    /// otherwise it is what the Requester asked for.
+    /// </summary>
+    private static (string Label, string Text)? ReasonQuote(Request request, RequestApproval approval) =>
+        approval is { Kind: ApprovalKind.AssigneeHold, RequestNote.Length: > 0 }
+            ? ("Why approval is needed", approval.RequestNote)
+            : ("Reason", !string.IsNullOrWhiteSpace(request.VpnReason) ? request.VpnReason : request.Description);
 
     private void SendAssigned(Request request)
     {

@@ -451,7 +451,9 @@ public sealed class RequestService(
                 approval.DecidedBy != null ? approval.DecidedBy.FullName : null,
                 approval.DecidedAt,
                 approval.DecisionReason,
-                approval.AiSummary))
+                approval.AiSummary,
+                approval.RequestedBy != null ? approval.RequestedBy.FullName : null,
+                approval.RequestNote))
             .FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>Every active Assignee with their open requests, for the Admin's assign list (US-8.4).</summary>

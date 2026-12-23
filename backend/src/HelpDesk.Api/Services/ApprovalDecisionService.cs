@@ -46,6 +46,7 @@ public sealed class ApprovalDecisionService(
                 SubCategory = approval.Request!.SubCategory!.Name,
                 RequesterName = approval.Request.Requester!.FullName,
                 AssigneeName = approval.Request.Assignee != null ? approval.Request.Assignee.FullName : null,
+                AskedByName = approval.RequestedBy != null ? approval.RequestedBy.FullName : null,
             })
             .ToListAsync(cancellationToken);
 
@@ -65,7 +66,8 @@ public sealed class ApprovalDecisionService(
                     row.Approval.Kind,
                     row.Approval.ApproverType,
                     row.Approval.RequestedAt,
-                    row.Approval.Kind == ApprovalKind.AssigneeHold ? row.AssigneeName : null,
+                    row.Approval.Kind == ApprovalKind.AssigneeHold ? row.AskedByName ?? row.AssigneeName : null,
+                    row.Approval.RequestNote,
                     !string.IsNullOrWhiteSpace(request.VpnReason) ? request.VpnReason : request.Description,
                     request.TargetSystem,
                     request.VpnStartDate,
@@ -230,6 +232,7 @@ public sealed class ApprovalDecisionService(
             AuthorId = actorId,
             Body = reason,
             IsInternal = false,
+            Kind = CommentKind.Rejection,
             CreatedAt = now,
         });
     }

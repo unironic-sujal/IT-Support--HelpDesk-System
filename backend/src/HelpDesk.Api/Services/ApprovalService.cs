@@ -19,9 +19,10 @@ public interface IApprovalService
 
     /// <summary>
     /// An Assignee (or Admin) put an In Progress request on hold for approval (US-9.7). An Admin decides. Adds the approval
-    /// and its history entry; the caller has already changed the status and saves everything together.
+    /// and its history entry; the caller has already changed the status and saves everything together. The note is what the
+    /// person wrote to the approver, kept on the approval so it is shown where the decision is made.
     /// </summary>
-    Task<RequestApproval> StartHoldAsync(Request request, int actorId, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<RequestApproval> StartHoldAsync(Request request, int actorId, string? note, DateTimeOffset now, CancellationToken cancellationToken);
 }
 
 public sealed class ApprovalService(AppDbContext db) : IApprovalService
@@ -67,7 +68,7 @@ public sealed class ApprovalService(AppDbContext db) : IApprovalService
         return approval;
     }
 
-    public async Task<RequestApproval> StartHoldAsync(Request request, int actorId, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<RequestApproval> StartHoldAsync(Request request, int actorId, string? note, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var admin = await FirstAdminAsync(request.RequesterId, cancellationToken)
             ?? throw new ConflictException("No Admin is available to approve this request right now. Please try again later.");
@@ -80,6 +81,8 @@ public sealed class ApprovalService(AppDbContext db) : IApprovalService
             ApproverId = admin.Id,
             ApproverType = ApproverType.Admin,
             RequestedAt = now,
+            RequestedById = actorId,
+            RequestNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
         };
         db.RequestApprovals.Add(approval);
 

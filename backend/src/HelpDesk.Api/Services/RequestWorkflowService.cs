@@ -106,10 +106,21 @@ public sealed class RequestWorkflowService(
             ActorUserId = actorId,
             CreatedAt = now,
         });
-        AddComment(request.Id, actorId, dto.Comment, now);
+        AddComment(
+            request.Id,
+            actorId,
+            dto.Comment,
+            now,
+            to switch
+            {
+                RequestStatus.BlockedWaitingForApproval => CommentKind.OnHold,
+                RequestStatus.Resolved => CommentKind.Resolution,
+                _ => CommentKind.Reply,
+            },
+            holdReason);
         if (startedHold)
         {
-            await approvals.StartHoldAsync(request, actorId, now, cancellationToken);
+            await approvals.StartHoldAsync(request, actorId, dto.Comment, now, cancellationToken);
         }
 
         await SaveAsync(cancellationToken);
@@ -319,7 +330,7 @@ public sealed class RequestWorkflowService(
         return request;
     }
 
-    private void AddComment(int requestId, int authorId, string? body, DateTimeOffset now)
+    private void AddComment(int requestId, int authorId, string? body, DateTimeOffset now, CommentKind kind, HoldReason? holdReason)
     {
         if (string.IsNullOrWhiteSpace(body))
         {
@@ -332,6 +343,8 @@ public sealed class RequestWorkflowService(
             AuthorId = authorId,
             Body = body.Trim(),
             IsInternal = false,
+            Kind = kind,
+            HoldReason = kind == CommentKind.OnHold ? holdReason : null,
             CreatedAt = now,
         });
     }
