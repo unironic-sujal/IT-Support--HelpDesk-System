@@ -29,3 +29,26 @@ export function formatMinutes(totalMinutes: number): string {
 
   return `${hours}h ${String(rest).padStart(2, '0')}m`;
 }
+
+/**
+ * "under a minute", "5 min", "2 h 10 min", "1 d 3 h": how long something lasted, as the history says it. Minutes are dropped
+ * once there are days, because nobody needs them then.
+ */
+export function formatElapsed(milliseconds: number): string {
+  const minutes = Math.floor(Math.max(0, milliseconds) / 60_000);
+  if (minutes < 1) {
+    return 'under a minute';
+  }
+
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
+  }
+
+  const days = Math.floor(hours / 24);
+  return hours % 24 === 0 ? `${days} d` : `${days} d ${hours % 24} h`;
+}

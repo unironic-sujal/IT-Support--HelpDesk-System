@@ -1,10 +1,8 @@
 import { RequestComment } from '../../core/api/requests.models';
+import { dayKey, dayLabel } from '../../core/format/day';
 
 /** Replies from one person this close together read as one run: the name is shown once and the bubbles sit close. */
 const RUN_WITHIN_MS = 5 * 60_000;
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export interface DayEntry {
   type: 'day';
@@ -88,22 +86,4 @@ export function buildThread(
   }
 
   return entries;
-}
-
-function dayKey(date: Date): string {
-  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-}
-
-function dayLabel(date: Date, now: Date): string {
-  if (dayKey(date) === dayKey(now)) {
-    return 'Today';
-  }
-
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  if (dayKey(date) === dayKey(yesterday)) {
-    return 'Yesterday';
-  }
-
-  const label = `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}`;
-  return date.getFullYear() === now.getFullYear() ? label : `${label} ${date.getFullYear()}`;
 }
