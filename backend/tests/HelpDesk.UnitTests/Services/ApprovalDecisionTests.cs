@@ -29,6 +29,9 @@ public class ApprovalDecisionTests
     private static Task<RequestDetailDto> RejectAsync(WorkflowTestHost host, int id, int actor = Meera, string role = Roles.Requester, string reason = "Not needed for this project.") =>
         host.Approvals.RejectAsync(actor, role, id, new RejectRequestDto(reason, null), default);
 
+    private static Task<RequestDetailDto> HoldForApprovalAsync(WorkflowTestHost host, int id, string? note, int actor = Sam, string role = Roles.Assignee) =>
+        host.Workflow.ChangeStatusAsync(actor, role, id, new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, HoldReason.Approval, note, null), default);
+
     private static async Task<int> RaiseVpnAsync(WorkflowTestHost host, int requester = Ravi)
     {
         var created = await host.RaiseVpnAsync(requester);
@@ -403,6 +406,123 @@ public class ApprovalDecisionTests
         var detail = await host.Workflow.AssignAsync(Asha, Roles.Admin, id, new AssignRequestDto(Sam, null), default);
 
         Assert.Equal(RequestStatus.New, detail.Status);
+    }
+
+    [Fact]
+    public async Task What_the_assignee_wrote_is_kept_on_the_approval_with_who_asked_and_is_in_the_conversation_as_the_hold_message()
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+
+        var held = await HoldForApprovalAsync(host, id, "  Needs a licence for the CAD tool.  ");
+
+        Assert.Equal("Needs a licence for the CAD tool.", held.Approval!.RequestNote);
+        Assert.Equal("Sam Assignee", held.Approval.RequestedByName);
+        var comment = await host.Db.RequestComments.SingleAsync();
+        Assert.Equal(CommentKind.OnHold, comment.Kind);
+        Assert.Equal(HoldReason.Approval, comment.HoldReason);
+        Assert.Equal("Needs a licence for the CAD tool.", comment.Body);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public async Task A_hold_for_approval_without_words_keeps_no_note_but_still_says_who_asked(string? note)
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+
+        var held = await HoldForApprovalAsync(host, id, note);
+
+        Assert.Null(held.Approval!.RequestNote);
+        Assert.Equal("Sam Assignee", held.Approval.RequestedByName);
+        Assert.Empty(await host.Db.RequestComments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task An_approval_the_sub_category_asked_for_has_no_asker_and_no_note()
+    {
+        var host = await CreateAsync();
+        var id = await RaiseVpnAsync(host);
+
+        var detail = await host.Requests.GetByIdAsync(Ravi, Roles.Requester, id, default);
+
+        Assert.Null(detail.Approval!.RequestedByName);
+        Assert.Null(detail.Approval.RequestNote);
+    }
+
+    [Fact]
+    public async Task The_pending_list_tells_the_approver_what_the_assignee_wrote()
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+        await HoldForApprovalAsync(host, id, "Needs a licence.");
+
+        var pending = Assert.Single(await host.Approvals.GetPendingAsync(Asha, Roles.Admin, default));
+
+        Assert.Equal("Needs a licence.", pending.RequestNote);
+        Assert.Equal("Sam Assignee", pending.RequestedByAssigneeName);
+    }
+
+    [Fact]
+    public async Task The_pending_list_names_whoever_put_the_request_on_hold_and_not_the_current_assignee()
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+
+        await HoldForApprovalAsync(host, id, "Checked with the vendor.", Asha, Roles.Admin);
+
+        var pending = Assert.Single(await host.Approvals.GetPendingAsync(Asha, Roles.Admin, default));
+        Assert.Equal("Asha Admin", pending.RequestedByAssigneeName);
+    }
+
+    [Fact]
+    public async Task A_rejection_is_saved_in_the_conversation_as_a_rejection()
+    {
+        var host = await CreateAsync();
+        var id = await RaiseVpnAsync(host);
+
+        await RejectAsync(host, id, reason: "Contractors use the guest network.");
+
+        var comment = await host.Db.RequestComments.SingleAsync();
+        Assert.Equal(CommentKind.Rejection, comment.Kind);
+        Assert.Null(comment.HoldReason);
+        Assert.Equal("Contractors use the guest network.", comment.Body);
+    }
+
+    [Fact]
+    public async Task The_approvers_email_quotes_what_the_assignee_wrote_and_not_the_original_request()
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+        host.Outbox.Sent.Clear();
+
+        await HoldForApprovalAsync(host, id, "Needs a licence for the CAD tool.");
+
+        var email = host.Outbox.Sent.Single(item => item.Event == "ApprovalRequested" && item.RecipientId == Asha);
+        Assert.Contains("Why approval is needed", email.Message.HtmlBody);
+        Assert.Contains("Needs a licence for the CAD tool.", email.Message.HtmlBody);
+        Assert.DoesNotContain("black screen", email.Message.HtmlBody);
+    }
+
+    [Fact]
+    public async Task Without_a_note_the_approvers_email_still_quotes_the_original_request()
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+        host.Outbox.Sent.Clear();
+
+        await HoldForApprovalAsync(host, id, null);
+
+        var email = host.Outbox.Sent.Single(item => item.Event == "ApprovalRequested" && item.RecipientId == Asha);
+        Assert.DoesNotContain("Why approval is needed", email.Message.HtmlBody);
+        Assert.Contains("black screen", email.Message.HtmlBody);
     }
 
     [Fact]

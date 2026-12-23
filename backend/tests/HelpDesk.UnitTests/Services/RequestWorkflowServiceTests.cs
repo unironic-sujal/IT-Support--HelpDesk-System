@@ -82,6 +82,54 @@ public class RequestWorkflowServiceTests
         Assert.Equal(180, resolved.Sla.UsedMinutes);
     }
 
+    [Theory]
+    [InlineData(HoldReason.Information)]
+    [InlineData(HoldReason.ThirdParty)]
+    [InlineData(HoldReason.Approval)]
+    public async Task The_message_that_goes_with_a_hold_is_marked_as_a_hold_and_says_why(HoldReason reason)
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+
+        await host.Workflow.ChangeStatusAsync(Sam, Roles.Assignee, id, To(RequestStatus.BlockedWaitingForApproval, reason, "Waiting on the vendor."), default);
+
+        var comment = await host.Db.RequestComments.SingleAsync();
+        Assert.Equal(CommentKind.OnHold, comment.Kind);
+        Assert.Equal(reason, comment.HoldReason);
+        Assert.Equal("Waiting on the vendor.", comment.Body);
+        Assert.False(comment.IsInternal);
+    }
+
+    [Fact]
+    public async Task The_resolution_comment_is_marked_as_a_resolution_and_has_no_hold_reason()
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+
+        await host.ResolveAsync(id);
+
+        var comment = await host.Db.RequestComments.SingleAsync();
+        Assert.Equal(CommentKind.Resolution, comment.Kind);
+        Assert.Null(comment.HoldReason);
+    }
+
+    [Fact]
+    public async Task Words_that_go_with_resuming_work_are_a_plain_reply_and_the_hold_reason_does_not_follow_them()
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+        await host.Workflow.ChangeStatusAsync(Sam, Roles.Assignee, id, To(RequestStatus.BlockedWaitingForApproval, HoldReason.ThirdParty), default);
+
+        await host.Workflow.ChangeStatusAsync(Sam, Roles.Assignee, id, To(RequestStatus.InProgress, comment: "The vendor came back."), default);
+
+        var comment = await host.Db.RequestComments.SingleAsync();
+        Assert.Equal(CommentKind.Reply, comment.Kind);
+        Assert.Null(comment.HoldReason);
+    }
+
     [Fact]
     public async Task Resolving_saves_the_resolution_comment_in_the_conversation()
     {

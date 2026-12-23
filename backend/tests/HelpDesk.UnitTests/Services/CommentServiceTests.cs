@@ -1,5 +1,6 @@
 using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using Xunit;
 using static HelpDesk.UnitTests.Services.WorkflowTestHost;
@@ -54,6 +55,43 @@ public class CommentServiceTests
         Assert.Equal(2, forAssignee.Count);
         Assert.Equal(2, forAdmin.Count);
         Assert.Contains(forAssignee, item => item.IsInternal);
+    }
+
+    [Fact]
+    public async Task A_reply_is_listed_as_a_reply_and_the_words_of_a_hold_as_the_hold_they_came_with()
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+        await host.Workflow.ChangeStatusAsync(
+            Sam,
+            Roles.Assignee,
+            id,
+            new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, HoldReason.Information, "Which laptop is it?", null),
+            default);
+        host.Clock.Advance(TimeSpan.FromMinutes(5));
+        await host.Comments.AddAsync(Ravi, Roles.Requester, id, new AddCommentDto("The Dell.", false), default);
+
+        var list = await host.Comments.ListAsync(Ravi, Roles.Requester, id, default);
+
+        Assert.Equal(new[] { CommentKind.OnHold, CommentKind.Reply }, list.Select(item => item.Kind));
+        Assert.Equal(HoldReason.Information, list[0].HoldReason);
+        Assert.Null(list[1].HoldReason);
+    }
+
+    [Fact]
+    public async Task What_a_person_posts_is_a_reply_whether_it_is_public_or_an_internal_note()
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+
+        var reply = await host.Comments.AddAsync(Ravi, Roles.Requester, id, new AddCommentDto("It is a Dell.", false), default);
+        var note = await host.Comments.AddAsync(Sam, Roles.Assignee, id, new AddCommentDto("Probably the battery.", true), default);
+
+        Assert.Equal(CommentKind.Reply, reply.Kind);
+        Assert.Equal(CommentKind.Reply, note.Kind);
+        Assert.Null(reply.HoldReason);
+        Assert.Null(note.HoldReason);
     }
 
     [Fact]
