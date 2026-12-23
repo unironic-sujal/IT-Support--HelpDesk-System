@@ -32,7 +32,12 @@ reopened. An Assignee can also hold a request for an Admin's approval; approving
 What the Assignee wrote when asking is kept on the approval, with who asked: the approval card on the request page, the
 Pending Approvals screen and the approver's email all show it, instead of the Requester's original text.
 Each comment also remembers where it came from: a reply someone typed, or the words that went with a hold (and its reason),
-a resolution or a rejection, so the conversation can show a status change as one.
+a resolution, a rejection, an approval (the approver's optional note) or a reopening (the reason), so the conversation can
+show a status change as one. An approval without a note, or a hold without a message, adds nothing to the conversation.
+On the request page the conversation reads like a chat: what you wrote sits on the right, what others wrote on the left,
+one person's messages in a row are grouped, and each day has a divider. A hold, a resolution or a rejection that came with
+words is a card of its own, with who did it and, for a hold, why, so it is not mistaken for a reply. Ctrl + Enter sends. The
+hold form asks for what its reason needs: a message to the requester, an update, or why approval is needed.
 When an approved VPN request is resolved, its expiry date is set from the start date and the number of months.
 An approval nobody has decided after 2 working days (Monday to Friday, both settings in the database) gets one reminder
 email to the approver, sent by a background job that checks every 15 minutes and never sends it twice. The Pending
