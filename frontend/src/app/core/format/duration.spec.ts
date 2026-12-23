@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMinutes, formatSlaShort, formatSlaTarget } from './duration';
+import { formatElapsed, formatMinutes, formatSlaShort, formatSlaTarget } from './duration';
 
 describe('SLA target formatting', () => {
   it('uses whole hours when it can', () => {
@@ -23,5 +23,26 @@ describe('formatMinutes', () => {
     expect(formatMinutes(45)).toBe('45m');
     expect(formatMinutes(0)).toBe('0m');
     expect(formatMinutes(-5)).toBe('0m');
+  });
+});
+
+describe('formatElapsed', () => {
+  const minute = 60_000;
+
+  it('says under a minute for anything shorter, and never goes negative', () => {
+    expect(formatElapsed(0)).toBe('under a minute');
+    expect(formatElapsed(59_999)).toBe('under a minute');
+    expect(formatElapsed(-5 * minute)).toBe('under a minute');
+  });
+
+  it('writes minutes, then hours with the minutes left over, then days with the hours left over', () => {
+    expect(formatElapsed(5 * minute)).toBe('5 min');
+    expect(formatElapsed(59 * minute)).toBe('59 min');
+    expect(formatElapsed(60 * minute)).toBe('1 h');
+    expect(formatElapsed(130 * minute)).toBe('2 h 10 min');
+    expect(formatElapsed(23 * 60 * minute + 59 * minute)).toBe('23 h 59 min');
+    expect(formatElapsed(24 * 60 * minute)).toBe('1 d');
+    expect(formatElapsed((27 * 60 + 40) * minute)).toBe('1 d 3 h');
+    expect(formatElapsed(3 * 24 * 60 * minute)).toBe('3 d');
   });
 });

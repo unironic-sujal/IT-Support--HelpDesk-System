@@ -164,8 +164,8 @@ describe('RequestDetailPage', () => {
       (item) => item.textContent ?? '',
     );
     expect(items).toHaveLength(2);
-    expect(items[0]).toContain('Status changed: New to In Progress');
-    expect(items[1]).toContain('Request IT-000012 created');
+    expect(items[0]).toContain('Work started');
+    expect(items[1]).toContain('Request created');
   });
 
   it('words the history lines for files added and removed, naming who added a file an Admin removed', async () => {
