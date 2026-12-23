@@ -73,7 +73,9 @@ public sealed record ApprovalDto(
     string? DecidedByName,
     DateTimeOffset? DecidedAt,
     string? DecisionReason,
-    string? AiSummary);
+    string? AiSummary,
+    string? RequestedByName,
+    string? RequestNote);
 
 /// <summary>A request waiting for the signed-in user's decision, with what they need to decide (US-9.2).</summary>
 public sealed record PendingApprovalDto(
@@ -87,6 +89,7 @@ public sealed record PendingApprovalDto(
     ApproverType ApproverType,
     DateTimeOffset RequestedAt,
     string? RequestedByAssigneeName,
+    string? RequestNote,
     string Justification,
     string? TargetSystem,
     DateOnly? VpnStartDate,

@@ -71,7 +71,9 @@ public sealed class CommentService(AppDbContext db, TimeProvider clock, IRequest
             authorRole.Name!,
             comment.Body,
             comment.IsInternal,
-            comment.CreatedAt);
+            comment.CreatedAt,
+            comment.Kind,
+            comment.HoldReason);
 
     private async Task<int> EnsureAccessAsync(int userId, string role, int requestId, CancellationToken cancellationToken)
     {

@@ -43,4 +43,6 @@ public sealed record CommentDto(
     string AuthorRole,
     string Body,
     bool IsInternal,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    CommentKind Kind,
+    HoldReason? HoldReason);
