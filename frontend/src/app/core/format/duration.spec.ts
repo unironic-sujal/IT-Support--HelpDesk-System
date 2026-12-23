@@ -16,6 +16,24 @@ describe('SLA target formatting', () => {
   });
 });
 
+describe('past 24 hours', () => {
+  it('says a target in days, and leaves 24 hours as it is', () => {
+    expect(formatSlaTarget(4320)).toBe('3 days');
+    expect(formatSlaShort(4320)).toBe('3d');
+    expect(formatSlaShort(1440)).toBe('24h');
+    expect(formatSlaShort(36 * 60)).toBe('1d 12h');
+  });
+
+  it('says a length of time in days and hours, from the first minute after 24 hours', () => {
+    expect(formatMinutes(1439)).toBe('23h 59m');
+    expect(formatMinutes(1440)).toBe('24h 00m');
+    expect(formatMinutes(1441)).toBe('1d');
+    expect(formatMinutes(1500)).toBe('1d 1h');
+    expect(formatMinutes(110 * 60 + 20)).toBe('4d 14h');
+    expect(formatMinutes(2879)).toBe('1d 23h');
+  });
+});
+
 describe('formatMinutes', () => {
   it('writes hours and zero-padded minutes', () => {
     expect(formatMinutes(75)).toBe('1h 15m');

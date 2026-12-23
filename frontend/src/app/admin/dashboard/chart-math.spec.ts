@@ -125,9 +125,10 @@ describe('formatDuration', () => {
   it('reads short times in minutes and hours, long times in days', () => {
     expect(formatDuration(45)).toBe('45m');
     expect(formatDuration(378)).toBe('6h 18m');
-    expect(formatDuration(47 * 60)).toBe('47h 00m');
+    expect(formatDuration(47 * 60)).toBe('1d 23h');
     expect(formatDuration(52 * 60)).toBe('2d 4h');
     expect(formatDuration(72 * 60)).toBe('3d');
+    expect(formatDuration(3 * 24 * 60 - 1)).toBe('2d 23h');
   });
 
   it('says n/a when nothing was resolved', () => {
