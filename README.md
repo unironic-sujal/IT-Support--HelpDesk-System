@@ -59,15 +59,18 @@ screenshot that shows a password can always be taken out. Removing deletes the b
 in the five file limit; the request history keeps one line (who removed which file, and who had added it), and each
 upload leaves a line too. On the request page, each file the signed-in person may remove has a Remove button that asks
 first; the server says which files those are, so the screen never repeats the rule.
-The Admin Operations Dashboard (the Admin's landing page) has two parts. The top is the situation now: all open outages
+The Admin Operations Dashboard (the Admin's landing page) has two tabs, each with its own address. "Right now"
+(`/dashboard`) is the situation now: all open outages
 in one red bar (the most urgent one in full, a button opens the whole list, most urgent first), click-through counts for
 open, unassigned, overdue, at risk, on hold, reopened, resolved and "approval waiting too long" requests (each equals the
 total of the list it opens), how the open queue stands against its SLA clocks, counts by status and priority, the workload
-per Assignee (busiest first) and VPN access that ends within 14 days. None of this depends on the range. Below it is
-Trends, which a choice of 7, 30 or 90 days (or two dates, by day or by week) governs: requests raised and resolved, the
+per Assignee (busiest first) and VPN access that ends within 14 days. None of this depends on the range. "Trends"
+(`/dashboard/trends`), which a choice of 7, 30 or 90 days (or two dates, by day or by week) governs, has: requests raised and resolved, the
 share resolved within their SLA target, the average time to resolve and the Requesters' satisfaction, each set beside the
 stretch of equal length just before it (`GET /api/admin/reports/volumes` returns both), a chart of raised and resolved
-per day or week that reads with the pointer, with the arrow keys or as a table, and a bar per sub-category.
+per day or week that reads with the pointer, with the arrow keys or as a table, and a bar per sub-category. Under them are
+the AI help: the Digest card and the line of how much the AI features were used. The Dashboard link in the menu stays lit on
+both tabs.
 Admins also manage people on the Users screen: create a user with a role, department, reporting manager and a first
 password (checked against the password rule, with a generator), edit them, deactivate or reactivate them, unlock a locked
 account and set a temporary password. A first or temporary password is only for the first sign-in: the person has to
@@ -163,7 +166,7 @@ is thrown away for the rule-based one. Nothing is posted by the AI: the person r
 a draft posted as a public reply counts as used (`draftInteractionId` on the comment). Both say where they came from
 ("AI summary", "Basic summary", "AI draft", "Basic draft") and both are thrown away when the conversation changes.
 
-The Operations Dashboard has a "Digest" card for the Admin (`GET /api/admin/reports/digest?days=7` or `30`, Admin only; any other
+The Trends tab of the Operations Dashboard has a "Digest" card for the Admin (`GET /api/admin/reports/digest?days=7` or `30`, Admin only; any other
 length is a 400). The Admin asks for it, so nothing is written by itself. The code works out the numbers from grouped queries, the same figures the
 dashboard shows. For the period, each against the period before: requests raised and resolved, the share resolved within their
 deadline, the average time to resolve, the ratings and the busiest sub-categories, plus requests reopened, outages raised and the
@@ -261,7 +264,7 @@ key. The AI calls per client per minute are limited by `Ai__CheckRateLimitPerMin
 Each AI feature has a switch in the `AppSettings` table: `Ai.IntakeEnabled`, `Ai.AssigneeSuggestionEnabled` and
 `Ai.WorkbenchEnabled` (the help for Assignees and Admins on a request: the priority suggestion, the catch-up and the reply draft) `Ai.DigestEnabled` (the Admin's digest) and `Ai.AssistantEnabled` (the Assignee's queue assistant) and `Ai.RequesterAssistantEnabled` (the Requester's assistant) and `Ai.AdminAssistantEnabled` (the Admin's assistant), all `true`. Like every setting it is read when the API starts, so change it and restart the API, for example
 `UPDATE AppSettings SET Value = 'false' WHERE [Key] = 'Ai.IntakeEnabled'`. A feature that is off has no button or tab and
-its endpoint answers 404. The Operations Dashboard shows how much the help was used over the last 30 days ("AI help: chat
+its endpoint answers 404. The Trends tab shows how much the help was used over the last 30 days ("AI help: chat
 drafts and how many became requests, suggestions and how many were followed, priority suggestions and how many were
 followed, catch-ups, reply drafts and how many were posted, digests"). The counts live in the `AiInteractions`
 table, which holds the kind, the person, the provider, whether the fallback answered and the outcome, and never any text.
