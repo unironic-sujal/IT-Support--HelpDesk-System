@@ -29,6 +29,10 @@ The approver decides on the Pending Approvals screen (a menu link with a count, 
 request page. Approving starts the work: the request goes to an available Assignee, the SLA clock starts and the
 Requester is emailed. Rejecting needs a reason, closes the request, tells the Requester, and a rejected request cannot be
 reopened. An Assignee can also hold a request for an Admin's approval; approving resumes it with the same Assignee.
+What the Assignee wrote when asking is kept on the approval, with who asked: the approval card on the request page, the
+Pending Approvals screen and the approver's email all show it, instead of the Requester's original text.
+Each comment also remembers where it came from: a reply someone typed, or the words that went with a hold (and its reason),
+a resolution or a rejection, so the conversation can show a status change as one.
 When an approved VPN request is resolved, its expiry date is set from the start date and the number of months.
 An approval nobody has decided after 2 working days (Monday to Friday, both settings in the database) gets one reminder
 email to the approver, sent by a background job that checks every 15 minutes and never sends it twice. The Pending
