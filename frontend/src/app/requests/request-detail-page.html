@@ -322,29 +322,7 @@
           <app-priority-card [request]="request" (done)="applyChange($event)" (stale)="refresh()" />
         }
 
-        <article class="card flex flex-col gap-gutter-md p-gutter-lg" data-testid="request-history-card">
-          <h2 class="border-b border-outline-variant pb-gutter-sm font-title text-title-lg text-on-surface">Request history</h2>
-          <ol class="flex flex-col gap-gutter-md">
-            @for (entry of timeline(); track entry.id) {
-              <li class="flex items-start gap-gutter-sm" data-testid="request-history-item">
-                <span
-                  class="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-                  [class.bg-primary]="isMilestone(entry)"
-                  [class.bg-outline]="!isMilestone(entry)"
-                ></span>
-                <div class="flex flex-col gap-0.5">
-                  <span class="font-label text-label-md text-on-surface">{{ describeEvent(entry, request) }}</span>
-                  @if (entry.reason) {
-                    <span class="font-body text-body-sm text-on-surface-variant">{{ entry.reason }}</span>
-                  }
-                  <span class="font-body text-body-sm text-on-surface-variant tabular-nums">
-                    {{ entry.actorName }} · {{ entry.createdAt | date: 'dd MMM, HH:mm' }}
-                  </span>
-                </div>
-              </li>
-            }
-          </ol>
-        </article>
+        <app-request-history [entries]="history()" />
       </aside>
     </div>
   }

@@ -12,16 +12,17 @@ import { slaView } from '../core/format/sla';
 import { Now } from '../core/time/now';
 import { Notifier } from '../core/ui/notifier';
 import { PriorityBadge } from '../shared/badges/priority-badge';
-import { StatusBadge, statusLabel } from '../shared/badges/status-badge';
+import { StatusBadge } from '../shared/badges/status-badge';
 import { Icon } from '../shared/ui/icon';
 import { EmptyState, ErrorState } from '../shared/ui/state-panels';
 import { SLA_TONE_TEXT } from '../shared/ui/sla-text';
-import { ApproverType, HoldReason, RequestStatus } from '../core/api/requests.models';
+import { ApproverType, HoldReason } from '../core/api/requests.models';
 import { AssignCard } from './detail/assign-card';
 import { AttachmentsCard } from './attachments/attachments-card';
 import { ConversationPanel } from './detail/conversation-panel';
 import { PriorityCard } from './detail/priority-card';
 import { RatingCard } from './detail/rating-card';
+import { RequestHistory } from './detail/request-history';
 import { WorkflowPanel, WorkflowPanelKind } from './detail/workflow-panel';
 import { vpnEndDate } from './new-request-rules';
 
@@ -45,7 +46,7 @@ const APPROVER_ROLE: Record<ApproverType, string> = {
 
 @Component({
   selector: 'app-request-detail-page',
-  imports: [AssignCard, AttachmentsCard, ConversationPanel, DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, PriorityCard, RatingCard, RouterLink, StatusBadge, WorkflowPanel],
+  imports: [AssignCard, AttachmentsCard, ConversationPanel, DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, PriorityCard, RatingCard, RequestHistory, RouterLink, StatusBadge, WorkflowPanel],
   templateUrl: './request-detail-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -67,9 +68,6 @@ export class RequestDetailPage {
   protected readonly actionError = signal<string | null>(null);
   /** Bumped after a change so the conversation fetches the comment the change added. */
   protected readonly conversationKey = signal(0);
-
-  /** Newest first, so the latest change is at the top of the sidebar. */
-  protected readonly timeline = computed(() => [...this.history()].reverse());
 
   protected readonly backPath = computed(() => {
     const user = this.auth.user();
@@ -140,48 +138,6 @@ export class RequestDetailPage {
 
   protected slaTarget(request: RequestDetail): string {
     return `${formatSlaShort(request.slaTargetMinutes)} (${request.priority})`;
-  }
-
-  protected describeEvent(entry: HistoryEntry, request: RequestDetail): string {
-    const statusText = (value: string | null) => (value ? statusLabel(value as RequestStatus, null) : 'unknown');
-
-    switch (entry.eventType) {
-      case 'Created':
-        return `Request ${request.reference} created`;
-      case 'StatusChanged':
-        return `Status changed: ${statusText(entry.oldValue)} to ${statusText(entry.newValue)}`;
-      case 'PriorityChanged':
-        return `Priority changed: ${entry.oldValue ?? 'unknown'} to ${entry.newValue ?? 'unknown'}`;
-      case 'Assigned':
-        if (!entry.newValue) {
-          return 'Assignee removed';
-        }
-        return entry.oldValue ? `Reassigned from ${entry.oldValue} to ${entry.newValue}` : `Assigned to ${entry.newValue}`;
-      case 'ApprovalRequested':
-        return 'Approval requested';
-      case 'Approved':
-        return 'Approved';
-      case 'Rejected':
-        return 'Rejected';
-      case 'Reopened':
-        return 'Request reopened';
-      case 'ReminderSent':
-        return 'Reminder sent';
-      case 'VpnExpirySet':
-        return 'VPN expiry date set';
-      case 'Rated':
-        return entry.oldValue ? `Rating changed: ${entry.oldValue} to ${entry.newValue} of 5` : `Rated ${entry.newValue} of 5`;
-      case 'AttachmentAdded':
-        return `File added: ${entry.newValue ?? 'unknown'}`;
-      case 'AttachmentRemoved':
-        return `File removed: ${entry.oldValue ?? 'unknown'}`;
-      default:
-        return entry.reason ?? entry.eventType;
-    }
-  }
-
-  protected isMilestone(entry: HistoryEntry): boolean {
-    return entry.eventType === 'StatusChanged' || entry.eventType === 'Approved' || entry.eventType === 'Rejected';
   }
 
   protected can(action: RequestAction): boolean {
