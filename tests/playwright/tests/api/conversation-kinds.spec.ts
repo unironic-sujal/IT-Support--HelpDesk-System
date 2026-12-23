@@ -162,4 +162,55 @@ test.describe('the conversation says where a message came from', () => {
     expect(detail.approval).toMatchObject({ kind: 'AssigneeHold', requestedByName: s.assigneeName, requestNote: null });
     expect(await comments(request, s.requester, s.id)).toEqual([]);
   });
+
+  test('approving with a note puts the note in the conversation as an approval, and approving without one adds nothing', async ({
+    request,
+  }) => {
+    const withNote = await raiseAssigned(request, '10.114.6');
+    await start(request, withNote);
+    expect(
+      (
+        await changeStatus(request, withNote.assignee, withNote.id, { toStatus: 'BlockedWaitingForApproval', holdReason: 'Approval' })
+      ).status(),
+    ).toBe(200);
+    const approved = await request.post(`${apiUrl}/api/requests/${withNote.id}/approve`, {
+      headers: withNote.admin,
+      data: { reason: 'Go ahead, the budget is cleared.' },
+    });
+    expect(approved.status(), await approved.text()).toBe(200);
+
+    for (const headers of [withNote.requester, withNote.assignee]) {
+      expect(kinds(await comments(request, headers, withNote.id))).toEqual([
+        { kind: 'Approval', holdReason: null, body: 'Go ahead, the budget is cleared.' },
+      ]);
+    }
+
+    const silent = await raiseAssigned(request, '10.114.7');
+    await start(request, silent);
+    expect(
+      (await changeStatus(request, silent.assignee, silent.id, { toStatus: 'BlockedWaitingForApproval', holdReason: 'Approval' })).status(),
+    ).toBe(200);
+    expect((await request.post(`${apiUrl}/api/requests/${silent.id}/approve`, { headers: silent.admin, data: {} })).status()).toBe(200);
+    expect(await comments(request, silent.requester, silent.id)).toEqual([]);
+  });
+
+  test('reopening puts the reason in the conversation, where the Assignee reads it after the resolution', async ({ request }) => {
+    const s = await raiseAssigned(request, '10.114.8');
+    await start(request, s);
+    expect((await changeStatus(request, s.assignee, s.id, { toStatus: 'Resolved', comment: 'Replaced the battery.' })).status()).toBe(200);
+
+    const reopened = await request.post(`${apiUrl}/api/requests/${s.id}/reopen`, {
+      headers: s.requester,
+      data: { reason: 'It still will not boot.' },
+    });
+    expect(reopened.status(), await reopened.text()).toBe(200);
+
+    const list = await comments(request, s.assignee, s.id);
+    expect(kinds(list)).toEqual([
+      { kind: 'Resolution', holdReason: null, body: 'Replaced the battery.' },
+      { kind: 'Reopening', holdReason: null, body: 'It still will not boot.' },
+    ]);
+    expect(list[1].authorName).toBe('Ravi Requester');
+    expect(list[1].isInternal).toBe(false);
+  });
 });

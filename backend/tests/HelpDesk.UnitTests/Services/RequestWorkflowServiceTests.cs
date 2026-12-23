@@ -130,6 +130,41 @@ public class RequestWorkflowServiceTests
         Assert.Null(comment.HoldReason);
     }
 
+    [Theory]
+    [InlineData(Ravi, Roles.Requester, "Ravi Requester")]
+    [InlineData(Asha, Roles.Admin, "Asha Admin")]
+    public async Task Reopening_puts_the_reason_in_the_conversation_as_a_reopening(int actor, string role, string name)
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+        await host.ResolveAsync(id);
+
+        await host.Workflow.ReopenAsync(actor, role, id, new ReopenRequestDto("  It still will not boot.  ", null), default);
+
+        var list = await host.Comments.ListAsync(Sam, Roles.Assignee, id, default);
+        Assert.Equal(new[] { CommentKind.Resolution, CommentKind.Reopening }, list.Select(item => item.Kind));
+        Assert.Equal("It still will not boot.", list[1].Body);
+        Assert.Equal(name, list[1].AuthorName);
+        Assert.False(list[1].IsInternal);
+        Assert.Null(list[1].HoldReason);
+    }
+
+    [Fact]
+    public async Task A_refused_reopen_writes_no_comment()
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            host.Workflow.ReopenAsync(Ravi, Roles.Requester, id, new ReopenRequestDto("It is not even resolved.", null), default));
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            host.Workflow.ReopenAsync(Sam, Roles.Assignee, id, new ReopenRequestDto("Not mine to reopen.", null), default));
+
+        Assert.Empty(await host.Db.RequestComments.ToListAsync());
+    }
+
     [Fact]
     public async Task Resolving_saves_the_resolution_comment_in_the_conversation()
     {
