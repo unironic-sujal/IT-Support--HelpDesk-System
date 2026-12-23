@@ -6,22 +6,19 @@ import {
   computed,
   inject,
   signal,
-  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { toApiProblem } from '../core/api/api-problem';
-import { AiUsage, Dashboard } from '../core/api/reports.models';
+import { Dashboard } from '../core/api/reports.models';
 import { ReportsService } from '../core/api/reports.service';
 import { Priority, RequestStatus } from '../core/api/requests.models';
 import { Icon } from '../shared/ui/icon';
-import { PageHeader } from '../shared/ui/page-header';
 import { ErrorState } from '../shared/ui/state-panels';
 import { Meter, MeterSegment } from './dashboard/meter';
 import { OutageBar } from './dashboard/outage-bar';
-import { TrendsPanel } from './dashboard/trends-panel';
-import { DigestCard } from './digest-card';
+import { DashboardHeader } from './dashboard-header';
 
 type Params = Record<string, string | number>;
 
@@ -46,21 +43,19 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 /**
  * The Operations Dashboard (US-15.1 to 15.4, US-14.6, US-8.3 AC2). The top of the page is the situation now: the open outages in one
  * bar, the four counts that need a decision, how healthy the SLA clocks are, the queue by status and priority, the Assignee workload
- * and the VPN access that ends soon. Below it the trends over a range of the Admin's choosing, then the AI help. Every count links to
- * the list it was counted from.
+ * and the VPN access that ends soon. The trends and the AI help are the other tab, on a page of their own. Every count links to the
+ * list it was counted from.
  */
 @Component({
   selector: 'app-dashboard-page',
   imports: [
+    DashboardHeader,
     DatePipe,
-    DigestCard,
     ErrorState,
     Icon,
     Meter,
     OutageBar,
-    PageHeader,
     RouterLink,
-    TrendsPanel,
   ],
   templateUrl: './dashboard-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -68,7 +63,6 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 export class DashboardPage {
   private readonly reports = inject(ReportsService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly trends = viewChild(TrendsPanel);
 
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
@@ -198,28 +192,6 @@ export class DashboardPage {
     this.load();
   }
 
-  /** "8 chat drafts, 5 raised · 1 suggestion, 1 followed", for the features that are on. */
-  protected aiUsageText(usage: AiUsage): string {
-    const parts: string[] = [];
-    if (usage.intakeEnabled) {
-      parts.push(`${plural(usage.intakeDrafts, 'chat draft')}, ${usage.intakeUsed} raised`);
-    }
-    if (usage.suggestionsEnabled) {
-      parts.push(`${plural(usage.suggestions, 'suggestion')}, ${usage.suggestionsUsed} followed`);
-    }
-    if (usage.workbenchEnabled) {
-      parts.push(
-        `${plural(usage.prioritySuggestions, 'priority suggestion')}, ${usage.prioritySuggestionsUsed} followed`,
-        `${plural(usage.catchUps, 'catch-up')}`,
-        `${plural(usage.replyDrafts, 'reply draft')}, ${usage.replyDraftsUsed} posted`,
-      );
-    }
-    if (usage.digestEnabled) {
-      parts.push(plural(usage.digests, 'digest'));
-    }
-    return `AI help (${usage.windowDays}d): ${parts.join(' · ')}`;
-  }
-
   protected load(): void {
     this.loading.set(true);
     this.loadError.set(null);
@@ -234,11 +206,6 @@ export class DashboardPage {
         error: (error: unknown) =>
           this.loadError.set(toApiProblem(error).detail ?? 'The dashboard could not be loaded.'),
       });
-  }
-
-  protected refresh(): void {
-    this.load();
-    this.trends()?.reload();
   }
 
   /** The list of open outages: the open requests of the first outage sub-category. */
