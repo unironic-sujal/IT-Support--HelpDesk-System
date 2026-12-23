@@ -41,7 +41,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 /**
  * The trends of the Operations Dashboard: how many requests were raised and resolved, how fast, how often within the deadline and how
  * the Requesters rated it, over a range the Admin chooses (7, 30 or 90 days, or two dates), each set beside the stretch of equal length
- * before it. The range governs this panel only; the live queue above it always shows now.
+ * before it. The range governs this panel only; the Right now tab always shows now.
  */
 @Component({
   selector: 'app-trends-panel',
