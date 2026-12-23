@@ -95,7 +95,7 @@ test('an Assignee changes the priority within the allowed range and the SLA targ
   await page.getByTestId('priority-reason-input').fill('The whole floor is affected.');
   await page.getByTestId('priority-update-btn').click();
   await expect(page.getByTestId('request-detail-sla-target-text')).toHaveText('4h (Critical)');
-  await expect(page.getByTestId('request-history-item').first()).toContainText('Priority changed');
+  await expect(page.getByTestId('request-history-item').first()).toContainText('Priority raised to Critical');
 });
 
 test('a stale screen is refused with a clear message and reloads itself', async ({ page, request }) => {

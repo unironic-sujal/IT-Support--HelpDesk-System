@@ -32,7 +32,7 @@ test.describe('Priority suggestion on the request page', () => {
 
     await page.getByTestId('priority-update-btn').click();
     await expect(page.getByTestId('request-detail-sla-target-text')).toHaveText('4h (Critical)');
-    await expect(page.getByTestId('request-history-item').first()).toContainText('Priority changed');
+    await expect(page.getByTestId('request-history-item').first()).toContainText('Priority raised to Critical');
     await expect(page.getByTestId('priority-suggestion')).toHaveCount(0);
   });
 
