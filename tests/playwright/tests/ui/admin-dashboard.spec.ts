@@ -142,7 +142,7 @@ test.describe('Admin Operations Dashboard', () => {
   test('the trends follow the range and the grouping, and say so when a range is empty', async ({ page, request }) => {
     await raiseAssigned(request, '10.101.25');
     await signInAs(page, users.admin, '10.101.26.1');
-    await page.goto('/dashboard');
+    await page.goto('/dashboard/trends');
 
     await expect(page.getByTestId('dashboard-trend-chart')).toBeVisible();
     await expect(page.getByTestId('dashboard-trend-point')).toHaveCount(30);
@@ -178,7 +178,7 @@ test.describe('Admin Operations Dashboard', () => {
   test('each headline figure of the range is set beside the stretch before it', async ({ page, request }) => {
     await raiseAssigned(request, '10.101.37');
     await signInAs(page, users.admin, '10.101.38.1');
-    await page.goto('/dashboard');
+    await page.goto('/dashboard/trends');
 
     await expect(page.getByTestId('dashboard-range-text')).toContainText('compared with');
     expect(Number(await page.getByTestId('dashboard-trend-created-value-text').innerText())).toBeGreaterThanOrEqual(1);
@@ -190,19 +190,17 @@ test.describe('Admin Operations Dashboard', () => {
     await expect(page.getByTestId('dashboard-trend-resolve-time-value-text')).toHaveText(/^(n\/a|\d+[dhm].*)$/);
     await expect(page.getByTestId('dashboard-trend-satisfaction-value-text')).toHaveText(/^([1-5]\.\d \/ 5|—)$/);
 
-    // Changing the range changes the comparison, and only the trends: the queue above keeps its numbers.
-    const open = await page.getByTestId('dashboard-open-value-text').innerText();
+    // Changing the range changes the comparison.
     await page.getByTestId('dashboard-range-7-btn').click();
     await expect(page.getByTestId('dashboard-trend-created-delta-text')).toContainText(
       /vs the previous 7 days|Nothing to compare with yet/,
     );
-    await expect(page.getByTestId('dashboard-open-value-text')).toHaveText(open);
   });
 
   test('the chart shows both figures of a day under the pointer, and every figure is in the table view', async ({ page, request }) => {
     await raiseAssigned(request, '10.101.42');
     await signInAs(page, users.admin, '10.101.43.1');
-    await page.goto('/dashboard');
+    await page.goto('/dashboard/trends');
 
     const chart = page.getByTestId('dashboard-trend-chart');
     await expect(chart).toBeVisible();
@@ -244,7 +242,7 @@ test.describe('Admin Operations Dashboard', () => {
     await expect(page.getByTestId('dashboard-outage-row')).toHaveCount(before - 1);
   });
 
-  test('shows an error with a retry when the dashboard cannot be loaded, and the trends do not depend on it', async ({ page }) => {
+  test('shows an error with a retry when the dashboard cannot be loaded, and the trends page does not depend on it', async ({ page }) => {
     await signInAs(page, users.admin, '10.101.30.3');
     await page.route('**/api/admin/reports/dashboard', (route) =>
       route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Server error', status: 500 }) }),
@@ -252,35 +250,74 @@ test.describe('Admin Operations Dashboard', () => {
 
     await page.goto('/dashboard');
     await expect(page.getByTestId('dashboard-error')).toBeVisible();
-    await expect(page.getByTestId('dashboard-trend-tiles')).toBeVisible();
 
+    // The Trends tab has its own figures: they show, and the AI help is left out because its figures come with the dashboard's.
+    await page.getByTestId('dashboard-tab-trends-link').click();
+    await expect(page.getByTestId('dashboard-trend-tiles')).toBeVisible();
+    await expect(page.getByTestId('dashboard-ai-usage-text')).toHaveCount(0);
+
+    await page.getByTestId('dashboard-tab-live-link').click();
+    await expect(page.getByTestId('dashboard-error')).toBeVisible();
     await page.unroute('**/api/admin/reports/dashboard');
     await page.getByTestId('dashboard-error').getByRole('button').click();
     await expect(page.getByTestId('dashboard-open-card')).toBeVisible();
   });
 
-  test('shows an error with a retry when only the trends cannot be loaded', async ({ page }) => {
+  test('shows an error with a retry when only the trends cannot be loaded, and the AI help is still there', async ({ page }) => {
     await signInAs(page, users.admin, '10.101.30.4');
     await page.route('**/api/admin/reports/volumes**', (route) =>
       route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Server error', status: 500 }) }),
     );
 
-    await page.goto('/dashboard');
+    await page.goto('/dashboard/trends');
     await expect(page.getByTestId('dashboard-trend-error')).toBeVisible();
-    await expect(page.getByTestId('dashboard-open-card')).toBeVisible();
+    await expect(page.getByTestId('digest-card')).toBeVisible();
 
     await page.unroute('**/api/admin/reports/volumes**');
     await page.getByTestId('dashboard-trend-error').getByRole('button').click();
     await expect(page.getByTestId('dashboard-trend-chart')).toBeVisible();
   });
 
-  test('a Requester and an Assignee cannot open the Dashboard', async ({ page, request }) => {
+  test('Right now and Trends are tabs with their own addresses, and the Dashboard link in the menu stays lit on both', async ({ page }) => {
+    await signInAs(page, users.admin, '10.101.30.5');
+    await page.goto('/dashboard');
+
+    await expect(page.getByTestId('dashboard-tab-live-link')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('nav-dashboard-link')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('dashboard-open-card')).toBeVisible();
+    // The trends, the digest and the AI usage are not on this tab.
+    await expect(page.getByTestId('dashboard-trends')).toHaveCount(0);
+    await expect(page.getByTestId('digest-card')).toHaveCount(0);
+    await expect(page.getByTestId('dashboard-ai-usage-text')).toHaveCount(0);
+
+    await page.getByTestId('dashboard-tab-trends-link').click();
+    await expect(page).toHaveURL(/\/dashboard\/trends$/);
+    await expect(page).toHaveTitle(/Trends/);
+    await expect(page.getByTestId('dashboard-tab-trends-link')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('dashboard-tab-live-link')).not.toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('nav-dashboard-link')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('dashboard-trends')).toBeVisible();
+    await expect(page.getByTestId('digest-card')).toBeVisible();
+    await expect(page.getByTestId('dashboard-ai-usage-text')).toBeVisible();
+    await expect(page.getByTestId('dashboard-open-card')).toHaveCount(0);
+
+    // A refresh lands on the same tab, and the first tab leads back.
+    await page.reload();
+    await expect(page.getByTestId('dashboard-trends')).toBeVisible();
+    await page.getByTestId('dashboard-tab-live-link').click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByTestId('dashboard-open-card')).toBeVisible();
+  });
+
+  test('a Requester and an Assignee cannot open the Dashboard or its Trends', async ({ page, request }) => {
     const requesterToken = await loginAs(request, users.requester, '10.101.30.1');
     expect((await request.get(`${apiUrl}/api/admin/reports/dashboard`, { headers: bearer(requesterToken) })).status()).toBe(403);
 
     await signInAs(page, users.assignee, '10.101.30.2');
-    await page.goto('/dashboard');
-    await expect(page.getByTestId('dashboard-title-text')).toHaveCount(0);
-    await expect(page.getByTestId('assigned-requests-title-text')).toBeVisible();
+    for (const path of ['/dashboard', '/dashboard/trends']) {
+      await page.goto(path);
+      await expect(page.getByTestId('dashboard-title-text')).toHaveCount(0);
+      await expect(page.getByTestId('assigned-requests-title-text')).toBeVisible();
+    }
   });
 });
