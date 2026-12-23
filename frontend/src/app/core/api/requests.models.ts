@@ -19,6 +19,12 @@ export type RequestAction =
 export type FieldRule = 'Hidden' | 'Optional' | 'Required';
 export type DeviceType = 'Laptop' | 'Desktop' | 'Monitor' | 'Printer' | 'Mobile' | 'Other';
 
+export const HOLD_REASON_LABEL: Record<HoldReason, string> = {
+  Information: 'Waiting for information from the requester',
+  ThirdParty: 'Waiting for a third party',
+  Approval: 'Waiting for an Admin to approve',
+};
+
 export type ApprovalDecision = 'Pending' | 'Approved' | 'Rejected';
 export type ApproverType = 'ReportingManager' | 'AdminFallback' | 'Admin';
 
@@ -130,6 +136,10 @@ export interface ApprovalInfo {
   decisionReason: string | null;
   /** Plain text. Shown only with an "AI-generated" label. */
   aiSummary: string | null;
+  /** For an Assignee's hold: who asked. Empty when the sub-category asked for the approval. */
+  requestedByName: string | null;
+  /** What the person who asked wrote to the approver. */
+  requestNote: string | null;
 }
 
 export interface RequestDetail {
@@ -322,6 +332,9 @@ export interface ChangePriorityPayload {
 
 export type CommentRole = 'Requester' | 'Assignee' | 'Admin';
 
+/** A reply someone typed, or the words that went with a hold, a resolution or a rejection. */
+export type CommentKind = 'Reply' | 'OnHold' | 'Resolution' | 'Rejection' | 'Approval' | 'Reopening';
+
 export interface RequestComment {
   id: number;
   authorId: number;
@@ -330,6 +343,9 @@ export interface RequestComment {
   body: string;
   isInternal: boolean;
   createdAt: string;
+  kind: CommentKind;
+  /** Why the request was put on hold. Set only when the kind is OnHold. */
+  holdReason: HoldReason | null;
 }
 
 export interface MyRequestsSummary {
@@ -360,6 +376,8 @@ export interface PendingApproval {
   requestedAt: string;
   /** For an Assignee's hold: who asked. */
   requestedByAssigneeName: string | null;
+  /** For an Assignee's hold: what they wrote to the approver. */
+  requestNote: string | null;
   /** What the requester wrote: the VPN reason, or else the description. */
   justification: string;
   targetSystem: string | null;
