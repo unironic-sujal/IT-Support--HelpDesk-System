@@ -9,7 +9,7 @@
           <span class="font-title text-title-lg text-on-surface max-xl:sr-only" data-testid="app-title-text">HelpDesk IT Support</span>
         </a>
 
-        <nav aria-label="Primary navigation" class="flex items-center gap-gutter-xs overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <nav aria-label="Primary navigation" [class]="crowded() ? 'gap-gutter-xs xl:gap-0.5' : 'gap-gutter-xs'" class="flex items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           @for (item of items(); track item.path) {
             <a
               [routerLink]="item.path"
@@ -34,7 +34,8 @@
 
       @if (user(); as current) {
         <div class="flex shrink-0 items-center gap-gutter-sm lg:gap-gutter-md">
-          <div class="flex items-center gap-gutter-xs">
+          <!-- The bell's button is wider than its icon, so its neighbours may come closer than the usual gap. -->
+          <div class="-mr-gutter-sm flex items-center">
             <app-theme-toggle />
             <app-notification-bell />
           </div>
