@@ -33,6 +33,14 @@ describe('slaView', () => {
     expect(view.percent).toBe(100);
   });
 
+  it('says a long delay in days, and the target it is measured against too', () => {
+    const late = slaView(sla({ state: 'Overdue', dueAt: '2026-11-26T21:40:00Z' }), 'InProgress', NOW);
+    expect(late.text).toBe('Overdue · 4d 14h over');
+
+    const met = slaView(sla({ state: 'Met', usedMinutes: 1560, targetMinutes: 4320 }), 'Resolved', NOW);
+    expect(met.detail).toBe('Used 1d 2h of 3d');
+  });
+
   it('does not move while paused', () => {
     const view = slaView(sla({ state: 'Paused', remainingMinutes: 845, targetMinutes: 1440 }), 'BlockedWaitingForApproval', NOW);
 

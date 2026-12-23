@@ -116,20 +116,9 @@ export function absoluteDelta(
   };
 }
 
-/** "45m", "6h 18m", "2d 4h": a length of time at the size that is easy to read. */
+/** "45m", "6h 18m", "2d 4h", or "n/a" when there is nothing to measure. */
 export function formatDuration(minutes: number | null): string {
-  if (minutes === null) {
-    return 'n/a';
-  }
-
-  const total = Math.max(0, Math.round(minutes));
-  if (total < 48 * 60) {
-    return formatMinutes(total);
-  }
-
-  const days = Math.floor(total / 1440);
-  const hours = Math.round((total % 1440) / 60);
-  return hours === 0 ? `${days}d` : `${days}d ${hours}h`;
+  return minutes === null ? 'n/a' : formatMinutes(minutes);
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
