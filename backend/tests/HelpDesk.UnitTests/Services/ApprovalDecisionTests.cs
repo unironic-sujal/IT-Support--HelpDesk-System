@@ -481,6 +481,68 @@ public class ApprovalDecisionTests
     }
 
     [Fact]
+    public async Task An_approval_with_a_note_puts_the_note_in_the_conversation_as_an_approval()
+    {
+        var host = await CreateAsync();
+        await LinkAsync(host, Sam);
+        var id = await RaiseVpnAsync(host);
+
+        await ApproveAsync(host, id, reason: "  Fine for the project.  ");
+
+        var comment = await host.Db.RequestComments.SingleAsync();
+        Assert.Equal(CommentKind.Approval, comment.Kind);
+        Assert.Equal(Meera, comment.AuthorId);
+        Assert.Equal("Fine for the project.", comment.Body);
+        Assert.False(comment.IsInternal);
+        Assert.Null(comment.HoldReason);
+        var seenByRequester = await host.Comments.ListAsync(Ravi, Roles.Requester, id, default);
+        Assert.Equal("Meera Manager", Assert.Single(seenByRequester).AuthorName);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public async Task An_approval_without_a_note_leaves_the_conversation_alone(string? note)
+    {
+        var host = await CreateAsync();
+        await LinkAsync(host, Sam);
+        var id = await RaiseVpnAsync(host);
+
+        await ApproveAsync(host, id, reason: note);
+
+        Assert.Empty(await host.Db.RequestComments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task The_note_on_approving_an_assignees_hold_is_in_the_conversation_for_the_requester_and_the_assignee()
+    {
+        var host = await CreateAsync();
+        var id = await host.RaiseHardwareAsync();
+        await host.StartAsync(id);
+        await HoldForApprovalAsync(host, id, null);
+
+        await ApproveAsync(host, id, Asha, Roles.Admin, "Go ahead, the budget is cleared.");
+
+        var comment = await host.Db.RequestComments.SingleAsync();
+        Assert.Equal(CommentKind.Approval, comment.Kind);
+        Assert.Equal(Asha, comment.AuthorId);
+        Assert.Single(await host.Comments.ListAsync(Ravi, Roles.Requester, id, default));
+        Assert.Single(await host.Comments.ListAsync(Sam, Roles.Assignee, id, default));
+    }
+
+    [Fact]
+    public async Task A_refused_approval_writes_no_comment()
+    {
+        var host = await CreateAsync();
+        var id = await RaiseVpnAsync(host);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => ApproveAsync(host, id, Ravi, reason: "I approve my own request."));
+        await Assert.ThrowsAsync<NotFoundException>(() => ApproveAsync(host, id, Priya, reason: "Let me in."));
+
+        Assert.Empty(await host.Db.RequestComments.ToListAsync());
+    }
+
+    [Fact]
     public async Task A_rejection_is_saved_in_the_conversation_as_a_rejection()
     {
         var host = await CreateAsync();
