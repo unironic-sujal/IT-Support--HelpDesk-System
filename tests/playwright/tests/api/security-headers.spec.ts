@@ -104,6 +104,15 @@ test.describe('Web app response headers (nginx)', () => {
     }
   });
 
+  test('the theme script has no hash in its name, so the browser is told to ask for it again each time', async ({ request }) => {
+    const response = await request.get(`${webUrl}/theme-init.js`);
+
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toContain('javascript');
+    expect(response.headers()['cache-control']).toBe('no-cache');
+    expect(response.headers()['content-security-policy']).toContain("script-src 'self'");
+  });
+
   test('an API address that ends like a file is still answered by the API (which asks for a sign-in first), not by the web files', async ({ request }) => {
     const response = await request.get(`${webUrl}/api/not-a-real-endpoint.css`);
 
