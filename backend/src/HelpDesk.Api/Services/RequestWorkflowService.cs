@@ -177,6 +177,8 @@ public sealed class RequestWorkflowService(
             ActorUserId = actorId,
             CreatedAt = now,
         });
+        // The reason is also the first thing the Assignee should read, so it goes in the conversation too.
+        AddComment(request.Id, actorId, dto.Reason, now, CommentKind.Reopening, null);
 
         await SaveAsync(cancellationToken);
         await notifier.ReopenedAsync(request.Id, dto.Reason, actorId);

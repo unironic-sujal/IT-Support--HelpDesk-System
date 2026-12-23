@@ -991,7 +991,7 @@ namespace HelpDesk.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_RequestComments_HoldReason", "([Kind] = 1 AND [HoldReason] IN (1, 2, 3)) OR ([Kind] <> 1 AND [HoldReason] IS NULL)");
 
-                            t.HasCheckConstraint("CK_RequestComments_Kind", "[Kind] BETWEEN 0 AND 3");
+                            t.HasCheckConstraint("CK_RequestComments_Kind", "[Kind] BETWEEN 0 AND 5");
 
                             t.HasCheckConstraint("CK_RequestComments_NoteIsReply", "[IsInternal] = 0 OR [Kind] = 0");
                         });
