@@ -6,6 +6,7 @@ using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Infrastructure.Auth;
+using HelpDesk.Api.Infrastructure.Email;
 using HelpDesk.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,21 @@ public class AuthServiceTests
     private const string Password = "Test_Pass_1!";
     private const string Email = "ravi@helpdesk.local";
 
-    private sealed record Rig(IAuthService Auth, UserManager<ApplicationUser> Users, AppDbContext Db);
+    private sealed record Rig(IAuthService Auth, UserManager<ApplicationUser> Users, AppDbContext Db, RecordingOutbox Outbox, NoWaitClock Clock);
+
+    /// <summary>The real date with a stopwatch that stands still. A wait is written down and ends at once, so the tests do not sit it out.</summary>
+    private sealed class NoWaitClock : TimeProvider
+    {
+        public List<TimeSpan> Waits { get; } = [];
+
+        public override long GetTimestamp() => 0;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Waits.Add(dueTime);
+            return base.CreateTimer(callback, state, TimeSpan.Zero, period);
+        }
+    }
 
     private static async Task<(IAuthService Auth, UserManager<ApplicationUser> Users)> CreateAsync()
     {
@@ -33,12 +48,16 @@ public class AuthServiceTests
         var databaseName = Guid.NewGuid().ToString();
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(TimeProvider.System);
+        var clock = new NoWaitClock();
+        services.AddSingleton<TimeProvider>(clock);
         services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(databaseName).AddInterceptors(interceptor ?? new RemovedByAnotherCall()));
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddHelpDeskIdentity();
         services.Configure<JwtOptions>(options => options.SigningKey = new string('k', 40));
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        services.Configure<NotificationOptions>(options => options.PublicBaseUrl = "https://helpdesk.test/");
+        var outbox = new RecordingOutbox();
+        services.AddSingleton<IEmailOutbox>(outbox);
         services.AddScoped<IAuthService, AuthService>();
 
         var scope = services.BuildServiceProvider().CreateScope();
@@ -48,7 +67,9 @@ public class AuthServiceTests
         return new Rig(
             scope.ServiceProvider.GetRequiredService<IAuthService>(),
             scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
-            scope.ServiceProvider.GetRequiredService<AppDbContext>());
+            scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+            outbox,
+            clock);
     }
 
     private static async Task CreateUserAsync(UserManager<ApplicationUser> users, bool active = true, bool mustChangePassword = false)
@@ -93,7 +114,7 @@ public class AuthServiceTests
 
         var exception = await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(auth, email, password));
 
-        Assert.Equal("Invalid email or password.", exception.Message);
+        Assert.Equal(AuthService.SignInRefused, exception.Message);
     }
 
     [Fact]
@@ -104,23 +125,89 @@ public class AuthServiceTests
 
         var exception = await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(auth, Email, Password));
 
-        Assert.Equal("Invalid email or password.", exception.Message);
+        Assert.Equal(AuthService.SignInRefused, exception.Message);
     }
 
     [Fact]
-    public async Task Fifth_failed_login_locks_the_account_and_the_correct_password_is_then_refused()
+    public async Task Fifth_failed_login_locks_the_account_and_every_answer_stays_the_same()
     {
-        var (auth, users) = await CreateAsync();
-        await CreateUserAsync(users);
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users);
+
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            Assert.False(await rig.Users.IsLockedOutAsync(await UserAsync(rig)));
+            var refused = await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, Email, "Wrong_Pass_1!"));
+            Assert.Equal(AuthService.SignInRefused, refused.Message);
+        }
+
+        Assert.True(await rig.Users.IsLockedOutAsync(await UserAsync(rig)));
+        var correct = await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, Email, Password));
+        Assert.Equal(AuthService.SignInRefused, correct.Message);
+    }
+
+    [Fact]
+    public async Task Every_refused_sign_in_takes_the_same_minimum_time_and_a_good_one_does_not_wait()
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users);
+
+        await LoginAsync(rig.Auth, Email, Password);
+        Assert.Empty(rig.Clock.Waits);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, "nobody@helpdesk.local", "Wrong_Pass_1!"));
+        for (var attempt = 1; attempt <= 6; attempt++)
+        {
+            await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, Email, "Wrong_Pass_1!"));
+        }
+
+        Assert.Equal(Enumerable.Repeat(AuthService.MinimumRefusalTime, 7), rig.Clock.Waits);
+    }
+
+    [Fact]
+    public async Task The_owner_gets_one_email_when_the_account_locks_and_none_before_or_after()
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users);
 
         for (var attempt = 1; attempt <= 4; attempt++)
         {
-            await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(auth, Email, "Wrong_Pass_1!"));
+            await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, Email, "Wrong_Pass_1!"));
         }
 
-        var locked = await Assert.ThrowsAsync<ForbiddenException>(() => LoginAsync(auth, Email, "Wrong_Pass_1!"));
-        Assert.Contains("locked", locked.Message);
-        await Assert.ThrowsAsync<ForbiddenException>(() => LoginAsync(auth, Email, Password));
+        Assert.Empty(rig.Outbox.Sent);
+
+        for (var attempt = 5; attempt <= 8; attempt++)
+        {
+            await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, Email, "Wrong_Pass_1!"));
+        }
+
+        var email = Assert.Single(rig.Outbox.Sent);
+        Assert.Equal(("AccountLocked", (await UserAsync(rig)).Id), (email.Event, email.RecipientId));
+        Assert.Equal((Email, "Your HelpDesk account is locked"), (email.Message.To, email.Message.Subject));
+        var body = email.Message.TextBody!;
+        Assert.Contains("entered 5 times in a row", body);
+        Assert.Contains("for 15 minutes", body);
+        Assert.Contains("Reset your password: https://helpdesk.test/forgot-password", body);
+        Assert.DoesNotContain("Wrong_Pass_1!", body);
+        Assert.DoesNotContain("see the request", body);
+    }
+
+    [Theory]
+    [InlineData(true, "nobody@helpdesk.local")]
+    [InlineData(false, Email)]
+    public async Task Repeated_attempts_on_an_unknown_or_inactive_account_email_nobody(bool active, string email)
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users, active);
+
+        for (var attempt = 1; attempt <= 6; attempt++)
+        {
+            var refused = await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, email, "Wrong_Pass_1!"));
+            Assert.Equal(AuthService.SignInRefused, refused.Message);
+        }
+
+        Assert.Empty(rig.Outbox.Sent);
     }
 
     [Fact]
@@ -216,6 +303,7 @@ public class AuthServiceTests
         var locked = await Assert.ThrowsAsync<ForbiddenException>(() => ChangeAsync(rig, user.Id, "Wrong_Pass_1!", NewPassword));
         Assert.Contains("locked", locked.Message);
         await Assert.ThrowsAsync<ForbiddenException>(() => ChangeAsync(rig, user.Id, Password, NewPassword));
+        Assert.Equal("AccountLocked", Assert.Single(rig.Outbox.Sent).Event);
 
         var stored = await UserAsync(rig);
         Assert.True(stored.MustChangePassword);
