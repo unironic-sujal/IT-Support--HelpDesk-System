@@ -89,7 +89,7 @@ public sealed class RoutingService(AppDbContext db, TimeProvider clock) : IRouti
         }
 
         var validSubCategories = await db.SubCategories.Where(item => item.IsActive).Select(item => item.Id).ToListAsync(cancellationToken);
-        var requested = dto.Assignees.SelectMany(change => change.SubCategoryIds).Distinct().ToList();
+        var requested = dto.Assignees.SelectMany(change => change.SubCategoryIds ?? []).Distinct().ToList();
         if (requested.Except(validSubCategories).Any())
         {
             throw Invalid("assignees", "One of the sub-categories does not exist.");
@@ -101,14 +101,20 @@ public sealed class RoutingService(AppDbContext db, TimeProvider clock) : IRouti
         foreach (var change in dto.Assignees)
         {
             var user = users.Single(item => item.Id == change.Id);
-            if (user.IsAvailable != change.IsAvailable)
+            if (change.IsAvailable is { } isAvailable && user.IsAvailable != isAvailable)
             {
-                user.IsAvailable = change.IsAvailable;
+                user.IsAvailable = isAvailable;
                 user.UpdatedAt = now;
             }
 
+            if (change.SubCategoryIds is null)
+            {
+                continue;
+            }
+
+            // The screen does not show inactive sub-categories, so their links are kept for the day one is switched on again.
             var wanted = change.SubCategoryIds.ToHashSet();
-            var current = existing.Where(link => link.AssigneeId == change.Id).ToList();
+            var current = existing.Where(link => link.AssigneeId == change.Id && validSubCategories.Contains(link.SubCategoryId)).ToList();
 
             db.AssigneeSubCategories.RemoveRange(current.Where(link => !wanted.Contains(link.SubCategoryId)));
             foreach (var subCategoryId in wanted.Except(current.Select(link => link.SubCategoryId)))

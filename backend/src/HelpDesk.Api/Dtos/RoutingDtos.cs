@@ -19,4 +19,8 @@ public sealed record RoutingSubCategoryDto(int Id, string Name, bool RequiresApp
 /// <summary>The new routing of the listed Assignees. An Assignee that is not listed is left as it is.</summary>
 public sealed record SaveRoutingDto(IReadOnlyList<RoutingChangeDto> Assignees);
 
-public sealed record RoutingChangeDto(int Id, bool IsAvailable, IReadOnlyList<int> SubCategoryIds);
+/// <summary>
+/// What changes for one Assignee. A part that is left out (null) stays as it is, so marking someone unavailable cannot undo what another
+/// Admin just did to their sub-categories. An empty list means that they handle nothing.
+/// </summary>
+public sealed record RoutingChangeDto(int Id, bool? IsAvailable = null, IReadOnlyList<int>? SubCategoryIds = null);

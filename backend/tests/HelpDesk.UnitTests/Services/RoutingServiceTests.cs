@@ -2,6 +2,7 @@ using FluentValidation;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Services;
+using HelpDesk.Api.Validators;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 using static HelpDesk.UnitTests.Services.WorkflowTestHost;
@@ -85,6 +86,46 @@ public class RoutingServiceTests
 
         Assert.Null(created.AssigneeName);
         Assert.Equal("Sam Assignee", (await host.Requests.GetByIdAsync(Asha, HelpDesk.Api.Domain.Constants.Roles.Admin, existing, default)).AssigneeName);
+    }
+
+    [Fact]
+    public async Task A_part_that_is_left_out_stays_as_it_is()
+    {
+        var (sut, _) = await CreateWithLinksAsync();
+
+        await sut.SaveAsync(new SaveRoutingDto([new RoutingChangeDto(Sam, IsAvailable: false)]), default);
+        var afterAvailability = (await sut.GetAsync(default)).Assignees.Single(item => item.Id == Sam);
+        await sut.SaveAsync(new SaveRoutingDto([new RoutingChangeDto(Sam, SubCategoryIds: [Software])]), default);
+        var afterLinks = (await sut.GetAsync(default)).Assignees.Single(item => item.Id == Sam);
+
+        Assert.False(afterAvailability.IsAvailable);
+        Assert.Equal(new[] { Hardware }, afterAvailability.SubCategoryIds);
+        Assert.False(afterLinks.IsAvailable);
+        Assert.Equal(new[] { Software }, afterLinks.SubCategoryIds);
+    }
+
+    [Fact]
+    public async Task The_link_to_an_inactive_sub_category_is_kept_although_the_screen_does_not_show_it()
+    {
+        var (sut, host) = await CreateWithLinksAsync();
+        (await host.Db.SubCategories.SingleAsync(item => item.Id == Hardware)).IsActive = false;
+        await host.Db.SaveChangesAsync();
+
+        var routing = await sut.SaveAsync(new SaveRoutingDto([new RoutingChangeDto(Sam, SubCategoryIds: [Software])]), default);
+
+        Assert.Equal(new[] { Software }, routing.Assignees.Single(item => item.Id == Sam).SubCategoryIds);
+        Assert.Equal(new[] { Hardware, Software }, await host.Db.AssigneeSubCategories.Where(link => link.AssigneeId == Sam).Select(link => link.SubCategoryId).Order().ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(null, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(null, true, true)]
+    public void A_change_has_to_say_what_changes(bool? isAvailable, bool withLinks, bool valid)
+    {
+        var dto = new SaveRoutingDto([new RoutingChangeDto(Sam, isAvailable, withLinks ? [] : null)]);
+
+        Assert.Equal(valid, new SaveRoutingDtoValidator().Validate(dto).IsValid);
     }
 
     [Theory]
