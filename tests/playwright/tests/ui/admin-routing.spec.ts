@@ -1,71 +1,100 @@
-import { Page, expect, test } from '@playwright/test';
+import { Locator, Page, expect, test } from '@playwright/test';
 import { assigneeNames, users } from '../support/env';
 import { signInAs } from '../support/session';
 import { getRequest, raiseAssigned } from '../support/workflow';
 
-/** Clicks Save and waits for the API to answer, so a reload cannot cut the request off. */
-async function save(page: Page): Promise<void> {
+/** Does something that saves and waits for the API to answer, so a reload cannot cut the request off. */
+async function saving(page: Page, act: () => Promise<void>): Promise<unknown> {
   const saved = page.waitForResponse((response) => response.url().endsWith('/api/admin/routing') && response.request().method() === 'PUT');
-  await page.getByTestId('routing-save-btn').click();
-  expect((await saved).status()).toBe(200);
-  await expect(page.getByTestId('routing-save-btn')).toBeDisabled();
+  await act();
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  return response.request().postDataJSON();
 }
 
-test('the Admin opens Assignee Routing, changes availability and a link, discards, then saves', async ({ page }) => {
+async function openRouting(page: Page, search: string): Promise<Locator> {
+  await page.goto('/admin/routing');
+  await page.getByTestId('routing-search-input').fill(search);
+  await expect(page.getByTestId('routing-row')).toHaveCount(1);
+  return page.getByTestId('routing-row');
+}
+
+test('the Admin marks an Assignee unavailable from the list with the keyboard, and undoes it', async ({ page }) => {
   await signInAs(page, users.admin, '10.95.1.1');
   await page.goto('/dashboard');
   await page.getByTestId('nav-assignee-routing-link').click();
-
   await expect(page).toHaveURL(/\/admin\/routing$/);
   await expect(page.getByTestId('routing-title-text')).toHaveText('Assignee Routing & Availability');
-  await expect(page.getByTestId('routing-assignee-name-text').first()).toBeVisible();
-  expect(await page.getByTestId('routing-assignee-name-text').allTextContents()).toEqual(expect.arrayContaining([...assigneeNames]));
-  await expect(page.getByTestId('routing-save-btn')).toBeDisabled();
 
-  const sam = page.getByRole('switch', { name: 'Availability of Sam Assignee' });
-  const samPrinter = page.getByLabel('Sam Assignee handles Printer & Peripherals');
-  await expect(sam).toHaveText(/Available/);
-  await expect(samPrinter).toBeChecked();
+  const sam = await openRouting(page, 'Sam Assignee');
+  const availability = sam.getByTestId('routing-availability-btn');
+  await expect(availability).toHaveText(/^\s*Available/);
 
-  // Discard puts everything back.
-  await sam.click();
-  await samPrinter.uncheck();
-  await expect(sam).toHaveText(/Unavailable/);
-  await expect(page.getByTestId('routing-save-btn')).toBeEnabled();
-  await page.getByTestId('routing-discard-btn').click();
-  await expect(sam).toHaveText(/Available/);
-  await expect(samPrinter).toBeChecked();
-  await expect(page.getByTestId('routing-save-btn')).toBeDisabled();
+  // Down opens the menu on its first choice, down again goes to the second.
+  await availability.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('routing-availability-menu')).toBeVisible();
+  await expect(page.getByTestId('routing-set-available-btn')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('routing-set-unavailable-btn')).toBeFocused();
+  const sent = (await saving(page, () => page.keyboard.press('Enter'))) as { assignees: object[] };
+  expect(sent.assignees).toHaveLength(1);
+  expect(Object.keys(sent.assignees[0]).sort()).toEqual(['id', 'isAvailable']);
 
-  // Save, reload: the change stuck.
-  await sam.click();
-  await samPrinter.uncheck();
-  await save(page);
+  await expect(availability).toHaveText(/Unavailable/);
+  await expect(availability).toBeFocused();
+  await expect(page.getByTestId('toast-text')).toContainText('Sam Assignee is now unavailable.');
+
+  await saving(page, () => page.getByTestId('toast-action-btn').click());
+  await expect(availability).toHaveText(/^\s*Available/);
   await page.reload();
-  await expect(sam).toHaveText(/Unavailable/);
-  await expect(samPrinter).not.toBeChecked();
-
-  // Put it back for the other tests.
-  await sam.click();
-  await samPrinter.check();
-  await save(page);
-  await page.reload();
-  await expect(sam).toHaveText(/Available/);
-  await expect(samPrinter).toBeChecked();
+  await page.getByTestId('routing-search-input').fill('Sam Assignee');
+  await expect(availability).toHaveText(/^\s*Available/);
 });
 
-test('a sub-category nobody covers is flagged in the matrix', async ({ page }) => {
+test('the Admin changes what an Assignee handles in the panel, and it stays', async ({ page }) => {
   await signInAs(page, users.admin, '10.95.1.2');
+  const sam = await openRouting(page, 'Sam Assignee');
+  const panel = page.getByTestId('routing-panel');
+  const printers = panel.getByRole('checkbox', { name: 'Printer & Peripherals' });
+
+  // Cancel saves nothing.
+  await sam.getByTestId('routing-edit-btn').click();
+  await expect(panel.getByTestId('routing-panel-title-text')).toHaveText('Sam Assignee');
+  await expect(panel.getByTestId('routing-panel-save-btn')).toBeDisabled();
+  await expect(printers).toBeChecked();
+  await printers.uncheck();
+  await panel.getByTestId('routing-panel-cancel-btn').click();
+  await expect(panel).toBeHidden();
+
+  await sam.getByTestId('routing-edit-btn').click();
+  await expect(printers).toBeChecked();
+  await printers.uncheck();
+  await saving(page, () => panel.getByTestId('routing-panel-save-btn').click());
+  await expect(panel).toBeHidden();
+  await page.reload();
+  await page.getByTestId('routing-search-input').fill('Sam Assignee');
+  await sam.getByTestId('routing-edit-btn').click();
+  await expect(printers).not.toBeChecked();
+
+  // Put it back for the other tests.
+  await printers.check();
+  await saving(page, () => panel.getByTestId('routing-panel-save-btn').click());
+  await expect(panel).toBeHidden();
+});
+
+test('the summary counts who can take each sub-category and filters the list', async ({ page }) => {
+  await signInAs(page, users.admin, '10.95.1.5');
   await page.goto('/admin/routing');
 
-  const passwordRow = page.getByTestId('routing-matrix-row').filter({ hasText: 'Password Reset' });
-  await expect(passwordRow.getByTestId('routing-coverage-text')).toHaveText(/\d/);
+  const passwordReset = page.getByTestId('routing-cover-btn').filter({ hasText: 'Password Reset' });
+  await expect(passwordReset.getByTestId('routing-coverage-text')).toHaveText(/^\d+ available$/);
+  const count = parseInt((await passwordReset.getByTestId('routing-coverage-text').textContent())!, 10);
 
-  // Nobody covers a sub-category once every linked, available person is switched off (not saved).
-  for (const name of ['Sam Assignee', 'Neha Assignee']) {
-    await page.getByLabel(`${name} handles Password Reset & Account Unlock`).uncheck();
-  }
-  await expect(passwordRow.getByTestId('routing-coverage-text')).toHaveText('Nobody');
+  await passwordReset.click();
+  await page.getByTestId('routing-filter-available-btn').click();
+  await expect(page.getByTestId('routing-sub-category-chip')).toHaveText(/Handles Password Reset & Account Unlock/);
+  await expect(page.getByTestId('pagination-summary-text')).toHaveText(new RegExp(`of ${count} Assignees$`));
 });
 
 test('only an Admin can open the routing page', async ({ page }) => {

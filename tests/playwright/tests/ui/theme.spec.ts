@@ -102,5 +102,8 @@ test.describe('Light and dark', () => {
     }
     await page.getByTestId('users-create-btn').click();
     await check('the dialog for a new user');
+    await page.goto('/admin/routing');
+    await page.getByTestId('routing-edit-btn').first().click();
+    await check('the panel for the routing of an Assignee');
   });
 });

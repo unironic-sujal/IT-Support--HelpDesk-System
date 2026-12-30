@@ -80,7 +80,13 @@ test.describe('The strict Content-Security-Policy does not break the app', () =>
     await page.goto('/admin/requests');
     await settle(page, 'all-requests-title-text');
     await page.goto('/admin/routing');
-    await page.waitForLoadState('networkidle');
+    await settle(page, 'routing-title-text');
+    await page.getByTestId('routing-availability-btn').first().click();
+    await expect(page.getByTestId('routing-availability-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('routing-edit-btn').first().click();
+    await expect(page.getByRole('dialog').first()).toBeVisible();
+    await page.keyboard.press('Escape');
 
     await page.goto('/admin/users');
     await settle(page, 'users-title-text');
