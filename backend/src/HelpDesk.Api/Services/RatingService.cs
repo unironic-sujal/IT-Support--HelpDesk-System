@@ -65,7 +65,15 @@ public sealed class RatingService(AppDbContext db, IRequestService requests, Tim
             CreatedAt = now,
         });
 
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
+        {
+            throw new ConflictException("This request was rated a moment ago. Reload it to see the rating.");
+        }
+
         await notifier.RatedAsync(requestId, userId);
         return await requests.GetByIdAsync(userId, role, requestId, cancellationToken);
     }

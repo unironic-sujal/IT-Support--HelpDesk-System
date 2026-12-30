@@ -168,7 +168,7 @@ public sealed class UserAdminService(
             CreatedAt = now,
         };
 
-        Succeeded(await users.CreateAsync(user, dto.Password), "password");
+        Succeeded(await SaveEmailAsync(() => users.CreateAsync(user, dto.Password)), "password");
         Succeeded(await users.AddToRoleAsync(user, dto.Role), "role");
 
         Audit(actorId, AuditActions.UserCreated, user.Id, $"Created as {dto.Role}{(dto.IsActive ? string.Empty : " (inactive)")}.");
@@ -233,7 +233,7 @@ public sealed class UserAdminService(
 
         await users.UpdateNormalizedEmailAsync(user);
         await users.UpdateNormalizedUserNameAsync(user);
-        Succeeded(await users.UpdateAsync(user), "email");
+        Succeeded(await SaveEmailAsync(() => users.UpdateAsync(user)), "email");
 
         if (roleChanged)
         {
@@ -386,9 +386,30 @@ public sealed class UserAdminService(
         var existing = await users.FindByEmailAsync(email);
         if (existing is not null && existing.Id != ownId)
         {
-            throw new ConflictException("Another user already has this email address.", "email");
+            throw EmailTaken();
         }
     }
+
+    /// <summary>
+    /// The address was free when it was checked, but another Admin may have saved it since. Identity notices that itself or the
+    /// database refuses it, depending on how close the two were; the answer is the same.
+    /// </summary>
+    private static async Task<IdentityResult> SaveEmailAsync(Func<Task<IdentityResult>> save)
+    {
+        try
+        {
+            var result = await save();
+            return result.Errors.Any(error => error.Code is nameof(IdentityErrorDescriber.DuplicateEmail) or nameof(IdentityErrorDescriber.DuplicateUserName))
+                ? throw EmailTaken()
+                : result;
+        }
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
+        {
+            throw EmailTaken();
+        }
+    }
+
+    private static ConflictException EmailTaken() => new("Another user already has this email address.", "email");
 
     /// <summary>A manager must be an active person other than the user, and the chain must not loop back to the user (US-2.2 AC1).</summary>
     private async Task EnsureManagerAsync(int? managerId, int? userId, CancellationToken cancellationToken)

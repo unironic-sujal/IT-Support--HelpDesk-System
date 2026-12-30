@@ -6,7 +6,6 @@ using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Services.Notifications;
 using HelpDesk.Api.Services.Workflow;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.Api.Services;
@@ -160,7 +159,7 @@ public sealed class ReassignAskService(AppDbContext db, IRequestService requests
         {
             throw new ConflictException("This request was changed by someone else. Reload it and try again.");
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
         {
             // Asked twice at the same moment: both found nothing pending, and the index lets one of them through.
             throw AlreadyAsked();

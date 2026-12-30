@@ -52,14 +52,14 @@ public partial class PasswordResetServiceTests
         public Task CompleteAsync(string token, string password = NewPassword) => Service.CompleteAsync(token, password, CancellationToken.None);
     }
 
-    private static async Task<Rig> CreateAsync(bool active = true)
+    private static async Task<Rig> CreateAsync(bool active = true, RemovedByAnotherCall? interceptor = null)
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
         var databaseName = Guid.NewGuid().ToString();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<TimeProvider>(clock);
-        services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(databaseName));
+        services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(databaseName).AddInterceptors(interceptor ?? new RemovedByAnotherCall()));
         services.AddHelpDeskIdentity();
 
         var root = services.BuildServiceProvider();
@@ -166,6 +166,21 @@ public partial class PasswordResetServiceTests
 
         Assert.Single(rig.Outbox.Sent);
         Assert.Single(rig.Db.PasswordResetTokens);
+    }
+
+    [Fact]
+    public async Task Asking_twice_at_once_for_a_new_link_is_not_an_error_and_sends_no_second_email()
+    {
+        var interceptor = new RemovedByAnotherCall();
+        var rig = await CreateAsync(interceptor: interceptor);
+        await rig.RequestLinkAsync();
+        rig.Clock.Advance(TimeSpan.FromMinutes(3));
+        interceptor.Active = true;
+
+        await rig.Service.RequestAsync(Email, CancellationToken.None);
+
+        Assert.Equal(1, interceptor.Refused);
+        Assert.Single(rig.Outbox.Sent);
     }
 
     [Fact]

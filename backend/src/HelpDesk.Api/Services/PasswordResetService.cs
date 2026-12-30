@@ -79,7 +79,17 @@ public sealed class PasswordResetService(
             CreatedAt = now,
             ExpiresAt = now + LinkLifetime,
         });
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another call replaced the same old link a moment before and sends the email. An error here would tell a stranger that the
+            // address has an account.
+            logger.LogInformation("A password reset was asked for user {UserId} twice at once: no second link", user.Id);
+            return;
+        }
 
         // The token is in the part after #, which the browser never sends to a server: it stays out of access logs and Referer headers.
         var link = $"{notifications.Value.PublicBaseUrl.TrimEnd('/')}/reset-password#token={secret}";
