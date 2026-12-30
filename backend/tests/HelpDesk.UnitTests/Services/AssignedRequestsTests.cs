@@ -1,4 +1,5 @@
 using HelpDesk.Api.Domain.Constants;
+using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Services;
@@ -235,7 +236,32 @@ public class AssignedRequestsTests
         var summary = await host.Requests.GetAssignedSummaryAsync(Neha, default);
 
         Assert.Empty(list.Items);
-        Assert.Equal(new AssignedSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0), summary);
+        Assert.Equal(new AssignedSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, summary.IsAvailable, summary.SubCategories), summary);
+    }
+
+    [Fact]
+    public async Task The_summary_tells_an_assignee_whether_they_are_available_and_which_active_sub_categories_they_handle()
+    {
+        var host = await CreateAsync();
+        host.Db.AssigneeSubCategories.RemoveRange(host.Db.AssigneeSubCategories);
+        var names = await host.Db.SubCategories.OrderBy(item => item.SortOrder).ThenBy(item => item.Id).Take(4).ToListAsync();
+        foreach (var (assignee, subCategory) in new[] { (Sam, names[2]), (Sam, names[0]), (Sam, names[1]), (Neha, names[3]) })
+        {
+            host.Db.AssigneeSubCategories.Add(new AssigneeSubCategory { AssigneeId = assignee, SubCategoryId = subCategory.Id, CreatedAt = host.Clock.GetUtcNow() });
+        }
+
+        names[1].IsActive = false;
+        (await host.Db.Users.SingleAsync(user => user.Id == Neha)).IsAvailable = false;
+        await host.Db.SaveChangesAsync();
+        await host.RaiseHardwareAsync(Sam);
+
+        var sam = await host.Requests.GetAssignedSummaryAsync(Sam, default);
+        var neha = await host.Requests.GetAssignedSummaryAsync(Neha, default);
+
+        Assert.True(sam.IsAvailable);
+        Assert.Equal([names[0].Name, names[2].Name], sam.SubCategories);
+        Assert.False(neha.IsAvailable);
+        Assert.Equal([names[3].Name], neha.SubCategories);
     }
 
     private static async Task<IReadOnlyList<int>> ViewAsync(WorkflowTestHost host, AssignedQuickView view) =>
