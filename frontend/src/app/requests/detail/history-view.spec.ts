@@ -300,6 +300,21 @@ describe('buildHistory: the other events', () => {
     });
   });
 
+  it('says an Assignee asked to reassign it and how that ended', () => {
+    expect(only(entry({ eventType: 'ReassignAsked', reason: 'Wrong team.' }))).toMatchObject({
+      title: 'Asked to reassign',
+      notes: ['Wrong team.'],
+    });
+    expect(only(entry({ eventType: 'ReassignDeclined', reason: 'Please keep it.' }))).toMatchObject({
+      title: 'Stays with the Assignee',
+      notes: ['Please keep it.'],
+    });
+    expect(only(entry({ eventType: 'ReassignWithdrawn' }))).toMatchObject({
+      title: 'No longer asks to reassign',
+      notes: [],
+    });
+  });
+
   it('says a request was reopened and why', () => {
     expect(only(entry({ eventType: 'Reopened', reason: 'It broke again.' }))).toMatchObject({
       icon: 'refresh',

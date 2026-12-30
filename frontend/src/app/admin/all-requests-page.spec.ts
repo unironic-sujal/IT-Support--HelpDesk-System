@@ -24,6 +24,7 @@ const row = (over: Partial<AllRequestItem>): AllRequestItem => ({
   assigneeName: null,
   isOverdue: false,
   createdAt: '2026-12-08T14:30:00Z',
+  reassignAsked: false,
   ...over,
 });
 
@@ -39,7 +40,7 @@ const page: PagedResult<AllRequestItem> = {
   totalCount: 4,
 };
 
-async function render() {
+async function render(reassignAsked = 0) {
   const getAll = vi.fn<(filters: AllRequestsFilters) => unknown>(() => of(page));
   await TestBed.configureTestingModule({
     imports: [AllRequestsPage],
@@ -47,7 +48,7 @@ async function render() {
       provideRouter([]),
       {
         provide: RequestsService,
-        useValue: { getAll, getAllSummary: () => of({ all: 28, open: 20, unassigned: 1, waitingForApproval: 2, approvalWaitingTooLong: 1, atRisk: 3, overdue: 1, reopened: 0, resolved: 8 }) },
+        useValue: { getAll, getAllSummary: () => of({ all: 28, open: 20, unassigned: 1, waitingForApproval: 2, approvalWaitingTooLong: 1, atRisk: 3, overdue: 1, reopened: 0, resolved: 8, reassignAsked }) },
       },
       { provide: CatalogService, useValue: { getSubCategoryFilterOptions: () => of([]) } },
       {
@@ -121,6 +122,27 @@ describe('AllRequestsPage', () => {
 
     expect(getAll).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'Overdue', page: 1 }));
     expect(all(element, 'all-requests-tab-overdue-btn')[0].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('shows the "Reassign asked" tab only while an Assignee asks, and marks their requests', async () => {
+    page.items[1].reassignAsked = true;
+    const { element } = await render(2);
+    page.items[1].reassignAsked = false;
+
+    expect(all(element, 'all-requests-tab-reassign-btn')[0].textContent).toContain('Reassign asked (2)');
+    expect(all(element, 'all-requests-tab-reassign-btn')[0].getAttribute('aria-selected')).toBe('false');
+    expect(all(element, 'all-requests-reassign-text')).toHaveLength(1);
+
+    TestBed.resetTestingModule();
+    expect(all((await render(0)).element, 'all-requests-tab-reassign-btn')).toHaveLength(0);
+  });
+
+  it('keeps the "Reassign asked" tab while it is selected, even when nobody asks any more', async () => {
+    TestBed.overrideProvider(ActivatedRoute, { useValue: routeWith({ view: 'ReassignAsked' }) });
+    const { element, getAll } = await render(0);
+
+    expect(all(element, 'all-requests-tab-reassign-btn')[0].getAttribute('aria-selected')).toBe('true');
+    expect(getAll.mock.calls[0][0].view).toBe('ReassignAsked');
   });
 
   it('shows a tab for a view the Dashboard links to, only while that view is selected', async () => {

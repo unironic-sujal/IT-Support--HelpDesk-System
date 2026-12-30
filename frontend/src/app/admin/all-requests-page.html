@@ -104,6 +104,9 @@
                   <td class="table-td whitespace-nowrap">
                     @if (row.assigneeName) {
                       <span class="font-body text-body-md text-on-surface" data-testid="all-requests-assignee-text">{{ row.assigneeName }}</span>
+                      @if (row.reassignAsked) {
+                        <span class="block font-label text-label-md text-on-info-container" data-testid="all-requests-reassign-text">Asks to reassign</span>
+                      }
                     } @else if (row.status === 'Resolved') {
                       <span class="font-body text-body-md text-on-surface-variant" data-testid="all-requests-assignee-text">—</span>
                     } @else {

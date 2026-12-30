@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { distinctUntilChanged, finalize, forkJoin, map } from 'rxjs';
@@ -22,6 +22,7 @@ import { AttachmentsCard } from './attachments/attachments-card';
 import { ConversationPanel } from './detail/conversation-panel';
 import { PriorityCard } from './detail/priority-card';
 import { RatingCard } from './detail/rating-card';
+import { ReassignAskCard } from './detail/reassign-ask-card';
 import { RequestHistory } from './detail/request-history';
 import { WorkflowPanel, WorkflowPanelKind } from './detail/workflow-panel';
 import { vpnEndDate } from './new-request-rules';
@@ -50,7 +51,7 @@ const APPROVER_ROLE: Record<ApproverType, string> = {
 
 @Component({
   selector: 'app-request-detail-page',
-  imports: [AssignCard, AttachmentsCard, ConversationPanel, DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, PriorityCard, RatingCard, RequestHistory, RouterLink, StatusBadge, WorkflowPanel],
+  imports: [AssignCard, AttachmentsCard, ConversationPanel, DatePipe, EmptyState, ErrorState, Icon, PriorityBadge, PriorityCard, RatingCard, ReassignAskCard, RequestHistory, RouterLink, StatusBadge, WorkflowPanel],
   templateUrl: './request-detail-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -60,6 +61,8 @@ export class RequestDetailPage {
   private readonly auth = inject(AuthService);
   private readonly notifier = inject(Notifier);
   private readonly now = inject(Now);
+
+  private readonly assignCard = viewChild(AssignCard);
 
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);
@@ -159,6 +162,12 @@ export class RequestDetailPage {
   protected openPanel(kind: WorkflowPanelKind): void {
     this.actionError.set(null);
     this.panel.set(this.panel() === kind ? null : kind);
+  }
+
+  /** From "asks to reassign" to the list of people it can go to. */
+  protected chooseAssignee(): void {
+    this.panel.set(null);
+    this.assignCard()?.focusList();
   }
 
   /** Start work and Resume work need no words, so they go straight through. */

@@ -5,7 +5,7 @@ import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { HistoryEntry, RequestComment, RequestDetail } from '../core/api/requests.models';
+import { HistoryEntry, RequestAction, RequestComment, RequestDetail } from '../core/api/requests.models';
 import { RequestsService } from '../core/api/requests.service';
 import { AttachmentsService } from '../core/api/attachments.service';
 import { AttachmentsCard } from './attachments/attachments-card';
@@ -40,6 +40,7 @@ const detail: RequestDetail = {
   minimumPriority: 'Low',
   reopenCount: 0,
   requesterReplied: false,
+  reassignAsk: null,
   sla: {
     state: 'Paused',
     dueAt: null,
@@ -512,6 +513,46 @@ describe('RequestDetailPage', () => {
     expect(card?.textContent).toContain('Omar Assignee · 1 open · unavailable');
     expect(card?.textContent).toContain('Sam Assignee · 5 open · current');
     expect(find(element, 'priority-card')).toBeNull();
+  });
+
+  it('offers an Assignee to ask for a reassignment, and only when the API allows it', async () => {
+    const service = { getHistory: () => of(history) };
+    const element = await render({ ...service, getById: () => of({ ...staffDetail, actions: ['AskReassign'] as RequestAction[] }) }, 'Assignee');
+    (find(element, 'request-ask-reassign-btn') as HTMLButtonElement).click();
+    lastFixture.detectChanges();
+
+    expect(find(element, 'workflow-panel-title-text')?.textContent).toContain('Ask to reassign');
+    expect(find(element, 'reassign-ask-card')).toBeNull();
+
+    TestBed.resetTestingModule();
+    expect(find(await render({ ...service, getById: () => of(staffDetail) }, 'Assignee'), 'request-ask-reassign-btn')).toBeNull();
+  });
+
+  it('takes an Admin from the question to the list of Assignees, or to the answer', async () => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+    const element = await render(
+      {
+        getById: () =>
+          of({
+            ...staffDetail,
+            actions: ['Assign', 'DeclineReassignAsk'] as RequestAction[],
+            reassignAsk: { askedByName: 'Sam Assignee', reason: 'Wrong team.', askedAt: '2026-12-08T15:00:00Z' },
+          }),
+        getHistory: () => of(history),
+      },
+      'Admin',
+    );
+    document.body.append(element);
+
+    (find(element, 'reassign-ask-decline-btn') as HTMLButtonElement).click();
+    lastFixture.detectChanges();
+    expect(find(element, 'workflow-panel-title-text')?.textContent).toContain('Leave this request where it is');
+
+    (find(element, 'reassign-ask-choose-btn') as HTMLButtonElement).click();
+    lastFixture.detectChanges();
+    expect(find(element, 'workflow-panel')).toBeNull();
+    expect(document.activeElement).toBe(find(element, 'assign-select'));
+    element.remove();
   });
 
   it('opens the resolve panel and asks for the resolution before sending', async () => {

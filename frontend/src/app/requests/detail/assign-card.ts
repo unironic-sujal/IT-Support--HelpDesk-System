@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -9,6 +10,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -45,6 +47,8 @@ export class AssignCard {
   readonly request = input.required<RequestDetail>();
   readonly done = output<RequestDetail>();
   readonly stale = output<void>();
+
+  private readonly select = viewChild<ElementRef<HTMLSelectElement>>('assigneeSelect');
 
   protected readonly visibleError = visibleError;
   protected readonly submitting = signal(false);
@@ -87,6 +91,13 @@ export class AssignCard {
       this.requestVersion();
       untracked(() => this.clearSuggestion());
     });
+  }
+
+  /** Brings the list of Assignees into view, ready to choose from. */
+  focusList(): void {
+    const list = this.select()?.nativeElement;
+    list?.scrollIntoView({ block: 'center' });
+    list?.focus({ preventScroll: true });
   }
 
   /** Asks for a suggestion. A failure says so and leaves the list to choose from, which always works. */

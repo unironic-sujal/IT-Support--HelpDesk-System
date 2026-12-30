@@ -33,6 +33,7 @@ const resolved: RequestDetail = {
   minimumPriority: 'Low',
   reopenCount: 0,
   requesterReplied: false,
+  reassignAsk: null,
   sla: { state: 'Met', dueAt: null, targetMinutes: 1440, usedMinutes: 120, remainingMinutes: 1320 },
   actions: ['Reopen', 'Rate', 'Comment'],
   priorityOptions: [],
