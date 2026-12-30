@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { bearer, loginAs } from '../support/api';
 import { SubCategory, validHardwareRequest } from '../support/data';
 import { apiUrl, users } from '../support/env';
+import { changeStatus, raiseAssigned } from '../support/workflow';
 
 let admin: Record<string, string>;
 const tag = `allcheck${Date.now()}`;
@@ -17,6 +18,7 @@ interface Row {
   assigneeId: number | null;
   assigneeName: string | null;
   isOverdue: boolean;
+  requesterReplied: boolean;
 }
 
 test.beforeAll(async ({ playwright }) => {
@@ -83,7 +85,7 @@ test.describe('Admin all requests', () => {
 
   test('every quick view returns only what it promises and matches the summary', async ({ request }) => {
     const summary = await (await request.get(`${apiUrl}/api/requests/all/summary`, { headers: admin })).json();
-    expect(Object.keys(summary).sort()).toEqual(['all', 'approvalWaitingTooLong', 'atRisk', 'open', 'overdue', 'reassignAsked', 'reopened', 'resolved', 'unassigned', 'waitingForApproval']);
+    expect(Object.keys(summary).sort()).toEqual(['all', 'approvalWaitingTooLong', 'atRisk', 'open', 'overdue', 'reassignAsked', 'reopened', 'requesterReplied', 'resolved', 'unassigned', 'waitingForApproval']);
     expect(summary.all).toBeGreaterThanOrEqual(2);
 
     const counts: Record<string, string> = {
@@ -96,6 +98,7 @@ test.describe('Admin all requests', () => {
       Overdue: 'overdue',
       Reopened: 'reopened',
       ReassignAsked: 'reassignAsked',
+      RequesterReplied: 'requesterReplied',
     };
     for (const [view, key] of Object.entries(counts)) {
       const page = await (await request.get(`${apiUrl}/api/requests/all?view=${view}&pageSize=50`, { headers: admin })).json();
@@ -116,11 +119,38 @@ test.describe('Admin all requests', () => {
         if (view === 'AtRisk') {
           expect(item.isOverdue).toBe(false);
         }
+        if (view === 'RequesterReplied') {
+          expect(item).toMatchObject({ status: 'BlockedWaitingForApproval', holdReason: 'Information', requesterReplied: true });
+        }
         if (view === 'Overdue') {
           expect(item.isOverdue).toBe(true);
         }
       }
     }
+  });
+
+  test('a hold the Requester has answered is listed, marked and narrowed, until support writes again', async ({ request }) => {
+    const s = await raiseAssigned(request, '10.97.2');
+    const comment = async (headers: Record<string, string>, body: string) =>
+      expect((await request.post(`${apiUrl}/api/requests/${s.id}/comments`, { headers, data: { body, isInternal: false } })).status()).toBe(201);
+    const rows = async (query = '') => {
+      const response = await request.get(`${apiUrl}/api/requests/all?view=RequesterReplied&pageSize=50&sort=Created&descending=true${query}`, { headers: s.admin });
+      expect(response.status()).toBe(200);
+      return ((await response.json()).items as Row[]).filter((item) => item.id === s.id);
+    };
+
+    expect((await changeStatus(request, s.assignee, s.id, { toStatus: 'InProgress' })).status()).toBe(200);
+    expect((await changeStatus(request, s.assignee, s.id, { toStatus: 'BlockedWaitingForApproval', holdReason: 'Information', comment: 'Which dock?' })).status()).toBe(200);
+    expect(await rows()).toHaveLength(0);
+
+    await comment(s.requester, 'It is a Dell WD19.');
+    const [answered] = await rows();
+    expect(answered).toMatchObject({ requesterReplied: true, assigneeName: s.assigneeName });
+    expect(await rows(`&assigneeId=${answered.assigneeId}&status=BlockedWaitingForApproval&search=${answered.reference}`)).toHaveLength(1);
+    expect(await rows('&status=New')).toHaveLength(0);
+
+    await comment(s.assignee, 'And the serial number?');
+    expect(await rows()).toHaveLength(0);
   });
 
   test('refuses a view or an assignee that makes no sense', async ({ request }) => {

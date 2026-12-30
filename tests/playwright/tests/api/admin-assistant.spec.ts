@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { liveAi } from '../support/ai';
 import { apiUrl } from '../support/env';
-import { raiseAssigned } from '../support/workflow';
+import { changeStatus, raiseAssigned } from '../support/workflow';
 
 interface Card {
   id: number;
@@ -237,6 +237,24 @@ test.describe('Admin assistant', () => {
       expect(answer.text).toMatch(/an Assignee who asks for (it|them) to be given to someone else/);
       expect(answer.links.map((link) => link.query['view'])).toContain('ReassignAsked');
     }
+  });
+
+  test('tells the holds the Requester has answered apart and links to the list of them', async ({ request }) => {
+    test.skip(liveAi, 'A model picks its own links; the basic answer always offers this one.');
+    const scenario = await raiseAssigned(request, '10.108.23');
+    await changeStatus(request, scenario.assignee, scenario.id, { toStatus: 'InProgress' });
+    await changeStatus(request, scenario.assignee, scenario.id, { toStatus: 'BlockedWaitingForApproval', holdReason: 'Information', comment: 'Which dock?' });
+    const reply = await request.post(`${apiUrl}/api/requests/${scenario.id}/comments`, { headers: scenario.requester, data: { body: 'A Dell WD19.', isInternal: false } });
+    expect(reply.status()).toBe(201);
+
+    const response = await request.post(url, {
+      headers: withIp(scenario.admin, '10.108.23.10'),
+      data: ask('Which requests are on hold although the Requester has answered?'),
+    });
+    expect(response.status(), await response.text()).toBe(200);
+    const answer = (await response.json()) as Answer;
+    expect(answer.text).toContain('still on hold although the Requester has answered');
+    expect(answer.links[0]).toMatchObject({ path: '/admin/requests', query: { view: 'RequesterReplied' } });
   });
 
   test('lists what needs attention from the help desk rules, worst first, with a link on each item that has one', async ({ request }) => {
