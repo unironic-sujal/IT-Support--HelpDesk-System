@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using FluentValidation;
 using FluentValidation.Results;
 using HelpDesk.Api.Common.Errors;
@@ -6,8 +7,11 @@ using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Infrastructure.Auth;
+using HelpDesk.Api.Infrastructure.Email;
+using HelpDesk.Api.Services.Notifications;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace HelpDesk.Api.Services;
 
@@ -28,10 +32,30 @@ public sealed class AuthService(
     UserManager<ApplicationUser> userManager,
     AppDbContext db,
     IJwtTokenService tokens,
+    IEmailOutbox outbox,
+    IOptions<NotificationOptions> notifications,
     TimeProvider clock,
     ILogger<AuthService> logger) : IAuthService
 {
-    private const string InvalidCredentials = "Invalid email or password.";
+    /// <summary>
+    /// The one answer to every sign-in that fails: a wrong password, an unknown or inactive account and a locked one. It does not say
+    /// which, so it cannot be used to find out who has an account. The owner of a locked account is told by email instead.
+    /// </summary>
+    public const string SignInRefused =
+        "We couldn't sign you in. Check your email and password. If you've tried several times, reset your password or contact IT support.";
+
+    /// <summary>
+    /// No refused sign-in is answered sooner than this. Counting a wrong password takes a few milliseconds more than refusing an unknown
+    /// address, and without a common minimum that difference could be measured.
+    /// </summary>
+    public static readonly TimeSpan MinimumRefusalTime = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>
+    /// The hash of a password nobody knows. It is checked when there is no password to check, so that an unknown or locked account
+    /// takes about as long to answer as a wrong password does.
+    /// </summary>
+    private static readonly string DecoyHash = new PasswordHasher<ApplicationUser>()
+        .HashPassword(new ApplicationUser(), Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
 
     /// <summary>
     /// A token is still accepted for a moment after its own expiry (the clock skew allowed when it is checked), so a signed-out
@@ -41,30 +65,49 @@ public sealed class AuthService(
 
     public async Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
     {
+        var started = clock.GetTimestamp();
+        try
+        {
+            return await CheckAndSignInAsync(request);
+        }
+        catch (UnauthorizedException)
+        {
+            var left = MinimumRefusalTime - clock.GetElapsedTime(started);
+            if (left > TimeSpan.Zero)
+            {
+                await Task.Delay(left, clock, cancellationToken);
+            }
+
+            throw;
+        }
+    }
+
+    private async Task<LoginResponse> CheckAndSignInAsync(LoginRequest request)
+    {
         var user = await userManager.FindByEmailAsync(request.Email.Trim());
         if (user is null || !user.IsActive)
         {
+            CheckDecoy(request.Password);
             logger.LogInformation("Login refused: unknown or inactive account");
-            throw new UnauthorizedException(InvalidCredentials);
+            throw new UnauthorizedException(SignInRefused);
         }
 
+        // The right password gets the same answer while the account is locked: a different one would confirm a guess.
         if (await userManager.IsLockedOutAsync(user))
         {
-            throw LockedOut(user);
+            CheckDecoy(request.Password);
+            logger.LogInformation("Login refused for user {UserId}: the account is locked", user.Id);
+            throw new UnauthorizedException(SignInRefused);
         }
 
         if (!await userManager.CheckPasswordAsync(user, request.Password))
         {
-            await userManager.AccessFailedAsync(user);
-
-            if (await userManager.IsLockedOutAsync(user))
+            if (!await CountWrongPasswordAsync(user))
             {
-                logger.LogWarning("User {UserId} was locked out after repeated failed logins", user.Id);
-                throw LockedOut(user);
+                logger.LogInformation("Login failed for user {UserId}", user.Id);
             }
 
-            logger.LogInformation("Login failed for user {UserId}", user.Id);
-            throw new UnauthorizedException(InvalidCredentials);
+            throw new UnauthorizedException(SignInRefused);
         }
 
         await userManager.ResetAccessFailedCountAsync(user);
@@ -98,11 +141,8 @@ public sealed class AuthService(
         // Typing the current password wrongly counts like a wrong sign-in: someone at an open screen cannot try guesses for ever.
         if (!await userManager.CheckPasswordAsync(user, request.CurrentPassword))
         {
-            await userManager.AccessFailedAsync(user);
-
-            if (await userManager.IsLockedOutAsync(user))
+            if (await CountWrongPasswordAsync(user))
             {
-                logger.LogWarning("User {UserId} was locked out after repeated wrong current passwords", user.Id);
                 throw LockedOut(user);
             }
 
@@ -169,6 +209,52 @@ public sealed class AuthService(
         }
     }
 
+    /// <summary>
+    /// Counts a wrong password. When it is the one that locks the account, the owner gets one email about it: later attempts are refused
+    /// before they are counted. Returns whether the account is locked now.
+    /// </summary>
+    private async Task<bool> CountWrongPasswordAsync(ApplicationUser user)
+    {
+        var counted = await userManager.AccessFailedAsync(user);
+        if (!await userManager.IsLockedOutAsync(user))
+        {
+            return false;
+        }
+
+        // A save that lost to another attempt at the same moment did not lock anything itself, so it sends nothing.
+        if (counted.Succeeded && !string.IsNullOrEmpty(user.Email))
+        {
+            logger.LogWarning("User {UserId} was locked out after repeated wrong passwords", user.Id);
+            outbox.Enqueue(new OutboundEmail(EmailTemplate.Render(user.Email, LockedContent()), "AccountLocked", "-", user.Id));
+        }
+
+        return true;
+    }
+
+    private EmailContent LockedContent()
+    {
+        var lockout = userManager.Options.Lockout;
+        var minutes = lockout.DefaultLockoutTimeSpan.TotalMinutes.ToString("0", CultureInfo.InvariantCulture);
+
+        return new EmailContent(
+            Subject: "Your HelpDesk account is locked",
+            Heading: "Your account is locked",
+            Intro: $"The wrong password was entered {lockout.MaxFailedAccessAttempts} times in a row, so we locked your HelpDesk account for {minutes} minutes. "
+                + "If this was you, wait until it unlocks by itself, or reset your password to unlock it now. "
+                + "If this was not you, someone may be trying to get in: tell IT support. Your password has not been changed.",
+            Facts:
+            [
+                ("Locked at", clock.GetUtcNow().ToString("d MMM yyyy, HH:mm 'UTC'", CultureInfo.InvariantCulture)),
+                ("Unlocks by itself", $"After {minutes} minutes"),
+            ],
+            ButtonLabel: "Reset your password",
+            Link: $"{notifications.Value.PublicBaseUrl.TrimEnd('/')}/forgot-password",
+            Footer: "The help desk will never ask you for your password.");
+    }
+
+    private void CheckDecoy(string password) =>
+        userManager.PasswordHasher.VerifyHashedPassword(new ApplicationUser(), DecoyHash, password);
+
     private async Task<LoginResponse> SignInAsync(ApplicationUser user)
     {
         var roles = await userManager.GetRolesAsync(user);
@@ -184,6 +270,7 @@ public sealed class AuthService(
     private static ValidationException Invalid(string field, string message) =>
         new([new ValidationFailure(field, message)]);
 
+    /// <summary>For someone who is signed in already. They know that the account exists, so they are told plainly that it is locked.</summary>
     private ForbiddenException LockedOut(ApplicationUser user)
     {
         var now = clock.GetUtcNow();
