@@ -9,7 +9,12 @@ namespace HelpDesk.Api.Controllers;
 [AllowAnonymous]
 [TestEndpointsOnly]
 [Route("api/test")]
-public sealed class TestController(ITestResetService reset, ITestToolsService tools, IApprovalReminderService reminders, IReplyReminderService replyReminders) : ControllerBase
+public sealed class TestController(
+    ITestResetService reset,
+    ITestToolsService tools,
+    IApprovalReminderService reminders,
+    IReplyReminderService replyReminders,
+    ISlaWarningService slaWarnings) : ControllerBase
 {
     [HttpPost("reset")]
     public async Task<IActionResult> Reset(CancellationToken cancellationToken)
@@ -34,11 +39,24 @@ public sealed class TestController(ITestResetService reset, ITestToolsService to
         return NoContent();
     }
 
+    /// <summary>Makes the running service level clock of a request `minutes` minutes older.</summary>
+    [HttpPost("requests/{requestId:int}/backdate-sla")]
+    public async Task<IActionResult> BackdateSla(int requestId, [FromQuery] int minutes, CancellationToken cancellationToken)
+    {
+        await tools.BackdateSlaAsync(requestId, minutes, cancellationToken);
+        return NoContent();
+    }
+
     /// <summary>
-    /// Runs the reminder checks now, as the background worker does. `sent` is the number of approval reminders and
-    /// `replySent` the number of reply reminders.
+    /// Runs the reminder checks now, as the background worker does. `sent` is the number of approval reminders,
+    /// `replySent` the number of reply reminders and `slaSent` the number of service level warnings.
     /// </summary>
     [HttpPost("reminders/run")]
     public async Task<IActionResult> RunReminders(CancellationToken cancellationToken) =>
-        Ok(new { sent = await reminders.SendDueAsync(cancellationToken), replySent = await replyReminders.SendDueAsync(cancellationToken) });
+        Ok(new
+        {
+            sent = await reminders.SendDueAsync(cancellationToken),
+            replySent = await replyReminders.SendDueAsync(cancellationToken),
+            slaSent = await slaWarnings.SendDueAsync(cancellationToken),
+        });
 }

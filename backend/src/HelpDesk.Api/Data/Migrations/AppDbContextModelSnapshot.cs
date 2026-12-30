@@ -1085,6 +1085,30 @@ namespace HelpDesk.Api.Data.Migrations
                     b.ToTable("RevokedTokens", (string)null);
                 });
 
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.SlaWarning", b =>
+                {
+                    b.Property<int>("RequestId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssigneeId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int>("TargetMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("RequestId", "AssigneeId", "Kind", "TargetMinutes");
+
+                    b.HasIndex("AssigneeId");
+
+                    b.ToTable("SlaWarnings", (string)null);
+                });
+
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.SubCategory", b =>
                 {
                     b.Property<int>("Id")
@@ -1711,6 +1735,25 @@ namespace HelpDesk.Api.Data.Migrations
                         .HasForeignKey("HelpDesk.Api.Domain.Entities.RequestRating", "RequestId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Request");
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.SlaWarning", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "Assignee")
+                        .WithMany()
+                        .HasForeignKey("AssigneeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.Request", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assignee");
 
                     b.Navigation("Request");
                 });

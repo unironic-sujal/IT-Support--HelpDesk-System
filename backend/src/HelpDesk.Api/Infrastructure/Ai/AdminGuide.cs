@@ -33,8 +33,8 @@ public static class AdminGuide
             AdminLinks.Approvals),
         new(
             "Reminders",
-            ["remind", "reminder", "nudge", "waiting for reply", "unanswered"],
-            "A background job checks every 15 minutes. An approval undecided for 2 working days (Approval.ReminderAfterWorkingDays) gets one reminder email to the approver. A question that support asked the Requester (a hold with the reason Information) and that is still unanswered after 2 working days (Reply.ReminderAfterWorkingDays) gets one reminder to the Requester, as an email and a bell line. Working days are set in Calendar.WorkingDays (Monday to Friday by default). Each reminder goes out once.",
+            ["remind", "reminder", "nudge", "waiting for reply", "unanswered", "warning", "warn"],
+            "A background job checks every 5 minutes. An Assignee gets one warning when a request of theirs becomes at risk and one when it becomes overdue, as an email and a bell line; a request on hold is not warned about while its clock is stopped, and a request handed over warns its new Assignee too. An approval undecided for 2 working days (Approval.ReminderAfterWorkingDays) gets one reminder email to the approver. A question that support asked the Requester (a hold with the reason Information) and that is still unanswered after 2 working days (Reply.ReminderAfterWorkingDays) gets one reminder to the Requester, as an email and a bell line. Working days are set in Calendar.WorkingDays (Monday to Friday by default). Each reminder goes out once.",
             null),
         new(
             "Users, sign-in and roles",
@@ -64,7 +64,7 @@ public static class AdminGuide
         new(
             "Notifications and emails",
             ["email", "mail", "notification", "bell", "notify"],
-            "Emails go out for a new request, an assignment, every status change, a resolution, a reopen, an approval asked and decided, reminders, and to the Admins when no Assignee is available. When support asks the Requester a question the Requester gets \"Support needs your reply\" instead of a routine status change. Every email also leaves a line in the bell, and so does every comment; an internal note tells only the Assignee. The person who did the action is not told about it. Mail is sent in the background, so a mail problem never breaks the action.",
+            "Emails go out for a new request, an assignment, every status change, a resolution, a reopen, an approval asked and decided, reminders, service level warnings to the Assignee, and to the Admins when no Assignee is available. When support asks the Requester a question the Requester gets \"Support needs your reply\" instead of a routine status change. Every email also leaves a line in the bell, and so does every comment; an internal note tells only the Assignee. The person who did the action is not told about it. Mail is sent in the background, so a mail problem never breaks the action.",
             null),
         new(
             "AI help",

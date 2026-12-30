@@ -45,3 +45,13 @@ public enum RequestAction
     /// <summary>The Requester can rate how the resolution went, once their request is resolved by support.</summary>
     Rate,
 }
+
+/// <summary>What an Assignee is warned about. Stored, so the numbers must not change.</summary>
+public enum SlaWarningKind : byte
+{
+    /// <summary>Most of the target time is used and the request is not overdue yet.</summary>
+    AtRisk = 1,
+
+    /// <summary>The target has passed.</summary>
+    Overdue = 2,
+}
