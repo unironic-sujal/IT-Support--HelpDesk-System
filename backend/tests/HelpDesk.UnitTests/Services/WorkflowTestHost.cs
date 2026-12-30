@@ -83,6 +83,7 @@ public sealed class WorkflowTestHost
         Attachments = new AttachmentService(db, Storage, settings, clock, NullLogger<AttachmentService>.Instance);
         Reminders = new ApprovalReminderService(db, settings, clock, notifier, NullLogger<ApprovalReminderService>.Instance);
         ReplyReminders = new ReplyReminderService(db, settings, clock, notifier, NullLogger<ReplyReminderService>.Instance);
+        SlaWarnings = new SlaWarningService(db, clock, notifier, NullLogger<SlaWarningService>.Instance);
     }
 
     public AppDbContext Db { get; }
@@ -107,6 +108,8 @@ public sealed class WorkflowTestHost
     public ApprovalReminderService Reminders { get; }
 
     public ReplyReminderService ReplyReminders { get; }
+
+    public SlaWarningService SlaWarnings { get; }
 
     public ReportService Reports { get; }
 

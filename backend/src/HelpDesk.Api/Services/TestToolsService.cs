@@ -12,6 +12,9 @@ public interface ITestToolsService
 
     /// <summary>Makes the hold of a request that waits for the Requester's answer look `days` days older, so the reply reminder can be tried without waiting.</summary>
     Task BackdateHoldAsync(int requestId, int days, CancellationToken cancellationToken);
+
+    /// <summary>Makes the running service level clock of a request look `minutes` minutes older, so the warnings can be tried without waiting.</summary>
+    Task BackdateSlaAsync(int requestId, int minutes, CancellationToken cancellationToken);
 }
 
 /// <summary>Helpers for automated tests only. Reachable only when Features:TestEndpoints is on.</summary>
@@ -24,6 +27,17 @@ public sealed class TestToolsService(AppDbContext db) : ITestToolsService
             ?? throw new NotFoundException("No approval is waiting for that request.");
 
         approval.RequestedAt = approval.RequestedAt.AddDays(-days);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task BackdateSlaAsync(int requestId, int minutes, CancellationToken cancellationToken)
+    {
+        var request = await db.Requests.FirstOrDefaultAsync(item => item.Id == requestId && item.SlaRunStartedAt != null, cancellationToken)
+            ?? throw new NotFoundException("The clock of that request is not running.");
+
+        request.SlaRunStartedAt = request.SlaRunStartedAt!.Value.AddMinutes(-minutes);
+        request.SlaAtRiskAt = request.SlaAtRiskAt?.AddMinutes(-minutes);
+        request.SlaDueAt = request.SlaDueAt?.AddMinutes(-minutes);
         await db.SaveChangesAsync(cancellationToken);
     }
 

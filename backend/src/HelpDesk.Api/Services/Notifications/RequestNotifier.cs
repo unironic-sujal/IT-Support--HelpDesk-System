@@ -3,6 +3,7 @@ using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
+using HelpDesk.Api.Infrastructure.Ai;
 using HelpDesk.Api.Infrastructure.Email;
 using HelpDesk.Api.Services.Workflow;
 using Microsoft.EntityFrameworkCore;
@@ -50,6 +51,9 @@ public interface IRequestNotifier
 
     /// <summary>Support asked the Requester a question and has waited 2 working days for the answer: the Requester gets one reminder.</summary>
     Task ReplyReminderAsync(int requestId);
+
+    /// <summary>A request is close to its deadline or past it: the Assignee who is responsible for it gets one warning of each kind.</summary>
+    Task SlaWarningAsync(int requestId, int assigneeId, SlaWarningKind kind);
 
     /// <summary>
     /// A comment or internal note was saved. In-app only, no email: a public comment tells the other side of the
@@ -244,6 +248,42 @@ public sealed class RequestNotifier(
                 "Reply on the request",
                 Link(request),
                 question is null ? ((string Label, string Text)?)null : ("Message from support", question.Body.Trim())));
+        });
+
+    public Task SlaWarningAsync(int requestId, int assigneeId, SlaWarningKind kind) =>
+        RunAsync("SlaWarning", requestId, request =>
+        {
+            // Resolved, put on hold or handed over while the warning was being prepared: then there is nothing to warn this person about.
+            if (request.SlaDueAt is null || request.AssigneeId != assigneeId)
+            {
+                return Task.CompletedTask;
+            }
+
+            // From the time used, not from the due time: a request that was late before a pause or a priority change restarts with "due now".
+            var remaining = SlaCalculator.Evaluate(request, clock.GetUtcNow(), atRiskPercent: 100).RemainingMinutes;
+            var time = AssistantAttention.Duration(Math.Abs(remaining));
+            var target = AssistantAttention.Duration(request.SlaTargetMinutes);
+            var about = $"{request.Requester!.FullName}'s {request.Priority} priority request";
+            const string Hold = "If you are waiting for someone else, put it on hold and the clock stops.";
+
+            var content = kind == SlaWarningKind.Overdue
+                ? new EmailContent(
+                    $"[{request.Reference}] Overdue: this request is past its deadline",
+                    "A request is overdue",
+                    $"{about} passed its {target} target {time} ago. {Hold}",
+                    Facts(request, ("Priority", request.Priority.ToString()), ("Overdue by", time)),
+                    "Open request",
+                    Link(request))
+                : new EmailContent(
+                    $"[{request.Reference}] At risk: {time} left on this request",
+                    "A request is close to its deadline",
+                    $"{about} has {time} left of its {target} target. {Hold}",
+                    Facts(request, ("Priority", request.Priority.ToString()), ("Time left", time)),
+                    "Open request",
+                    Link(request));
+
+            Send(kind == SlaWarningKind.Overdue ? "SlaOverdue" : "SlaAtRisk", request, request.Assignee, content);
+            return Task.CompletedTask;
         });
 
     public Task ApprovalDecidedAsync(int requestId, int approvalId, int? actorId = null) =>

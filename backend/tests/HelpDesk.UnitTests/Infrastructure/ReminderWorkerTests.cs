@@ -25,11 +25,13 @@ public class ReminderWorkerTests
         Mock<IApprovalReminderService> approvals,
         Mock<IReplyReminderService> replies,
         FakeTimeProvider clock,
-        Dictionary<string, string?>? settings = null)
+        Dictionary<string, string?>? settings = null,
+        Mock<ISlaWarningService>? warnings = null)
     {
         var services = new ServiceCollection()
             .AddScoped(_ => approvals.Object)
             .AddScoped(_ => replies.Object)
+            .AddScoped(_ => (warnings ?? new Mock<ISlaWarningService>()).Object)
             .BuildServiceProvider();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings ?? new Dictionary<string, string?> { ["Reminders:IntervalMinutes"] = "15" }).Build();
         return new ReminderWorker(services.GetRequiredService<IServiceScopeFactory>(), configuration, clock, NullLogger<ReminderWorker>.Instance);
@@ -88,6 +90,28 @@ public class ReminderWorkerTests
 
         await worker.StartAsync(default);
         await WaitForAsync(() => Volatile.Read(ref replyCalls) == 1);
+
+        await worker.StopAsync(default);
+    }
+
+    [Fact]
+    public async Task The_service_level_check_runs_every_five_minutes_unless_set_and_its_failure_does_not_stop_the_others()
+    {
+        var warningCalls = 0;
+        var replyCalls = 0;
+        var warnings = new Mock<ISlaWarningService>();
+        warnings
+            .Setup(item => item.SendDueAsync(It.IsAny<CancellationToken>()))
+            .Returns(() => Interlocked.Increment(ref warningCalls) == 1 ? throw new InvalidOperationException("database down") : Task.FromResult(0));
+        var replies = new Mock<IReplyReminderService>();
+        replies.Setup(item => item.SendDueAsync(It.IsAny<CancellationToken>())).ReturnsAsync(0).Callback(() => Interlocked.Increment(ref replyCalls));
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
+        var worker = Create(new Mock<IApprovalReminderService>(), replies, clock, [], warnings);
+
+        await worker.StartAsync(default);
+        await WaitForAsync(() => Volatile.Read(ref warningCalls) == 1 && Volatile.Read(ref replyCalls) == 1);
+        clock.Advance(TimeSpan.FromMinutes(5));
+        await WaitForAsync(() => Volatile.Read(ref warningCalls) == 2 && Volatile.Read(ref replyCalls) == 2);
 
         await worker.StopAsync(default);
     }

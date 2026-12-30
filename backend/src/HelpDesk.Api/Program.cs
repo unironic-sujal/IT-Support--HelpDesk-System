@@ -41,6 +41,7 @@ builder.Services.AddScoped<IApprovalService, ApprovalService>();
 builder.Services.AddScoped<IApprovalDecisionService, ApprovalDecisionService>();
 builder.Services.AddScoped<IApprovalReminderService, ApprovalReminderService>();
 builder.Services.AddScoped<IReplyReminderService, ReplyReminderService>();
+builder.Services.AddScoped<ISlaWarningService, SlaWarningService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
