@@ -11,7 +11,7 @@ public sealed class SaveRoutingDtoValidator : AbstractValidator<SaveRoutingDto>
         RuleForEach(dto => dto.Assignees).ChildRules(change =>
         {
             change.RuleFor(item => item.Id).GreaterThan(0).WithMessage("Choose a valid Assignee.");
-            change.RuleFor(item => item.SubCategoryIds).NotNull().WithMessage("Send the sub-categories of each Assignee.");
+            change.RuleFor(item => item).Must(item => item.IsAvailable is not null || item.SubCategoryIds is not null).WithMessage("Send the availability or the sub-categories of each Assignee.");
         });
     }
 }
