@@ -35,5 +35,9 @@ export function assigneeCredentials(fullName: string): Credentials {
 }
 
 
+/** The one answer to every sign-in that fails, whatever the reason. */
+export const signInRefused =
+  "We couldn't sign you in. Check your email and password. If you've tried several times, reset your password or contact IT support.";
+
 /** Where the web app (nginx) is served. Its answers carry the page headers, and it forwards /api to the API. */
 export const webUrl = process.env['BASE_URL'] ?? 'http://localhost:8080';

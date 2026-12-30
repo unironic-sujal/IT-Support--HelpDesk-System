@@ -1,6 +1,7 @@
 import { APIRequestContext, expect, test } from '@playwright/test';
 import { bearer, loginAs } from '../support/api';
-import { apiUrl, users } from '../support/env';
+import { apiUrl, signInRefused, users } from '../support/env';
+import { bodyOf, mailsWith, waitForMailTo } from '../support/mail';
 
 const wrongPassword = 'Wrong_Pass_1!';
 
@@ -29,8 +30,8 @@ test.describe('login', () => {
 
     expect(wrong.status()).toBe(401);
     expect(unknown.status()).toBe(401);
-    expect((await wrong.json()).detail).toBe('Invalid email or password.');
-    expect((await unknown.json()).detail).toBe('Invalid email or password.');
+    expect((await wrong.json()).detail).toBe(signInRefused);
+    expect((await unknown.json()).detail).toBe(signInRefused);
   });
 
   test('rejects empty input with field errors and a trace id', async ({ request }) => {
@@ -43,19 +44,32 @@ test.describe('login', () => {
     expect(body.traceId).toBeTruthy();
   });
 
-  test('locks the account after 5 failed logins and refuses the correct password', async ({ request }) => {
+  test('locks the account after 5 failed logins, never says so, and emails the owner once', async ({ request }) => {
     const lockIp = '10.10.0.2';
+    const subject = 'Your HelpDesk account is locked';
+    const answer = async (email: string, password: string, ip: string) => {
+      const response = await attempt(request, email, password, ip);
+      const { traceId, ...rest } = await response.json();
+      expect(traceId).toBeTruthy();
+      return { status: response.status(), ...rest };
+    };
+    const unknown = await answer('nobody@helpdesk.local', wrongPassword, '10.10.0.4');
+    expect(unknown).toMatchObject({ status: 401, detail: signInRefused });
 
-    for (let count = 1; count <= 4; count++) {
-      expect((await attempt(request, users.lockUser.email, wrongPassword, lockIp)).status()).toBe(401);
+    // The fifth locks the account. It, the ones after it and the right password all get the answer an unknown address gets.
+    for (let count = 1; count <= 7; count++) {
+      expect(await answer(users.lockUser.email, wrongPassword, lockIp), `attempt ${count}`).toEqual(unknown);
     }
+    expect(await answer(users.lockUser.email, users.lockUser.password, lockIp)).toEqual(unknown);
 
-    const fifth = await attempt(request, users.lockUser.email, wrongPassword, lockIp);
-    expect(fifth.status()).toBe(403);
-    expect((await fifth.json()).detail).toContain('locked');
-
-    const correct = await attempt(request, users.lockUser.email, users.lockUser.password, lockIp);
-    expect(correct.status()).toBe(403);
+    const mails = await waitForMailTo(request, users.lockUser.email, subject);
+    expect(mails).toHaveLength(1);
+    const body = await bodyOf(request, mails[0]);
+    expect(body).toContain('5 times in a row');
+    expect(body).toContain('15 minutes');
+    expect(body).toMatch(/href="[^"]+\/forgot-password"/);
+    expect(body).not.toContain(wrongPassword);
+    expect(await mailsWith(request, 'nobody@helpdesk.local', subject)).toHaveLength(0);
   });
 
   test('answers 429 after too many login attempts from one client', async ({ request }) => {
