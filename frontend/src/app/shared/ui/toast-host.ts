@@ -18,6 +18,9 @@ const ICONS: Record<ToastTone, IconName> = { info: 'info', success: 'check_circl
         >
           <app-icon [name]="icon(toast.tone)" [size]="20" class="mt-0.5 text-inverse-primary" />
           <p class="flex-1 font-body text-body-md" data-testid="toast-text">{{ toast.message }}</p>
+          @if (toast.action; as action) {
+            <button type="button" class="rounded-sm px-1 font-label text-label-lg text-inverse-primary hover:underline" (click)="notifier.act(toast)" data-testid="toast-action-btn">{{ action.label }}</button>
+          }
           <button
             type="button"
             class="rounded-sm p-0.5 text-inverse-on-surface/70 transition-colors hover:text-inverse-on-surface"

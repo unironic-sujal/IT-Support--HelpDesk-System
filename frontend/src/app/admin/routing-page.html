@@ -1,155 +1,329 @@
 <div class="flex flex-col gap-gutter-lg animate-enter">
   <app-page-header
     heading="Assignee Routing & Availability"
-    subheading="Auto-assignment picks the available Assignee with the fewest open requests, breaking ties by least recently assigned."
+    subheading="A new request goes to the available Assignee with the fewest open requests, breaking ties by least recently assigned."
     titleTestId="routing-title-text"
-  >
-    <div class="flex items-center gap-gutter-sm">
-      @if (dirty()) {
-        <button type="button" class="btn-ghost" (click)="discard()" [disabled]="saving()" data-testid="routing-discard-btn">Discard changes</button>
-      }
-      <button type="button" class="btn-primary" (click)="save()" [disabled]="!dirty() || saving()" data-testid="routing-save-btn">
-        <app-icon name="save" [size]="18" />
-        {{ saving() ? 'Saving…' : 'Save routing changes' }}
-      </button>
-    </div>
-  </app-page-header>
-
-  @if (saveError(); as message) {
-    <div role="alert" class="flex items-start gap-gutter-sm rounded-md border border-error/30 bg-error-container p-gutter-md text-on-error-container">
-      <app-icon name="error" [size]="20" />
-      <p class="font-body text-body-md" data-testid="routing-error-text">{{ message }}</p>
-    </div>
-  }
-
-  @if (loading()) {
-    <div class="grid grid-cols-1 gap-gutter-md md:grid-cols-3" aria-busy="true" data-testid="routing-loading">
-      @for (item of [1, 2, 3]; track item) {
-        <div class="card h-32 animate-[skeleton-pulse_1.4s_ease-in-out_infinite] bg-surface-container-high"></div>
-      }
-    </div>
-  }
+  />
 
   @if (loadError(); as message) {
     <div class="card" data-testid="routing-load-error-text">
-      <app-error-state heading="The routing could not be loaded" [message]="message" (retry)="reload()" />
+      <app-error-state
+        heading="The routing could not be loaded"
+        [message]="message"
+        (retry)="load()"
+      />
     </div>
-  }
-
-  @if (routing(); as data) {
+  } @else if (loading()) {
+    <div class="card overflow-hidden" data-testid="routing-loading">
+      <app-table-skeleton [count]="8" />
+    </div>
+  } @else if (routing(); as data) {
     @if (data.assignees.length === 0) {
       <div class="card">
-        <app-empty-state icon="groups" heading="There are no Assignees yet" message="Create Assignee accounts first, then come back to choose what they handle." />
+        <app-empty-state
+          icon="groups"
+          heading="There are no Assignees yet"
+          message="Create Assignee accounts first, then come back to choose what they handle."
+        />
       </div>
     } @else {
-      <p class="font-body text-body-sm text-on-surface-variant">
-        Use the switch on a card to mark someone available or unavailable. Nothing changes until you save.
-      </p>
-
-      <section aria-label="Assignee availability" class="grid grid-cols-1 items-stretch gap-gutter-md md:grid-cols-2 xl:grid-cols-3">
-        @for (assignee of data.assignees; track assignee.id) {
-          <article class="card flex h-full flex-col justify-between gap-gutter-md p-gutter-lg" data-testid="routing-assignee-card">
-            <div class="flex items-start justify-between gap-gutter-sm">
-              <div class="flex min-w-0 flex-col gap-0.5">
-                <h2 class="truncate font-title text-title-lg text-on-surface" data-testid="routing-assignee-name-text">{{ assignee.fullName }}</h2>
-                <span class="truncate font-mono text-mono-sm text-on-surface-variant">{{ assignee.email }}</span>
-              </div>
-
-              @if (!assignee.isActive) {
-                <span class="shrink-0 rounded-full border border-error/20 bg-error-container px-2.5 py-0.5 font-label text-label-md text-on-error-container" data-testid="routing-inactive-badge">
-                  Account inactive
-                </span>
-              } @else {
-                <button
-                  type="button"
-                  role="switch"
-                  [attr.aria-checked]="isAvailable(assignee)"
-                  [attr.aria-label]="'Availability of ' + assignee.fullName"
-                  title="Click to switch availability"
-                  class="inline-flex shrink-0 cursor-pointer items-center gap-gutter-sm rounded-full border py-1 pl-3 pr-1.5 font-label text-label-md shadow-sm transition-all duration-state-change hover:shadow-md active:scale-95"
-                  [class]="isAvailable(assignee) ? 'border-success/30 bg-success-container text-on-success-container' : 'border-warning/30 bg-warning-container text-on-warning-container'"
-                  (click)="toggleAvailability(assignee)"
-                  data-testid="routing-availability-toggle"
+      <section class="flex flex-col gap-gutter-sm" aria-labelledby="routing-cover-title">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-gutter-md gap-y-gutter-xs">
+          <h2 id="routing-cover-title" class="font-title text-title-md text-on-surface">
+            Who can take new requests now
+          </h2>
+          <p
+            class="font-body text-body-sm"
+            [class]="gapCount() > 0 ? 'font-semibold text-warning' : 'text-on-surface-variant'"
+            data-testid="routing-gap-text"
+          >
+            @if (gapCount() === 0) {
+              Every sub-category is covered
+            } @else {
+              {{ gapCount() }}
+              {{ gapCount() === 1 ? 'sub-category has' : 'sub-categories have' }} nobody available
+            }
+          </p>
+        </div>
+        <ul
+          class="card grid grid-cols-1 gap-1 p-1.5 sm:grid-cols-2 xl:grid-cols-3"
+          data-testid="routing-cover"
+        >
+          @for (item of cover(); track item.id) {
+            <li>
+              <button
+                type="button"
+                class="flex w-full items-center justify-between gap-gutter-md rounded-sm px-gutter-md py-2 text-left transition-colors duration-state-change"
+                [class]="
+                  filters().subCategoryId === item.id
+                    ? 'bg-surface-variant'
+                    : 'hover:bg-surface-container-low'
+                "
+                [attr.aria-pressed]="filters().subCategoryId === item.id"
+                (click)="toggleSubCategory(item.id)"
+                data-testid="routing-cover-btn"
+              >
+                <span class="font-body text-body-md text-on-surface">{{ item.name }}</span>
+                <span
+                  class="shrink-0 font-body text-body-sm tabular-nums"
+                  [class]="
+                    item.count === 0 ? 'font-semibold text-warning' : 'text-on-surface-variant'
+                  "
+                  data-testid="routing-coverage-text"
+                  >{{ item.count === 0 ? 'Nobody' : item.count + ' available' }}</span
                 >
-                  {{ isAvailable(assignee) ? 'Available' : 'Unavailable' }}
-                  <span
-                    aria-hidden="true"
-                    class="relative inline-block h-5 w-9 shrink-0 rounded-full transition-colors duration-state-change"
-                    [class]="isAvailable(assignee) ? 'bg-success' : 'bg-warning'"
-                  >
-                    <span
-                      class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-surface-container-lowest shadow transition-transform duration-state-change"
-                      [class]="isAvailable(assignee) ? 'translate-x-4' : 'translate-x-0'"
-                    ></span>
-                  </span>
-                </button>
-              }
-            </div>
-
-            <div class="flex items-center justify-between border-t border-outline-variant pt-gutter-sm">
-              <span class="font-body text-body-sm tabular-nums text-on-surface-variant" data-testid="routing-open-count-text">
-                {{ assignee.openRequests }} open {{ assignee.openRequests === 1 ? 'request' : 'requests' }}
-              </span>
-              <span class="font-mono text-mono-sm tabular-nums text-on-surface-variant">
-                Last: {{ assignee.lastAssignedAt ? (assignee.lastAssignedAt | date: 'dd MMM HH:mm') : 'never' }}
-              </span>
-            </div>
-          </article>
-        }
+              </button>
+            </li>
+          }
+        </ul>
       </section>
 
-      <div class="card overflow-hidden" data-testid="routing-matrix">
-        <div class="overflow-x-auto">
-          <table class="w-full border-collapse text-left">
-            <thead class="table-head">
-              <tr>
-                <th scope="col" class="table-th">Sub-category (IT Support)</th>
-                @for (assignee of data.assignees; track assignee.id) {
-                  <th scope="col" class="table-th text-center">{{ assignee.fullName }}</th>
-                }
-                <th scope="col" class="table-th text-center">Covered by</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-outline-variant">
-              @for (subCategory of data.subCategories; track subCategory.id) {
-                <tr class="table-row" data-testid="routing-matrix-row">
-                  <td class="table-td">
-                    <span class="font-body text-body-md text-on-surface">{{ subCategory.name }}</span>
-                    @if (subCategory.requiresApproval) {
-                      <span class="ml-gutter-xs font-body text-body-sm text-on-surface-variant">(needs approval first)</span>
-                    }
-                  </td>
-                  @for (assignee of data.assignees; track assignee.id) {
-                    <td class="table-td text-center">
-                      <input
-                        type="checkbox"
-                        class="rounded-[4px] border-outline-variant text-primary focus:ring-primary"
-                        [checked]="handles(assignee, subCategory.id)"
-                        [disabled]="!assignee.isActive"
-                        [attr.aria-label]="assignee.fullName + ' handles ' + subCategory.name"
-                        (change)="toggleLink(assignee, subCategory.id)"
-                        data-testid="routing-link-checkbox"
-                      />
-                    </td>
-                  }
-                  <td class="table-td text-center">
-                    @if (coverage(subCategory.id); as count) {
-                      <span class="font-label text-label-md tabular-nums text-on-surface-variant" data-testid="routing-coverage-text">{{ count }}</span>
-                    } @else {
-                      <span class="rounded-full border border-warning/20 bg-warning-container px-2.5 py-0.5 font-label text-label-md text-on-warning-container" data-testid="routing-coverage-text">
-                        Nobody
-                      </span>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
+      <div class="card overflow-hidden" data-testid="routing-table">
+        <div
+          class="flex flex-wrap items-center gap-gutter-md border-b border-outline-variant p-gutter-md"
+        >
+          <div class="relative flex min-w-[220px] flex-1 items-center md:max-w-sm">
+            <app-icon
+              name="search"
+              [size]="18"
+              class="pointer-events-none absolute left-3 text-on-surface-variant"
+            />
+            <input
+              type="search"
+              class="field-control pl-10"
+              placeholder="Search name or email..."
+              aria-label="Search Assignees"
+              [value]="filters().search"
+              (input)="onSearch($event)"
+              data-testid="routing-search-input"
+            />
+          </div>
+
+          <div
+            class="flex flex-wrap items-center gap-1"
+            role="group"
+            aria-label="Filter by availability"
+          >
+            @for (tab of tabs(); track tab.filter) {
+              <button
+                type="button"
+                class="rounded-sm px-3 py-1.5 font-label text-label-md transition-colors duration-state-change"
+                [class]="
+                  filters().availability === tab.filter
+                    ? 'bg-surface-variant text-primary'
+                    : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
+                "
+                [attr.aria-pressed]="filters().availability === tab.filter"
+                (click)="update({ availability: tab.filter })"
+                [attr.data-testid]="'routing-filter-' + tab.filter + '-btn'"
+              >
+                {{ tab.label }} <span class="tabular-nums">({{ tab.count }})</span>
+              </button>
+            }
+          </div>
+
+          @if (chosenSubCategory(); as item) {
+            <button
+              type="button"
+              class="inline-flex items-center gap-gutter-xs rounded-full border border-outline-variant bg-surface-container-low py-1 pr-2 pl-3 font-label text-label-md text-on-surface hover:border-outline"
+              (click)="toggleSubCategory(item.id)"
+              [attr.aria-label]="'Stop showing only who handles ' + item.name"
+              data-testid="routing-sub-category-chip"
+            >
+              Handles {{ item.name }}
+              <app-icon name="close" [size]="16" />
+            </button>
+          }
+
+          <select
+            class="field-control w-auto shrink-0 lg:ml-auto"
+            aria-label="Sort Assignees"
+            (change)="onSort($event)"
+            data-testid="routing-sort-select"
+          >
+            <option value="name" [selected]="filters().sort === 'name'">Sort by name</option>
+            <option value="busiest" [selected]="filters().sort === 'busiest'">
+              Most open requests
+            </option>
+            <option value="freest" [selected]="filters().sort === 'freest'">
+              Fewest open requests
+            </option>
+          </select>
         </div>
+
+        @if (matches().length === 0) {
+          <app-empty-state
+            icon="search_off"
+            heading="No Assignees match"
+            message="Try a different search, or clear the filters."
+            data-testid="routing-no-match-card"
+          >
+            @if (filtered()) {
+              <button
+                type="button"
+                class="btn-secondary"
+                (click)="clear()"
+                data-testid="routing-clear-btn"
+              >
+                Clear filters
+              </button>
+            }
+          </app-empty-state>
+        } @else {
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-left">
+              <thead class="table-head">
+                <tr>
+                  <th scope="col" class="table-th">Assignee</th>
+                  <th scope="col" class="table-th">Availability</th>
+                  <th scope="col" class="table-th hidden md:table-cell">Handles</th>
+                  <th scope="col" class="table-th hidden whitespace-nowrap sm:table-cell">
+                    Open requests
+                  </th>
+                  <th scope="col" class="table-th hidden whitespace-nowrap lg:table-cell">
+                    Last assigned
+                  </th>
+                  <th scope="col" class="table-th"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-outline-variant">
+                @for (row of rows(); track row.assignee.id) {
+                  <tr class="table-row" data-testid="routing-row">
+                    <td class="table-td py-2.5">
+                      <div class="flex items-center gap-3">
+                        <app-avatar [name]="row.assignee.fullName" class="hidden sm:flex" />
+                        <div class="flex min-w-0 flex-col">
+                          <span
+                            class="font-label text-label-lg text-on-surface"
+                            data-testid="routing-assignee-name-text"
+                            >{{ row.assignee.fullName }}</span
+                          >
+                          <span
+                            class="hidden font-body text-body-sm text-on-surface-variant sm:inline"
+                            >{{ row.assignee.email }}</span
+                          >
+                        </div>
+                      </div>
+                    </td>
+                    <td class="table-td py-2.5">
+                      @if (row.assignee.isActive) {
+                        <app-availability-menu
+                          [name]="row.assignee.fullName"
+                          [available]="row.assignee.isAvailable"
+                          [busy]="row.busy"
+                          (availableChange)="setAvailability(row.assignee, $event)"
+                        />
+                      } @else {
+                        <span
+                          class="inline-flex items-center gap-gutter-sm font-body text-body-md whitespace-nowrap text-on-surface-variant"
+                          data-testid="routing-inactive-badge"
+                        >
+                          <span
+                            aria-hidden="true"
+                            class="h-2 w-2 shrink-0 rounded-full bg-outline"
+                          ></span>
+                          Account inactive
+                        </span>
+                      }
+                    </td>
+                    <td
+                      class="table-td hidden py-2.5 md:table-cell"
+                      data-testid="routing-handles-cell"
+                    >
+                      @if (row.shown.length === 0) {
+                        <span class="font-body text-body-sm text-on-surface-variant"
+                          >Nothing yet</span
+                        >
+                      } @else {
+                        <ul class="flex flex-wrap items-center gap-1.5">
+                          @for (name of row.shown; track name) {
+                            <li
+                              class="rounded-[6px] border border-outline-variant px-2 py-0.5 font-body text-body-sm whitespace-nowrap text-on-surface"
+                            >
+                              {{ name }}
+                            </li>
+                          }
+                          @if (row.more.length > 0) {
+                            <li
+                              class="font-body text-body-sm whitespace-nowrap text-on-surface-variant"
+                              [title]="row.more.join(', ')"
+                            >
+                              +{{ row.more.length }} more<span class="sr-only"
+                                >: {{ row.more.join(', ') }}</span
+                              >
+                            </li>
+                          }
+                        </ul>
+                      }
+                    </td>
+                    <td class="table-td hidden py-2.5 sm:table-cell">
+                      <div class="flex items-center gap-2.5">
+                        <span
+                          class="w-6 text-right font-body text-body-md tabular-nums text-on-surface"
+                          data-testid="routing-open-count-text"
+                          >{{ row.assignee.openRequests }}</span
+                        >
+                        <span
+                          aria-hidden="true"
+                          class="hidden h-1.5 w-20 overflow-hidden rounded-full bg-surface-container lg:block"
+                        >
+                          <span
+                            class="block h-full rounded-full bg-chart-1"
+                            [style.width.%]="row.load"
+                          ></span>
+                        </span>
+                      </div>
+                    </td>
+                    <td
+                      class="table-td hidden py-2.5 font-body text-body-sm whitespace-nowrap tabular-nums text-on-surface-variant lg:table-cell"
+                    >
+                      {{
+                        row.assignee.lastAssignedAt
+                          ? (row.assignee.lastAssignedAt | date: 'dd MMM HH:mm')
+                          : 'Never'
+                      }}
+                    </td>
+                    <td class="table-td py-2.5 text-right">
+                      @if (row.assignee.isActive) {
+                        <button
+                          type="button"
+                          class="btn-secondary py-1.5"
+                          (click)="edit(row.assignee)"
+                          [attr.aria-label]="'Edit ' + row.assignee.fullName"
+                          data-testid="routing-edit-btn"
+                        >
+                          Edit
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <app-pagination
+            noun="Assignees"
+            [page]="page()"
+            [pageSize]="pageSize()"
+            [total]="matches().length"
+            (pageChange)="setPage($event)"
+            (pageSizeChange)="setPageSize($event)"
+          />
+        }
       </div>
-      <p class="font-body text-body-sm text-on-surface-variant">
-        "Covered by" counts the Assignees who are active, available and linked. A sub-category nobody covers leaves new requests unassigned and the Admins are emailed.
-      </p>
     }
   }
 </div>
+
+<!-- Outside the animated wrapper: a transform there would turn the full-screen backdrop into a box inside the page. -->
+@if (routing(); as data) {
+  @if (editing(); as assignee) {
+    <app-routing-edit-panel
+      [routing]="data"
+      [assignee]="assignee"
+      (saved)="onSaved($event, assignee)"
+      (closed)="closePanel()"
+    />
+  }
+}
