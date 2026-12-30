@@ -116,7 +116,11 @@ const EVENT_LOOK: Record<
       }
 
       @if (canCatchUp()) {
-        <app-catch-up [requestId]="request().id" [messageCount]="comments().length" />
+        <app-catch-up
+          [requestId]="request().id"
+          [messageCount]="comments().length"
+          [version]="request().rowVersion"
+        />
       }
 
       <ol class="flex flex-col" data-testid="comment-list">

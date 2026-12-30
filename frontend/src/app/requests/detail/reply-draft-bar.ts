@@ -2,14 +2,16 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs';
+import { Subscription, finalize } from 'rxjs';
 import { ReplyDraft } from '../../core/api/ai.models';
 import { AiService } from '../../core/api/ai.service';
 import { toApiProblem } from '../../core/api/api-problem';
@@ -56,7 +58,8 @@ const MAX_HINT = 300;
             />
           </label>
           <p class="font-body text-body-sm text-on-surface-variant">
-            The draft is written from the public conversation only. Internal notes are never used.
+            The draft uses only what the requester can see, and where the request stands. Internal
+            notes are never used.
           </p>
           @if (blocked()) {
             <p
@@ -106,6 +109,21 @@ export class ReplyDraftBar {
   protected readonly note = signal<string | null>(null);
   protected hint = '';
 
+  private call: Subscription | null = null;
+
+  constructor() {
+    // Another request: what was asked for the last one is not wanted here.
+    effect(() => {
+      this.requestId();
+      untracked(() => {
+        this.call?.unsubscribe();
+        this.note.set(null);
+        this.open.set(false);
+        this.hint = '';
+      });
+    });
+  }
+
   protected write(): void {
     if (this.busy() || this.blocked()) {
       return;
@@ -114,7 +132,7 @@ export class ReplyDraftBar {
     this.note.set(null);
     this.busy.set(true);
     const hint = this.hint.trim();
-    this.ai
+    this.call = this.ai
       .replyDraft(this.requestId(), hint.length > 0 ? hint : null)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -122,6 +140,14 @@ export class ReplyDraftBar {
       )
       .subscribe({
         next: (draft) => {
+          // The person started to write while the draft was on its way: their words stay.
+          if (this.blocked()) {
+            this.note.set(
+              'You started to write, so the draft was left out. Clear the reply box and ask again.',
+            );
+            return;
+          }
+
           this.drafted.emit(draft);
           this.open.set(false);
         },

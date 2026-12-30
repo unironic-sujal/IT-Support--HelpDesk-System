@@ -22,38 +22,38 @@ import { Icon } from '../../shared/ui/icon';
 import { ASSISTANT_MAX_LENGTH, AssistantStore } from './assistant-store';
 
 export const ASSISTANT_GREETING =
-  'Hi! I know your open requests and the ones you resolved lately. Ask me what to do first, what is waiting, what is new, or how something works.';
+  'Hi! I know your open requests and the ones you resolved lately. Ask me what to do first, who has answered, what is on hold, whether new requests come to you, or how something works.';
 
 export const REQUESTER_GREETING =
-  'Hi! I know your open requests, the ones resolved lately and any approvals waiting for your decision. Ask me what is happening, whether you need to do anything, or how long something takes.';
+  'Hi! I know your open requests, the ones resolved lately and any approvals waiting for your decision. Ask me what is happening, whether you need to do anything, how long something takes, or how things work here.';
 
 export const REQUESTER_QUICK_STARTS = [
   'What is the status of my open requests?',
   'Do I need to do anything?',
   'Has support replied to me?',
-  'Which of my requests are waiting for an approval?',
   'Is anything waiting for my decision?',
   'How long does each kind of request take?',
+  'Can I reopen a resolved request?',
 ];
 
 export const ADMIN_GREETING =
-  'Hi! I can look into anything on the Admin side: requests, people, workload, routing, approvals, reports and the audit log, and explain how things work. I only read and point you to the right screen. I never change anything.';
+  'Hi! I can look into anything on the Admin side: requests, people, workload, who asks to hand a request over, routing, approvals, reports and the audit log, and explain how things work. I only read and point you to the right screen. I never change anything.';
 
 export const ADMIN_QUICK_STARTS = [
   'What needs my attention first?',
   'Who has the most overdue requests?',
+  'Which requests are on hold although the Requester has answered?',
+  'Does anyone ask to hand over a request?',
   'Is any sub-category without an available Assignee?',
   'How are ratings this month?',
-  'What changed in the audit log lately?',
-  'How does assignment work?',
 ];
 
 export const ASSISTANT_QUICK_STARTS = [
   'What needs my first attention?',
-  'Which requests are waiting for approval?',
+  'Has a requester answered on a request I put on hold?',
   'Any new messages since I last replied?',
   'What is overdue or at risk?',
-  'Which requests were assigned to me today?',
+  'Which requests are waiting for approval?',
   'Does a requester say it is fixed on a request that is still open?',
 ];
 

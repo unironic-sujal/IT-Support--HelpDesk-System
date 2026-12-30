@@ -74,6 +74,8 @@ export interface AssigneeSuggestion {
   ratingCount: number;
   averageRating: number | null;
   reason: string | null;
+  /** Had this request before and asked for it to go to someone else, so is never the pick. */
+  handedBack: boolean;
 }
 
 export interface AssigneeSuggestions {

@@ -73,7 +73,7 @@ export class IntakeDraftCard {
 
   protected approvalNote(subCategory: SubCategory): string {
     return subCategory.requiresApproval
-      ? 'Your reporting manager approves it first.'
+      ? 'Your reporting manager approves it first, or an Admin if you have none.'
       : 'No manager approval needed.';
   }
 }

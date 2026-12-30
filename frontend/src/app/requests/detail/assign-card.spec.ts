@@ -68,6 +68,7 @@ const candidate = (over: Partial<AssigneeSuggestion>): AssigneeSuggestion => ({
   ratingCount: 5,
   averageRating: 4.6,
   reason: '1 open request, 14 similar requests resolved in 90 days, rated 4.6 on average.',
+  handedBack: false,
   ...over,
 });
 
@@ -284,6 +285,47 @@ describe('AssignCard suggestion', () => {
     await submit();
 
     expect(done).toHaveBeenCalledTimes(1);
+    expect(byId('assign-suggestion')).toBeNull();
+  });
+
+  it('says who asks to hand it over, beside the list the Admin chooses from', async () => {
+    const { fixture, byId, settle } = setup();
+    expect(byId('assign-reassign-ask-text')).toBeNull();
+
+    fixture.componentRef.setInput('request', {
+      ...request,
+      reassignAsk: {
+        askedByName: 'Sam Assignee',
+        reason: 'I do not know this model.',
+        askedAt: '2026-12-08T15:00:00Z',
+      },
+    });
+    await settle();
+
+    expect(byId('assign-reassign-ask-text')!.textContent).toContain('Sam Assignee asks for someone');
+    expect(byId('assign-reassign-ask-text')!.textContent).toContain('I do not know this model.');
+  });
+
+  it('marks someone who asked to hand this request over before', async () => {
+    const { byId, suggest, settle } = setup({
+      suggestions: () => of(suggestion({ candidates: [candidate({ handedBack: true })] })),
+    });
+    await suggest();
+    byId('assign-suggestion-why-btn')!.click();
+    await settle();
+
+    expect(byId('assign-suggestion-row-handed-back-text')).not.toBeNull();
+  });
+
+  it('drops a suggestion that arrives after the request has changed', async () => {
+    const pending = new Subject<AssigneeSuggestions>();
+    const { fixture, byId, settle } = setup({ suggestions: () => pending });
+    byId('assign-suggest-btn')!.click();
+    fixture.componentRef.setInput('request', { ...request, rowVersion: 'AAAAAAAAB9I=' });
+    await settle();
+    pending.next(suggestion());
+    await settle();
+
     expect(byId('assign-suggestion')).toBeNull();
   });
 
