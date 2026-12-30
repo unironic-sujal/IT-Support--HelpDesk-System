@@ -23,6 +23,7 @@ import { SlaText } from '../shared/ui/sla-text';
 import { EmptyState, ErrorState, TableSkeleton } from '../shared/ui/state-panels';
 import { StatCard } from '../shared/ui/stat-card';
 import { assignedFiltersFromParams, assignedParamsFromFilters, hasActiveAssignedFilters } from './assigned-query-params';
+import { AvailabilityNote } from './availability-note';
 import { RequestFilterBar } from './request-filter-bar';
 
 type QueueTab = 'All' | 'Open' | 'New' | 'InProgress' | 'Waiting' | 'AtRisk' | 'Overdue' | 'Resolved';
@@ -74,6 +75,7 @@ const FIRST_DIRECTION: Record<RequestSortField, boolean> = {
 @Component({
   selector: 'app-assigned-requests-page',
   imports: [
+    AvailabilityNote,
     EmptyState,
     ErrorState,
     Icon,
@@ -105,6 +107,12 @@ export class AssignedRequestsPage {
   protected readonly summary = signal<AssignedSummary | null>(null);
   protected readonly subCategories = signal<SubCategoryFilterOption[]>([]);
   protected readonly filtered = computed(() => hasActiveAssignedFilters(this.filters()));
+  protected readonly emptyMessage = computed(() => {
+    const summary = this.summary();
+    return summary && (!summary.isAvailable || summary.subCategories.length === 0)
+      ? 'No new requests are assigned to you automatically at the moment.'
+      : 'New requests in your sub-categories are assigned to you automatically.';
+  });
   protected readonly tabs = TABS;
   /** The tab that matches the filters now. None for the answered requests: they have their own strip. */
   protected readonly currentTab = computed<QueueTab | null>(() => {

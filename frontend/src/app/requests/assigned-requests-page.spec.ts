@@ -33,12 +33,14 @@ const COUNTS: AssignedSummary = {
   new: 4,
   inProgress: 2,
   resolved: 11,
+  isAvailable: true,
+  subCategories: ['Hardware', 'Network / Wi-Fi'],
 };
 
 const paused = { state: 'Paused' as const, dueAt: null, targetMinutes: 1440, usedMinutes: 10, remainingMinutes: 1430 };
 
-async function render(options: { params?: Record<string, string>; counts?: Partial<AssignedSummary> } = {}) {
-  const items = [
+async function render(options: { params?: Record<string, string>; counts?: Partial<AssignedSummary>; empty?: boolean } = {}) {
+  const items = options.empty ? [] : [
     row({ id: 2, reference: 'IT-000002', status: 'BlockedWaitingForApproval', holdReason: 'Information', requesterReplied: true, sla: paused }),
     row({ id: 3, reference: 'IT-000003', status: 'BlockedWaitingForApproval', holdReason: 'Information', sla: paused }),
   ];
@@ -162,6 +164,20 @@ describe('AssignedRequestsPage', () => {
     TestBed.resetTestingModule();
     const none = await render({ counts: { requesterReplied: 0 } });
     expect(none.find('assigned-requests-replied-banner')).toBeNull();
+  });
+
+  it('says whether new requests come to the Assignee, and an empty queue does not promise any when they do not', async () => {
+    const available = await render({ empty: true });
+    expect(available.text('availability-status-text')).toContain('Available');
+    expect(available.text('availability-detail-text')).toContain('Hardware, Network / Wi-Fi');
+    expect(available.text('assigned-requests-empty-card')).toContain('are assigned to you automatically');
+
+    for (const counts of [{ isAvailable: false }, { subCategories: [] }]) {
+      TestBed.resetTestingModule();
+      const page = await render({ empty: true, counts });
+      expect(page.text('availability-detail-text')).toContain('not assigned to you automatically');
+      expect(page.text('assigned-requests-empty-card')).toContain('No new requests are assigned to you automatically at the moment.');
+    }
   });
 
   it('adds the overdue requests to the attention card, because the at-risk count leaves them out', async () => {

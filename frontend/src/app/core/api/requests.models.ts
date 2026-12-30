@@ -358,6 +358,9 @@ export interface AssignedSummary {
   new: number;
   inProgress: number;
   resolved: number;
+  /** Whether new requests come to this Assignee, and the names of the active sub-categories they handle. An Admin sets both. */
+  isAvailable: boolean;
+  subCategories: string[];
 }
 
 export interface ChangeStatusPayload {
