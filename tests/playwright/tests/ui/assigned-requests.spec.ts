@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { apiUrl, assigneeCredentials } from '../support/env';
+import { apiUrl, assigneeCredentials, users } from '../support/env';
 import { signInAs } from '../support/session';
 import { changeStatus, getRequest, raiseAssigned } from '../support/workflow';
 
@@ -32,6 +32,22 @@ test('the queue tells the Assignee that a requester answered, and lists just tho
   await expect(page.getByTestId('request-status-badge').first()).toHaveText('In Progress');
   await page.goto(`/assigned?view=RequesterReplied&search=${reference}`);
   await expect(page.getByTestId('assigned-requests-no-match-card')).toBeVisible();
+});
+
+test('the queue names the sub-categories an available Assignee gets new requests from', async ({ page, request }) => {
+  const s = await raiseAssigned(request, '10.90.10');
+
+  await signInAs(page, assigneeCredentials(s.assigneeName), '10.90.10.8');
+  await page.goto('/assigned');
+  await expect(page.getByTestId('availability-status-text')).toContainText('Available');
+  await expect(page.getByTestId('availability-detail-text')).toContainText('Hardware');
+});
+
+test('the queue tells an unavailable Assignee that nothing new comes', async ({ page }) => {
+  await signInAs(page, users.unavailableAssignee, '10.90.10.9');
+  await page.goto('/assigned');
+  await expect(page.getByTestId('availability-status-text')).toContainText('Unavailable');
+  await expect(page.getByTestId('availability-detail-text')).toContainText('New requests are not assigned to you automatically');
 });
 
 test('the tabs change what the queue lists and keep the search', async ({ page, request }) => {

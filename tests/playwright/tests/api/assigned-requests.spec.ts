@@ -73,6 +73,36 @@ test.describe('the assigned requests list', () => {
     expect(after.open).toBe(before.open - 1);
   });
 
+  test('the summary tells the Assignee whether new requests come to them, and follows what the Admin sets', async ({ request }) => {
+    const s = await raiseAssigned(request, '10.91.8');
+    const lena = bearer(await loginAs(request, users.unavailableAssignee, '10.91.8.9'));
+    const availability = async (headers: Record<string, string>) =>
+      (await (await request.get(`${apiUrl}/api/requests/assigned/summary`, { headers })).json()) as { isAvailable: boolean; subCategories: string[] };
+    const setLena = async (isAvailable: boolean) => {
+      const routing = (await (await request.get(`${apiUrl}/api/admin/routing`, { headers: s.admin })).json()) as {
+        assignees: { id: number; email: string; subCategoryIds: number[] }[];
+      };
+      const { id, subCategoryIds } = routing.assignees.find((item) => item.email === users.unavailableAssignee.email)!;
+      const saved = await request.put(`${apiUrl}/api/admin/routing`, { headers: s.admin, data: { assignees: [{ id, isAvailable, subCategoryIds }] } });
+      expect(saved.status(), await saved.text()).toBe(200);
+    };
+
+    // The request was assigned automatically, so this Assignee is available and handles its sub-category.
+    const own = await availability(s.assignee);
+    expect(own.isAvailable).toBe(true);
+    expect(own.subCategories).toContain('Hardware');
+
+    expect((await availability(lena)).isAvailable).toBe(false);
+    try {
+      await setLena(true);
+      expect((await availability(lena)).isAvailable).toBe(true);
+    } finally {
+      await setLena(false);
+    }
+
+    expect((await availability(lena)).isAvailable).toBe(false);
+  });
+
   test('a reply to a question on hold is flagged, listed and counted, and another question clears it', async ({ request }) => {
     const s = await raiseAssigned(request, '10.91.5');
     const reference = (await getRequest(request, s.assignee, s.id)).reference;
