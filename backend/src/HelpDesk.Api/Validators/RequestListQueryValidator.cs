@@ -31,6 +31,15 @@ public sealed class MyRequestsQueryValidator : AbstractValidator<MyRequestsQuery
     public MyRequestsQueryValidator() => Include(new RequestListQueryValidator());
 }
 
+public sealed class AssignedRequestsQueryValidator : AbstractValidator<AssignedRequestsQuery>
+{
+    public AssignedRequestsQueryValidator()
+    {
+        Include(new RequestListQueryValidator());
+        RuleFor(query => query.View).IsInEnum().WithMessage("View is not valid.");
+    }
+}
+
 public sealed class AllRequestsQueryValidator : AbstractValidator<AllRequestsQuery>
 {
     public AllRequestsQueryValidator()

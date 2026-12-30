@@ -110,6 +110,26 @@ public class RequesterAssistantServiceTests
     }
 
     [Fact]
+    public async Task Once_the_requester_has_answered_support_is_no_longer_waiting_for_them()
+    {
+        var rig = await CreateAsync();
+        var id = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.StartAsync(id);
+        await HoldForInformationAsync(rig, id);
+        rig.Host.Clock.Advance(TimeSpan.FromHours(1));
+        await CommentAsync(rig, id, Ravi, Roles.Requester, "It is LT-0042.");
+
+        await rig.AskAsync("what do I need to do?");
+
+        var workspace = rig.Asked.Single().Workspace;
+        Assert.False(workspace.Open[0].NeedsMe);
+        Assert.Equal("support to read your answer", workspace.Open[0].WaitingOn);
+        Assert.Empty(workspace.Open[0].Reasons);
+        Assert.Equal(0, workspace.Counts.WaitingForMe);
+        Assert.Equal(1, workspace.Counts.OtherHolds);
+    }
+
+    [Fact]
     public async Task What_needs_the_requester_comes_first_with_its_reason_and_the_counts_are_worked_out_by_the_code()
     {
         var rig = await CreateAsync();

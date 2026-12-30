@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
@@ -79,6 +80,18 @@ public static class RequestListQueryExtensions
             (RequestSortField.Urgency, true) => source.OrderByDescending(request => request.Priority).ThenByDescending(request => request.SlaDueAt == null).ThenByDescending(request => request.SlaDueAt).ThenByDescending(request => request.CreatedAt).ThenByDescending(request => request.Id),
             (_, true) => source.OrderByDescending(request => request.CreatedAt).ThenByDescending(request => request.Id),
             (_, false) => source.OrderBy(request => request.CreatedAt).ThenBy(request => request.Id),
+        };
+
+    /// <summary>
+    /// The Assignee's queue. By urgency it is priority first, as everywhere, but inside a priority the requests the Requester has
+    /// answered come before the rest: their clock is stopped, so without a due time they would sink to the end and be missed.
+    /// </summary>
+    public static IOrderedQueryable<Request> ApplyQueueSort(this IQueryable<Request> source, RequestListQuery query, Expression<Func<Request, bool>> replied) =>
+        (query.Sort, query.Descending) switch
+        {
+            (RequestSortField.Urgency, false) => source.OrderBy(request => request.Priority).ThenByDescending(replied).ThenBy(request => request.SlaDueAt == null).ThenBy(request => request.SlaDueAt).ThenBy(request => request.CreatedAt).ThenBy(request => request.Id),
+            (RequestSortField.Urgency, true) => source.OrderByDescending(request => request.Priority).ThenBy(replied).ThenByDescending(request => request.SlaDueAt == null).ThenByDescending(request => request.SlaDueAt).ThenByDescending(request => request.CreatedAt).ThenByDescending(request => request.Id),
+            _ => source.ApplySort(query),
         };
 
     /// <summary>Makes the characters that mean something to LIKE match themselves.</summary>
