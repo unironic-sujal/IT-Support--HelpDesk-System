@@ -20,6 +20,7 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
     reopened: 1,
     resolved: 8,
     reassignAsked: 0,
+    requesterReplied: 0,
   },
   byStatus: [
     { status: 'New', count: 4 },
@@ -200,6 +201,9 @@ describe('DashboardPage', () => {
     );
     expect(one(element, 'dashboard-approval-late-link')?.getAttribute('href')).toBe(
       '/admin/requests?view=ApprovalWaitingTooLong',
+    );
+    expect(one(element, 'dashboard-replied-link')?.getAttribute('href')).toBe(
+      '/admin/requests?view=RequesterReplied',
     );
     expect(one(element, 'dashboard-reassign-link')?.getAttribute('href')).toBe(
       '/admin/requests?view=ReassignAsked',
