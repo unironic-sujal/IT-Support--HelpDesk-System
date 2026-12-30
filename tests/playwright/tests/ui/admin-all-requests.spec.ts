@@ -14,8 +14,8 @@ test('the Admin reaches All Requests from the menu, searches, filters by assigne
   await expect(page).toHaveURL(/\/admin\/requests/);
   await expect(page.getByTestId('all-requests-title-text')).toHaveText('All Requests');
   await expect(page.getByTestId('all-requests-tab-all-btn')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('all-requests-tab-count-text')).toHaveCount(5);
-  await expect(page.getByTestId('all-requests-tabs').getByRole('tab')).toContainText(['All', 'Open', 'Unassigned', 'Waiting for Approval', 'Overdue']);
+  // These five are always there, each with its count. "Reassign asked" joins them while an Assignee asks for it.
+  await expect(page.getByTestId('all-requests-tabs').getByRole('tab')).toContainText([/All \(\d+\)/, /Open \(\d+\)/, /Unassigned \(\d+\)/, /Waiting for Approval \(\d+\)/, /Overdue \(\d+\)/]);
 
   // Search finds the request by reference and shows who raised it and who has it.
   await page.getByTestId('filter-search-input').fill(detail.reference);

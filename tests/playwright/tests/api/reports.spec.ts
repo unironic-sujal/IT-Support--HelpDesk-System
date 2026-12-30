@@ -13,6 +13,7 @@ interface Counts {
   overdue: number;
   reopened: number;
   resolved: number;
+  reassignAsked: number;
 }
 
 interface DashboardView {
@@ -101,6 +102,7 @@ test.describe('Admin dashboard and reports', () => {
     expect(counts.overdue).toBe(await listTotal(request, admin, 'view=Overdue'));
     expect(counts.reopened).toBe(await listTotal(request, admin, 'view=Reopened'));
     expect(counts.resolved).toBe(await listTotal(request, admin, 'status=Resolved'));
+    expect(counts.reassignAsked).toBe(await listTotal(request, admin, 'view=ReassignAsked'));
     expect(counts.open + counts.resolved).toBe(counts.all);
   });
 

@@ -73,6 +73,22 @@ const rows: Row[] = [
     expected: { anonymous: 401, requester: 403, otherRequester: 404, assignee: 403, otherAssignee: 404, admin: 200 },
   },
   {
+    name: 'ask for it to be reassigned',
+    run: post((f) => `/api/requests/${f.id}/reassign-ask`, (f) => ({ reason: 'Asked by the matrix.', rowVersion: f.rowVersion })),
+    expected: { anonymous: 401, requester: 403, otherRequester: 404, assignee: 200, otherAssignee: 404, admin: 403 },
+  },
+  {
+    // Nobody asked: who may take it back or decide is told so, everybody else is refused first.
+    name: 'take back an ask to reassign that is not there',
+    run: post((f) => `/api/requests/${f.id}/reassign-ask/withdraw`, (f) => ({ rowVersion: f.rowVersion })),
+    expected: { anonymous: 401, requester: 403, otherRequester: 404, assignee: 409, otherAssignee: 404, admin: 403 },
+  },
+  {
+    name: 'decline an ask to reassign that is not there',
+    run: post((f) => `/api/requests/${f.id}/reassign-ask/decline`, (f) => ({ reason: 'Declined by the matrix.', rowVersion: f.rowVersion })),
+    expected: { anonymous: 401, requester: 403, otherRequester: 404, assignee: 403, otherAssignee: 404, admin: 409 },
+  },
+  {
     // The request is not resolved, so the owner is allowed to ask but the answer is "not in that state", never a silent success.
     name: 'reopen a request that is not resolved',
     run: post((f) => `/api/requests/${f.id}/reopen`, (f) => ({ reason: 'Reopened by the matrix.', rowVersion: f.rowVersion })),
