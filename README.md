@@ -21,7 +21,8 @@ logged and never breaks the action. Open them in smtp4dev.
 Admins have an Assignee Routing screen (who handles which sub-category, who is available) and can assign or reassign
 a request from its page. An Assignee sees both at the top of their own queue, without being able to change them. Sprint 3 is complete. It added All Requests: every request in the system with quick views
 (Unassigned, Waiting for Approval, Overdue) and counts, filters for assignee, status, priority, sub-category and
-dates, and a shortcut to assign or reassign.
+dates, and a shortcut to assign or reassign. A request that is still on hold although the Requester has answered carries the same
+"Requester replied" mark as in the Assignee's queue, and a "Requester replied" tab lists them all (it is there while there are any).
 VPN Access and Account & Access requests now wait for approval: the request form has the VPN fields (start date,
 1 to 3 months, business justification), the request is held as "Waiting for Approval" with no Assignee and a stopped
 SLA clock, the reporting manager (or an Admin when there is none) is recorded as the approver and emailed, and the
@@ -74,7 +75,7 @@ first; the server says which files those are, so the screen never repeats the ru
 The Admin Operations Dashboard (the Admin's landing page) has two tabs, each with its own address. "Right now"
 (`/dashboard`) is the situation now: all open outages
 in one red bar (the most urgent one in full, a button opens the whole list, most urgent first), click-through counts for
-open, unassigned, overdue, at risk, on hold, reopened, resolved and "approval waiting too long" requests (each equals the
+open, unassigned, overdue, at risk, on hold, "requester replied", reopened, resolved and "approval waiting too long" requests (each equals the
 total of the list it opens), how the open queue stands against its SLA clocks, counts by status and priority, the workload
 per Assignee (busiest first) and VPN access that ends within 14 days. None of this depends on the range. "Trends"
 (`/dashboard/trends`), which a choice of 7, 30 or 90 days (or two dates, by day or by week) governs, has: requests raised and resolved, the

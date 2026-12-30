@@ -14,6 +14,7 @@ interface Counts {
   reopened: number;
   resolved: number;
   reassignAsked: number;
+  requesterReplied: number;
 }
 
 interface DashboardView {
@@ -103,6 +104,7 @@ test.describe('Admin dashboard and reports', () => {
     expect(counts.reopened).toBe(await listTotal(request, admin, 'view=Reopened'));
     expect(counts.resolved).toBe(await listTotal(request, admin, 'status=Resolved'));
     expect(counts.reassignAsked).toBe(await listTotal(request, admin, 'view=ReassignAsked'));
+    expect(counts.requesterReplied).toBe(await listTotal(request, admin, 'view=RequesterReplied'));
     expect(counts.open + counts.resolved).toBe(counts.all);
   });
 
@@ -251,10 +253,10 @@ test.describe('Admin dashboard and reports', () => {
     expect((await volumes(request, admin, '?from=not-a-date')).status()).toBe(400);
   });
 
-  test('the Open, At risk, Reopened and Approval-waiting views are Admin-only like the rest of the list', async ({ request }) => {
+  test('the Open, At risk, Reopened, Approval-waiting and Requester-replied views are Admin-only like the rest of the list', async ({ request }) => {
     const requester = bearer(await loginAs(request, users.requester, '10.101.10.1'));
 
-    for (const view of ['Open', 'AtRisk', 'Reopened', 'ApprovalWaitingTooLong']) {
+    for (const view of ['Open', 'AtRisk', 'Reopened', 'ApprovalWaitingTooLong', 'RequesterReplied']) {
       expect((await request.get(`${apiUrl}/api/requests/all?view=${view}`, { headers: requester })).status()).toBe(403);
     }
   });

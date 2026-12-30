@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { users } from '../support/env';
+import { apiUrl, users } from '../support/env';
 import { signInAs } from '../support/session';
-import { getRequest, raiseAssigned } from '../support/workflow';
+import { changeStatus, getRequest, raiseAssigned } from '../support/workflow';
 
 test('the Admin reaches All Requests from the menu, searches, filters by assignee and opens a request', async ({ page, request }) => {
   const scenario = await raiseAssigned(request, '10.98.1');
@@ -14,7 +14,7 @@ test('the Admin reaches All Requests from the menu, searches, filters by assigne
   await expect(page).toHaveURL(/\/admin\/requests/);
   await expect(page.getByTestId('all-requests-title-text')).toHaveText('All Requests');
   await expect(page.getByTestId('all-requests-tab-all-btn')).toHaveAttribute('aria-selected', 'true');
-  // These five are always there, each with its count. "Reassign asked" joins them while an Assignee asks for it.
+  // These five are always there, each with its count. "Requester replied" and "Reassign asked" join them while there are any.
   await expect(page.getByTestId('all-requests-tabs').getByRole('tab')).toContainText([/All \(\d+\)/, /Open \(\d+\)/, /Unassigned \(\d+\)/, /Waiting for Approval \(\d+\)/, /Overdue \(\d+\)/]);
 
   // Search finds the request by reference and shows who raised it and who has it.
@@ -60,6 +60,40 @@ test('a quick view tab filters the list and is kept in the address', async ({ pa
 
   await page.reload();
   await expect(page.getByTestId('all-requests-tab-overdue-btn')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the Admin finds a request that is still on hold although the Requester has answered', async ({ page, request }) => {
+  const s = await raiseAssigned(request, '10.98.5');
+  const { reference } = await getRequest(request, s.admin, s.id);
+  expect((await changeStatus(request, s.assignee, s.id, { toStatus: 'InProgress' })).status()).toBe(200);
+  expect(
+    (await changeStatus(request, s.assignee, s.id, { toStatus: 'BlockedWaitingForApproval', holdReason: 'Information', comment: 'Which dock?' })).status(),
+  ).toBe(200);
+  const reply = await request.post(`${apiUrl}/api/requests/${s.id}/comments`, { headers: s.requester, data: { body: 'It is a Dell WD19.', isInternal: false } });
+  expect(reply.status()).toBe(201);
+
+  // The Dashboard counts it and leads to the list, which is a tab of its own.
+  await signInAs(page, users.admin, '10.98.6.1');
+  await page.goto('/dashboard');
+  await expect(page.getByTestId('dashboard-replied-value-text')).toHaveText(/^[1-9]\d*$/);
+  await page.getByTestId('dashboard-replied-link').click();
+  await expect(page).toHaveURL(/view=RequesterReplied/);
+  const tab = page.getByTestId('all-requests-tab-replied-btn');
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(tab).toHaveText(/Requester replied \([1-9]\d*\)/);
+
+  // It works together with the search and the assignee, and the row says why it is there.
+  await page.getByTestId('filter-search-input').fill(reference);
+  await page.getByTestId('filter-assignee-select').selectOption({ label: s.assigneeName });
+  const row = page.getByTestId('all-requests-row');
+  await expect(row).toHaveCount(1);
+  await expect(row.getByTestId('all-requests-replied-text')).toContainText('Requester replied');
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+
+  // Work goes on, so it leaves the list.
+  expect((await changeStatus(request, s.assignee, s.id, { toStatus: 'InProgress' })).status()).toBe(200);
+  await page.reload();
+  await expect(page.getByTestId('all-requests-no-match-card')).toBeVisible();
 });
 
 test('a Requester and an Assignee cannot open All Requests', async ({ page }) => {
