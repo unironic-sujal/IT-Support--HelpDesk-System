@@ -56,6 +56,12 @@ and one when it becomes overdue, each as an email and a bell line from the same 
 while its clock is stopped. A request that is handed over warns its new Assignee, and a changed priority has a new deadline,
 so it can be warned about again. Requests that were already late when this was added were recorded as warned, so an upgrade
 does not send a burst of old warnings.
+Only an Admin assigns a request, so an Assignee who has the wrong one uses "Ask to reassign" on the request page and says why.
+Every Admin gets an email and a bell line, and the request shows under "Reassign asked" on All Requests (a tab that is there
+while anyone asks) and on the Dashboard. The Admin reassigns it as usual, or leaves it where it is with an answer that is
+emailed to the Assignee. Until then it stays with the Assignee, who can take the question back, and the SLA clock keeps
+running. One question can be open per request; resolving the request ends it. The reason and the answer are in the history for
+support staff only: the API never sends them to the Requester or an approver.
 Files can be attached on the request form and later on the request page (up to 5 files, 5 MB each; PNG, JPG, JPEG, PDF,
 TXT or LOG). The type is checked from the contents in the browser and again on the server, a file name is cleaned of
 path characters, and the bytes are stored outside the web root under a random name in the `uploads` volume, so they

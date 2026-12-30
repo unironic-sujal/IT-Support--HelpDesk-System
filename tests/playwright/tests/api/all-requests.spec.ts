@@ -83,7 +83,7 @@ test.describe('Admin all requests', () => {
 
   test('every quick view returns only what it promises and matches the summary', async ({ request }) => {
     const summary = await (await request.get(`${apiUrl}/api/requests/all/summary`, { headers: admin })).json();
-    expect(Object.keys(summary).sort()).toEqual(['all', 'approvalWaitingTooLong', 'atRisk', 'open', 'overdue', 'reopened', 'resolved', 'unassigned', 'waitingForApproval']);
+    expect(Object.keys(summary).sort()).toEqual(['all', 'approvalWaitingTooLong', 'atRisk', 'open', 'overdue', 'reassignAsked', 'reopened', 'resolved', 'unassigned', 'waitingForApproval']);
     expect(summary.all).toBeGreaterThanOrEqual(2);
 
     const counts: Record<string, string> = {
@@ -95,6 +95,7 @@ test.describe('Admin all requests', () => {
       AtRisk: 'atRisk',
       Overdue: 'overdue',
       Reopened: 'reopened',
+      ReassignAsked: 'reassignAsked',
     };
     for (const [view, key] of Object.entries(counts)) {
       const page = await (await request.get(`${apiUrl}/api/requests/all?view=${view}&pageSize=50`, { headers: admin })).json();
