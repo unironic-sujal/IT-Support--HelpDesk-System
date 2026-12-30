@@ -1,7 +1,7 @@
 import { APIRequestContext, expect, test } from '@playwright/test';
 import { bearer, loginAs } from '../support/api';
-import { apiUrl, assigneeCredentials, assigneeNames } from '../support/env';
-import { Scenario, raiseAssigned } from '../support/workflow';
+import { apiUrl, assigneeCredentials, assigneeNames, users } from '../support/env';
+import { RequestView, Scenario, changeStatus, raiseAssigned } from '../support/workflow';
 
 interface Card {
   id: number;
@@ -162,6 +162,72 @@ test.describe('Assignee assistant', () => {
       expect(response.status(), await response.text()).toBe(200);
       const answer = (await response.json()) as Answer;
       expect(answer.requests.map((card) => card.id)).not.toContain(scenario.id);
+    }
+  });
+
+  test('knows whose turn it is on a hold: once the requester has answered, the request is the Assignee’s again', async ({ request }) => {
+    const scenario = await raiseAssigned(request, '10.107.16');
+    const started = await changeStatus(request, scenario.assignee, scenario.id, { toStatus: 'InProgress' });
+    expect(started.status(), await started.text()).toBe(200);
+    const held = await changeStatus(request, scenario.assignee, scenario.id, {
+      toStatus: 'BlockedWaitingForApproval',
+      holdReason: 'Information',
+      comment: 'Which model is it?',
+      rowVersion: ((await started.json()) as RequestView).rowVersion,
+    });
+    expect(held.status(), await held.text()).toBe(200);
+    const reply = await request.post(`${apiUrl}/api/requests/${scenario.id}/comments`, {
+      headers: scenario.requester,
+      data: { body: 'It is an X200.', isInternal: false },
+    });
+    expect(reply.status(), await reply.text()).toBe(201);
+
+    const response = await request.post(url, {
+      headers: withIp(scenario.assignee, '10.107.16.10'),
+      data: ask('Has a requester answered on a request I put on hold?'),
+    });
+
+    expect(response.status(), await response.text()).toBe(200);
+    const answer = (await response.json()) as Answer;
+    expect(answer.onTopic).toBe(true);
+    // The list is cut at eight, so on a busy queue this request may be one of the "more".
+    if (answer.source === 'basic') {
+      expect(answer.text).toMatch(/^Answered by the requester, so work can resume \(\d+\):/);
+      expect(answer.requests.length === 8 || answer.requests.some((card) => card.id === scenario.id)).toBe(true);
+    }
+  });
+
+  test('tells an Assignee who is marked as not available why no new requests come', async ({ request }) => {
+    const lena = bearer(await loginAs(request, users.unavailableAssignee, '10.107.17.1'));
+
+    const response = await request.post(url, {
+      headers: withIp(lena, '10.107.17.10'),
+      data: ask('Why am I not getting new requests?'),
+    });
+
+    expect(response.status(), await response.text()).toBe(200);
+    const answer = (await response.json()) as Answer;
+    expect(answer.onTopic).toBe(true);
+    if (answer.source === 'basic') {
+      expect(answer.text).toContain('You are marked as not available');
+      expect(answer.text).toContain('Ask an Admin');
+    }
+  });
+
+  test('explains how something is done with the names on the page, and shows no request for it', async ({ request }) => {
+    const scenario = await raiseAssigned(request, '10.107.18');
+
+    const response = await request.post(url, {
+      headers: withIp(scenario.assignee, '10.107.18.10'),
+      data: ask('How do I give a request to someone else?'),
+    });
+
+    expect(response.status(), await response.text()).toBe(200);
+    const answer = (await response.json()) as Answer;
+    expect(answer.onTopic).toBe(true);
+    if (answer.source === 'basic') {
+      expect(answer.text).toContain('"Ask to reassign"');
+      expect(answer.requests).toHaveLength(0);
     }
   });
 

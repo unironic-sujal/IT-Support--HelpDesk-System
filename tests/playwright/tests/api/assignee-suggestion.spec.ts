@@ -17,6 +17,7 @@ interface Candidate {
   ratingCount: number;
   averageRating: number | null;
   reason: string | null;
+  handedBack: boolean;
 }
 
 interface Suggestions {
@@ -93,6 +94,27 @@ test.describe('Assignee suggestion (Admin)', () => {
       expect(result.recommendedAssigneeId).toBeNull();
       expect(result.note).toBeTruthy();
     }
+  });
+
+  test('someone who asked to have a request taken off them is not suggested for it again', async ({ request }) => {
+    const scenario = await raiseAssigned(request, '10.140.5');
+    const admin = { ...scenario.admin, 'X-Forwarded-For': '10.140.5.4' };
+    const before = await suggest(request, admin, scenario.id);
+    const first = before.candidates.find((item) => item.isCurrent)!;
+    const next = before.candidates.find((item) => !item.isCurrent)!;
+
+    const asked = await request.post(`${apiUrl}/api/requests/${scenario.id}/reassign-ask`, {
+      headers: scenario.assignee,
+      data: { reason: 'I do not know this model.' },
+    });
+    expect(asked.status(), await asked.text()).toBe(200);
+    const moved = await request.post(`${apiUrl}/api/requests/${scenario.id}/assign`, { headers: admin, data: { assigneeId: next.assigneeId } });
+    expect(moved.status(), await moved.text()).toBe(200);
+
+    const after = await suggest(request, admin, scenario.id);
+
+    expect(after.candidates.find((item) => item.assigneeId === first.assigneeId)?.handedBack).toBe(true);
+    expect(after.recommendedAssigneeId).not.toBe(first.assigneeId);
   });
 
   test('wording is made of the real numbers, whichever provider is behind it', async ({ request }) => {

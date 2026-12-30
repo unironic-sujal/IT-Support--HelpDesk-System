@@ -87,6 +87,20 @@ test.describe('Priority suggestion (Assignee and Admin)', () => {
     }
   });
 
+  test('a later message that says it works again takes back what the request said', async ({ request }) => {
+    const scenario = await raiseAssigned(request, '10.140.4', 'hardware', BLOCKED_AND_MANY);
+    const told = await request.post(`${apiUrl}/api/requests/${scenario.id}/comments`, {
+      headers: scenario.requester,
+      data: { body: 'It works again for all of us, so this is no longer urgent.', isInternal: false },
+    });
+    expect(told.status(), await told.text()).toBe(201);
+
+    const result = await suggest(request, withIp(scenario.assignee, '10.140.4.4'), scenario.id);
+
+    expect(result.reasons).not.toContain('The request says the work is blocked.');
+    expect(result.recommended).not.toBe('Critical');
+  });
+
   test('an outage is never suggested below High', async ({ request }) => {
     const scenario = await raiseAssigned(
       request,

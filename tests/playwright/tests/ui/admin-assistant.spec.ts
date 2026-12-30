@@ -142,6 +142,24 @@ test.describe('Admin assistant', () => {
     await expect(page.getByTestId('assistant-panel')).toBeVisible();
   });
 
+  test('a link to the trends opens that tab of the dashboard', async ({ page }) => {
+    await signInAs(page, users.admin, '10.108.40.1');
+    await attentionIs(page, [
+      {
+        severity: 'medium',
+        text: 'Satisfaction is low: 2.0 of 5 from 4 ratings in the last 14 days.',
+        link: { label: 'Dashboard Trends', path: '/dashboard/trends', query: {} },
+      },
+    ]);
+    await page.goto('/dashboard');
+    await page.getByTestId('assistant-launch-btn').click();
+
+    await page.getByTestId('assistant-attention-link').click();
+
+    await expect(page).toHaveURL(/\/dashboard\/trends$/);
+    await expect(page.getByTestId('digest-card')).toBeVisible();
+  });
+
   test('the same link works again after the filter was changed by hand', async ({ page }) => {
     await signInAs(page, users.admin, '10.108.35.1');
     await attentionIs(page, []);

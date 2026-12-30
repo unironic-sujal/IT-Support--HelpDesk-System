@@ -139,7 +139,8 @@ form). The assistant works out the sub-category, asks at most two short question
 needs (asset tag, device type, system, or the VPN dates, months and reason) and keeps a draft card beside the chat: the
 sub-category with the priority, SLA and approval it brings, the title, the description, the details so far and what is
 still needed. "Review in the form" puts the draft in the normal form, with whatever is missing shown as a field error; the
-Requester checks it, adds files and submits as usual. The chat never creates a request and never chooses the priority,
+Requester checks it, adds files and submits as usual. Someone who forgot a password is also told about
+"Forgot your password?" on the sign-in page, in case it is the password of this help desk. The chat never creates a request and never chooses the priority,
 which follows from the sub-category. The model only proposes: the code checks every value against the catalog (an active
 sub-category, an asset tag of 3 to 20 letters, digits or hyphens, a known device type, 1 to 3 months, a start date that is
 not in the past) and decides what is missing and whether the draft is ready. A chat holds at most 20 messages of 1,000
@@ -150,17 +151,19 @@ An Admin who assigns or reassigns a request can press "Suggest an assignee". The
 explained: among the Assignees who are available and linked to the sub-category, the one with the fewest open requests
 comes first, then the fewest overdue, the most similar requests resolved in the last 90 days, the better average rating
 (counted once there are 3 ratings) and whoever was given work longest ago. The pick is never the person who already holds
-the request, and an Assignee who is unavailable or not linked is listed, marked, and never picked. "Why? Show the numbers"
+the request, and an Assignee who is unavailable or not linked is listed, marked, and never picked. Someone who asked to have this
+request taken off them, and did, is treated the same way for this request. "Why? Show the numbers"
 shows the figures for everyone. The AI only words a one-sentence reason for the first three; a sentence that uses a number
 it was not given is replaced by a template. The suggestion only fills in the Assignee list: the Admin still presses Assign
 (`GET /api/requests/{id}/assignee-suggestions`, Admin only; 409 for a resolved request).
 
 An Assignee or an Admin who changes a priority can press "Suggest a priority" (US-11.5). The model does not choose the
 priority. It reads the request and what the Requester wrote after it and answers four yes or no questions: is the work
-blocked, are several people affected, is there a deadline, is there a workaround or is it "not urgent". The code turns the
+blocked, are several people affected, is there a deadline, is there a workaround or is it "not urgent". A later message overrules an earlier
+one, so "it works again" takes back "I cannot work". The code turns the
 answers into a priority: it starts from the priority the sub-category gives a new request, moves up one step for each sign
 of urgency (two at most; a pile-up of 3 or more other open requests for the same sub-category in the last 24 hours counts as
-one sign) and down one for a workaround, and never goes below what the sub-category allows (an outage stays High or above).
+one sign, unless this request is older than that or its sub-category needs an approval) and down one for a workaround, and never goes below what the sub-category allows (an outage stays High or above).
 It never argues against a person's own choice: a request someone already made as urgent as the signs say, or more, is
 left alone. The reasons on screen are sentences made by the code, so no text of the model reaches the screen, and a text that
 gives orders can only flip one of the four answers. Internal notes and staff replies are never sent. "Use High" only fills in
@@ -168,15 +171,17 @@ the priority and a reason; the person still presses "Update priority" (`GET /api
 Assignee or Admin only; 409 for a resolved request; nothing is shown when no change is suggested).
 
 Two more helps sit on the conversation of a request, for the Assignee and the Admin only. "Catch me up" (shown from three
-messages on) gives up to three short lines on what the conversation says (`GET /api/requests/{id}/catch-up`; 409 while
+messages on) gives up to three short lines on what the conversation says and whose turn it is, which the code works out from the
+status, the hold and who wrote last (`GET /api/requests/{id}/catch-up`; 409 while
 nobody has written). It reads the last 30 messages, internal notes included, because its reader is staff and it is shown
 to nobody else. "Draft a reply" (`POST /api/requests/{id}/reply-draft`, optional hint of up to 300 characters) puts a draft of
-a public reply in the reply box; it reads the public conversation only, so nothing from an internal note can reach a
-text the Requester will read. The model writes the body only. The code adds the greeting ("Hi Ravi,") and the sign-off
+a public reply in the reply box; it reads the public conversation only, so nothing from an internal note can reach a text the Requester will read. It is told where the request stands (waiting for an answer, answered, reopened,
+resolved), so the draft fits. The model writes the body only. The code adds the greeting ("Hi Ravi,") and the sign-off
 ("Thanks," and the sender's first name), and a line or reply that holds a made-up placeholder such as `[Your name]`
 is thrown away for the rule-based one. Nothing is posted by the AI: the person reads the draft, changes it and posts it, and
 a draft posted as a public reply counts as used (`draftInteractionId` on the comment). Both say where they came from
-("AI summary", "Basic summary", "AI draft", "Basic draft") and both are thrown away when the conversation changes.
+("AI summary", "Basic summary", "AI draft", "Basic draft") and the summary is thrown away when the
+conversation or the request changes.
 
 The Trends tab of the Operations Dashboard has a "Digest" card for the Admin (`GET /api/admin/reports/digest?days=7` or `30`, Admin only; any other
 length is a 400). The Admin asks for it, so nothing is written by itself. The code works out the numbers from grouped queries, the same figures the
@@ -184,7 +189,8 @@ dashboard shows. For the period, each against the period before: requests raised
 deadline, the average time to resolve, the ratings and the busiest sub-categories, plus requests reopened, outages raised and the
 busiest day. For the queue right now: open requests past or close to their deadline, open outages (and how many are past their
 deadline), open requests of Critical or High priority, requests not assigned, on hold or waiting for approval (and how many
-approvals have waited too long) and VPN access ending soon. The model is given those numbers and, when at least 3 ratings
+approvals have waited too long), requests still on hold although the Requester has answered, requests an Assignee asks to hand
+over, and VPN access ending soon. The model is given those numbers and, when at least 3 ratings
 have a comment, the newest 30 comments, redacted. It answers with a headline, up to 4 highlights (what changed most against the
 period before), up to 3 things to watch (most serious first) and up to 3 themes of the comments. Every number it writes must be one of the numbers it was given (it may not add, round or compare to
 make a new one), it may not name anyone, and it may not write a placeholder; an answer that breaks one of these, or that fails or
@@ -195,11 +201,14 @@ from ("AI digest" or "Basic digest"). The switch is `Ai.DigestEnabled`.
 
 The Assignee has a queue assistant: an "Ask the assistant" button at the bottom right of every page opens a chat about their own
 work (`POST /api/ai/assistant`, Assignee only; an Admin or a Requester gets a 403). It can answer what needs attention first,
-what waits for approval, which requests have new messages or were assigned today, which are overdue or at risk, whether a
-requester says a request is fixed while it is still open, what a rating said, and how the help desk works. It only reads: it
+what is on hold and whose turn it is (a requester who has answered a question makes it the Assignee's turn again), which
+requests have new messages or were assigned today, which are overdue or at risk, whether a requester says a request is fixed while
+it is still open, which ones the Assignee asked to have reassigned, whether new requests come to them and for which sub-categories,
+what a rating said, and how the help desk works. It only reads: it
 cannot change a request, send a message or look at anyone else's queue. The code works out the facts and the model only words them: the API
 ranks the open requests by fixed rules (overdue, close to the deadline, priority, outage, a requester waiting for a reply, how long a
-new request has waited, reopened, minus those on hold waiting for an approval or another party), counts them, and takes the last 3
+new request has waited, reopened, minus those on hold that wait for an approval,
+a third party or an answer from the requester), counts them, and takes the last 3
 messages of each, the requests resolved in the last 14 days with their ratings, and the deadline targets. Each request is given to the
 model as a token such as `[REQ_3]`, never by its reference, and people as placeholders; the real references and names are put back in
 the answer, and the cards under an answer (reference, title, priority, status, due time, a link) come from the database, not from the
@@ -218,7 +227,9 @@ requests: where each one stands and who has it, whether they have to do anything
 have not answered, a resolved request they can still rate), which are waiting for an approval and from whom, what was resolved lately
 and whether they rated it, whether a resolved request can be reopened, and what each kind of request needs and how long support aims
 for it. A Requester who is somebody's reporting manager can also ask which approvals wait for their decision (the answer names the
-requests; deciding is done on the Pending Approvals page). It works the same way as the Assignee's: the code ranks the requests (what
+requests and, when asked about one, gives what the approval page shows: who asked, the reason, the VPN dates or the system, and the
+note to the approver; it never recommends a decision, which is made on the Pending Approvals page). It also explains how things
+work: adding and removing files, reopening, rating, emails and the bell, and changing or resetting the password. It works the same way as the Assignee's: the code ranks the requests (what
 needs the person first, then what is late), counts them, takes the last 3 public messages of each, and gives the model tokens such as
 `[REQ_3]` instead of references and names; the model may ask once for a whole conversation or older resolved requests, always from the
 person's own requests; an answer that names a request it was not given, writes a reference of its own or is too long is replaced by a
@@ -233,10 +244,11 @@ The Admin has an assistant that knows the whole help desk (`POST /api/ai/admin-a
 button at the bottom right of every page; a Requester or an Assignee gets a 403). It only reads and guides: it cannot change, assign,
 approve or resolve anything. It answers about requests, people, workload, routing, approvals, reports, ratings, the audit log, the
 catalogue and the settings, and about how the product works (a built-in guide to the screens, the workflow, routing, the service
-levels, approvals, reminders and the settings, which have no screen). Its answers carry link chips to the screens worth opening, such as
+levels, approvals, reminders, passwords, files and the settings, which have no screen). Its answers carry link chips to the screens worth opening, such as
 "All Requests: Overdue" or "Users: locked", that open the list already narrowed (All Requests, Users and the audit log all read their
 filters from the address, so the same link also works from the page it points to); on a narrow screen following a link closes the chat.
-Every question starts with an overview the code builds (the counts of open, overdue, at risk, unassigned and waiting requests, each
+Every question starts with an overview the code builds (the counts of open, overdue, at risk, unassigned and waiting requests, with
+holds the Requester has already answered told apart, the requests an Assignee asks to hand over, each
 Assignee's open, overdue and waiting work and ratings, the sub-categories nobody available can take, the oldest unassigned request, the
 service level targets). Over up to 5 rounds the model may ask for more through 11 fixed read-only "looks" (requests, one request, a
 person, users, routing, the catalogue, approvals, a report, ratings, the audit log, settings), at most 3 in a round and 8 in a question,
@@ -251,6 +263,7 @@ refused with fixed words, and the links are built by the code from a fixed list 
 wrote. When the chat is empty the panel shows "Needs your attention" (`GET /api/ai/admin-assistant/attention`), made by rules from the
 same figures with no model: unassigned requests, overdue and at risk, approvals waiting too long, sub-categories with open requests
 and nobody available, people who are unavailable but still hold work, overloaded people, replies the Requester has not given,
+answers that have left a request on hold for more than 24 hours, Assignees who ask to hand a request over,
 low ratings, reopened requests, and password resets and deactivations in the last day. It keeps its chat in the browser's session
 storage only. The switch is `Ai.AdminAssistantEnabled`.
 
@@ -263,7 +276,7 @@ rules, and today's date. The assignee suggestion sends counts only (open, overdu
 labels such as "Candidate A": no names and no text a person wrote. The priority suggestion sends the redacted title and
 description and the Requester's last three messages (never an internal note or a staff reply), and the name of the
 sub-category. The catch-up and the draft send the redacted title, description, status, sub-category and the last 30 messages,
-each marked as the Requester, support or (catch-up only) an internal note, with the day and time. The digest sends the figures and the redacted rating comments, with no name of anyone. The queue assistant sends the redacted conversation so far, the ranked list of the Assignee's own open requests (titles, priority, status, deadline and the last 3 messages, with the requester as a placeholder) and the recently resolved ones. The Requester's assistant sends the same kind of picture of the Requester's own requests (public messages only, the people involved as placeholders), the requests waiting for their decision as an approver (title and who asked, as a placeholder) and the catalogue of kinds of request. The Admin's assistant sends the overview above and the result of each look, with every person as a placeholder, every request as a token, and free text (comments, rating comments, audit details) redacted like the rest; it never sends an email address. Nothing else is sent: no passwords, tokens or other requests.
+each marked as the Requester, support or (catch-up only) an internal note, with the day and time and what a message went with (a hold, a resolution, a reopening). They also send whose turn it is and how often the request was reopened. The catch-up alone adds the approver (as a placeholder) and the redacted reason of a pending ask to reassign. The digest sends the figures and the redacted rating comments, with no name of anyone. The queue assistant sends the redacted conversation so far, the ranked list of the Assignee's own open requests (titles, priority, status, deadline and the last 3 messages, with the requester as a placeholder), the redacted reason of a pending ask to reassign, whether the Assignee is available and the names of the sub-categories they handle, and the recently resolved ones. The Requester's assistant sends the same kind of picture of the Requester's own requests (public messages only, the people involved as placeholders), the requests waiting for their decision as an approver (title, who asked as a placeholder, and the redacted reason, system and note to the approver) and the catalogue of kinds of request. The Admin's assistant sends the overview above and the result of each look, with every person as a placeholder, every request as a token, and free text (comments, rating comments, audit details) redacted like the rest; it never sends an email address. Nothing else is sent: no passwords, tokens or other requests.
 Redaction is by pattern, so a name that is not in the directory, or a secret written in plain words, is not recognised;
 tell people not to type passwords into the chat. The text is cleaned (control and invisible characters removed, length
 capped), kept apart from the instructions (the conversation sits between markers and cannot close them), and the answer is

@@ -1,5 +1,5 @@
 import { APIRequestContext, expect, test } from '@playwright/test';
-import { skipModelAnswers, skipModelReason } from '../support/ai';
+import { liveAi, skipModelAnswers, skipModelReason } from '../support/ai';
 import { bearer, loginAs } from '../support/api';
 import { SubCategory } from '../support/data';
 import { apiUrl, users } from '../support/env';
@@ -150,6 +150,35 @@ test.describe('Requester assistant', () => {
     }
   });
 
+  test('explains how things work without listing requests, and names the link on the sign-in page to someone who forgot a password', async ({
+    request,
+  }) => {
+    test.skip(skipModelAnswers, skipModelReason);
+    test.skip(liveAi, 'A model words its answers differently every time.');
+    const headers = withIp(await signIn(request, users.requester, '10.107.48.5'), '10.107.48.10');
+    const answerTo = async (text: string) => {
+      const response = await request.post(url, { headers, data: ask(text) });
+      expect(response.status(), await response.text()).toBe(200);
+      return (await response.json()) as Answer;
+    };
+
+    for (const [question, words] of [
+      ['Can I reopen a resolved request?', 'There is no time limit'],
+      ['How do I remove a file?', 'a file you added yourself'],
+      ['How do I change my password?', 'key button'],
+      ['Can I cancel my request?', 'no button to cancel'],
+    ] as const) {
+      const answer = await answerTo(question);
+      expect(answer.text, question).toContain(words);
+      expect(answer.requests, question).toEqual([]);
+      expect(answer.suggestNewRequest, question).toBe(false);
+    }
+
+    const forgotten = await answerTo('I forgot my password');
+    expect(forgotten.text).toContain('Forgot your password?');
+    expect(forgotten.suggestNewRequest).toBe(true);
+  });
+
   test('a manager is answered about approvals, and every card is a request the manager may open', async ({ request }) => {
     const manager = await signIn(request, users.manager, '10.107.46.5');
     const requester = bearer(await loginAs(request, users.requester, '10.107.46.6'));
@@ -177,6 +206,19 @@ test.describe('Requester assistant', () => {
     for (const card of answer.requests) {
       const opened = await request.get(`${apiUrl}/api/requests/${card.id}`, { headers: manager });
       expect(opened.status(), `${card.reference} should be one this manager may open`).toBe(200);
+    }
+
+    // Asked about one of them, the manager gets what the approval page shows. The decision is never made for them.
+    if (!liveAi) {
+      const reference = ((await created.json()) as { reference: string }).reference;
+      const facts = await request.post(url, { headers: withIp(manager, '10.107.46.10'), data: ask(`Should I approve ${reference}?`) });
+      expect(facts.status(), await facts.text()).toBe(200);
+      const about = (await facts.json()) as Answer;
+      expect(about.text).toContain('The decision is yours');
+      if (about.requests.some((card) => card.reference === reference)) {
+        expect(about.text).toContain('Client project that needs the internal systems for two months.');
+        expect(about.text).toContain('for 2 months');
+      }
     }
   });
 });
