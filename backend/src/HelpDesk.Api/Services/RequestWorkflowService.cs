@@ -364,8 +364,9 @@ public sealed class RequestWorkflowService(
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (exception.IsSaveConflict())
         {
+            // The duplicate is a second approval: two holds sent at once both insert one, before the request's version is compared.
             throw new ConflictException("This request was changed by someone else. Reload it and try again.");
         }
     }

@@ -129,7 +129,7 @@ public sealed class CatalogAdminService(
         };
         Apply(subCategory, dto, name);
         db.SubCategories.Add(subCategory);
-        await db.SaveChangesAsync(cancellationToken);
+        await SaveNameAsync(cancellationToken);
 
         Audit(actorId, AuditActions.SubCategoryCreated, AuditActions.SubCategorySubject, subCategory.Id,
             $"{name}: created with {subCategory.DefaultPriority} default priority{(dto.IsActive ? string.Empty : ", inactive")}.");
@@ -186,7 +186,7 @@ public sealed class CatalogAdminService(
             Audit(actorId, AuditActions.SubCategoryReactivated, AuditActions.SubCategorySubject, subCategory.Id, $"{name} was activated again.");
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        await SaveNameAsync(cancellationToken);
         logger.LogInformation("Admin {ActorId} updated sub-category {SubCategoryId}", actorId, subCategory.Id);
         return await LoadAsync(subCategory.Id, cancellationToken);
     }
@@ -257,9 +257,24 @@ public sealed class CatalogAdminService(
         var lower = name.ToLower();
         if (await db.SubCategories.AnyAsync(item => item.Id != exceptId && item.Name.ToLower() == lower, cancellationToken))
         {
-            throw new ConflictException("Another sub-category already has this name.", "name");
+            throw NameTaken();
         }
     }
+
+    /// <summary>The name was free when it was checked, but another Admin may have saved it since.</summary>
+    private async Task SaveNameAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
+        {
+            throw NameTaken();
+        }
+    }
+
+    private static ConflictException NameTaken() => new("Another sub-category already has this name.", "name");
 
     private static void EnsureCategoryActive(Category category)
     {

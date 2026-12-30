@@ -28,13 +28,13 @@ public class AuthServiceTests
         return (rig.Auth, rig.Users);
     }
 
-    private static async Task<Rig> CreateRigAsync()
+    private static async Task<Rig> CreateRigAsync(RemovedByAnotherCall? interceptor = null)
     {
         var databaseName = Guid.NewGuid().ToString();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(TimeProvider.System);
-        services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(databaseName));
+        services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(databaseName).AddInterceptors(interceptor ?? new RemovedByAnotherCall()));
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddHelpDeskIdentity();
         services.Configure<JwtOptions>(options => options.SigningKey = new string('k', 40));
@@ -284,5 +284,20 @@ public class AuthServiceTests
         var row = Assert.Single(await rig.Db.RevokedTokens.ToListAsync());
         Assert.Equal("tok-1", row.TokenId);
         Assert.True(row.ExpiresAt >= expires);
+    }
+
+    [Fact]
+    public async Task Signing_out_counts_even_when_somebody_else_is_clearing_the_same_expired_entries()
+    {
+        var interceptor = new RemovedByAnotherCall();
+        var rig = await CreateRigAsync(interceptor);
+        rig.Db.RevokedTokens.Add(new RevokedToken { TokenId = "old", ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-5) });
+        await rig.Db.SaveChangesAsync();
+        interceptor.Active = true;
+
+        await rig.Auth.LogoutAsync("tok-1", DateTimeOffset.UtcNow.AddMinutes(30), CancellationToken.None);
+
+        Assert.Equal(1, interceptor.Refused);
+        Assert.True(await rig.Db.RevokedTokens.AsNoTracking().AnyAsync(token => token.TokenId == "tok-1"));
     }
 }

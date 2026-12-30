@@ -141,18 +141,32 @@ public sealed class AuthService(
 
     public async Task LogoutAsync(string tokenId, DateTimeOffset tokenExpiresAt, CancellationToken cancellationToken)
     {
-        var now = clock.GetUtcNow();
-
-        // Entries of tokens that have expired by themselves are of no use any more.
-        var expired = await db.RevokedTokens.Where(token => token.ExpiresAt < now).ToListAsync(cancellationToken);
-        db.RevokedTokens.RemoveRange(expired);
-
         if (!await db.RevokedTokens.AnyAsync(token => token.TokenId == tokenId, cancellationToken))
         {
             db.RevokedTokens.Add(new RevokedToken { TokenId = tokenId, ExpiresAt = tokenExpiresAt + RevocationGrace });
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (exception.IsDuplicateKey())
+            {
+                // The same token was signed out a moment before, which is all that was asked for.
+                return;
+            }
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        // Entries of tokens that have expired by themselves are of no use any more. They go in a save of their own, so that two people
+        // who sign out at once and clear the same entries cannot undo each other's sign-out.
+        var now = clock.GetUtcNow();
+        db.RevokedTokens.RemoveRange(await db.RevokedTokens.Where(token => token.ExpiresAt < now).ToListAsync(cancellationToken));
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            logger.LogDebug("Expired sign-outs were already being cleared by another call");
+        }
     }
 
     private async Task<LoginResponse> SignInAsync(ApplicationUser user)

@@ -1,5 +1,6 @@
 using FluentValidation;
 using FluentValidation.Results;
+using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
@@ -116,7 +117,15 @@ public sealed class RoutingService(AppDbContext db, TimeProvider clock) : IRouti
             }
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.IsSaveConflict())
+        {
+            throw new ConflictException("The routing was changed by someone else. Reload the page and try again.");
+        }
+
         return await GetAsync(cancellationToken);
     }
 
