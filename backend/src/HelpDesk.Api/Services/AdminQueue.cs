@@ -47,11 +47,12 @@ public static class AdminQueue
             })
             .FirstOrDefaultAsync(cancellationToken);
 
-        // Counted apart: SQL Server cannot count over a subquery. An ask ends with its request, so every pending one is of an open request.
+        // These two are counted apart: SQL Server cannot count over a subquery. An ask ends with its request, so every pending one is of an open request.
         var reassignAsked = await db.ReassignAsks.CountAsync(ask => ask.Outcome == ReassignAskOutcome.Pending, cancellationToken);
+        var requesterReplied = await db.Requests.AsNoTracking().Where(RequesterReplies.HasReplied(db)).CountAsync(cancellationToken);
 
         return counts is null
-            ? new AllRequestsSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-            : new AllRequestsSummaryDto(counts.All, counts.Open, counts.Unassigned, counts.Waiting, approvalsWaitingTooLong.Count, counts.AtRisk, counts.Overdue, counts.Reopened, counts.Resolved, reassignAsked);
+            ? new AllRequestsSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+            : new AllRequestsSummaryDto(counts.All, counts.Open, counts.Unassigned, counts.Waiting, approvalsWaitingTooLong.Count, counts.AtRisk, counts.Overdue, counts.Reopened, counts.Resolved, reassignAsked, requesterReplied);
     }
 }

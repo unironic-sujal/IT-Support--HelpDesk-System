@@ -460,7 +460,7 @@ public class AdminAssistantServiceTests
         rig.Host.Clock.Advance(TimeSpan.FromHours(2));
         var missed = Assert.Single(await rig.AttentionAsync(), item => item.Text.Contains("although the Requester answered", StringComparison.Ordinal));
         Assert.Equal("1 request is still on hold although the Requester answered more than 24 hours ago.", missed.Text);
-        Assert.Equal(("BlockedWaitingForApproval", "All Requests: on hold"), (missed.Link!.Query["status"], missed.Link.Label));
+        Assert.Equal(("RequesterReplied", "All Requests: Requester Replied"), (missed.Link!.Query["view"], missed.Link.Label));
     }
 
     [Fact]

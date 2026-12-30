@@ -77,7 +77,8 @@ public static partial class AdminAssistantRules
                 lines.AddRange(overview.Staff.Where(person => person.RequesterReplied > 0).OrderByDescending(person => person.RequesterReplied).Take(MostStaffListed).Select(person => $"- {person.Who}: {Number(person.RequesterReplied)} answered"));
             }
 
-            return Say(lines, [Link(AdminLinks.Requests, ("status", "BlockedWaitingForApproval"))]);
+            var onHold = Link(AdminLinks.Requests, ("status", "BlockedWaitingForApproval"));
+            return Say(lines, counts.RequesterReplied > 0 ? [Link(AdminLinks.Requests, ("view", "RequesterReplied")), onHold] : [onHold]);
         }
 
         if (Has("reopened", "reopen"))

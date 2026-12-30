@@ -96,7 +96,12 @@ public class AdminAssistantRulesTests
         Assert.StartsWith("1 request is waiting for the Requester's answer", turn.Answer);
         Assert.Contains("2 more are still on hold although the Requester has answered", turn.Answer);
         Assert.Contains("- [NAME_1]: 2 answered", turn.Answer);
-        Assert.DoesNotContain("although", Answer("which requests are waiting for a reply?").Answer);
+        Assert.Equal("RequesterReplied", turn.Links[0].Filters["view"]);
+        Assert.Equal("BlockedWaitingForApproval", turn.Links[1].Filters["status"]);
+
+        var none = Answer("which requests are waiting for a reply?");
+        Assert.DoesNotContain("although", none.Answer);
+        Assert.Equal("BlockedWaitingForApproval", Assert.Single(none.Links).Filters["status"]);
     }
 
     [Theory]

@@ -199,6 +199,9 @@ public enum AdminQuickView
 
     /// <summary>Its Assignee asked for it to be given to someone else, and no Admin has decided yet.</summary>
     ReassignAsked,
+
+    /// <summary>On hold for information although the Requester has answered, so its Assignee can go on.</summary>
+    RequesterReplied,
 }
 
 /// <summary>The filters only an Admin has (US-6.4 AC2), on top of the shared ones.</summary>
@@ -209,7 +212,7 @@ public sealed class AllRequestsQuery : RequestListQuery
     public int? AssigneeId { get; set; }
 }
 
-/// <summary>A row of the Admin's All Requests list.</summary>
+/// <summary>A row of the Admin's All Requests list. RequesterReplied: the request is on hold for information and the Requester has answered.</summary>
 public sealed record AllRequestItemDto(
     int Id,
     string Reference,
@@ -223,7 +226,8 @@ public sealed record AllRequestItemDto(
     string? AssigneeName,
     bool IsOverdue,
     DateTimeOffset CreatedAt,
-    bool ReassignAsked);
+    bool ReassignAsked,
+    bool RequesterReplied);
 
 /// <summary>The counts on the quick-view tabs. They ignore the other filters.</summary>
 public sealed record AllRequestsSummaryDto(
@@ -236,7 +240,8 @@ public sealed record AllRequestsSummaryDto(
     int Overdue,
     int Reopened,
     int Resolved,
-    int ReassignAsked);
+    int ReassignAsked,
+    int RequesterReplied);
 
 /// <summary>
 /// The numbers shown above the Assigned Requests list and on its quick views. They ignore the other filters. AtRisk leaves out the
