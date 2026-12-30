@@ -79,11 +79,12 @@ public static class AdminPictureLoader
             .FirstOrDefaultAsync(cancellationToken);
 
         var tooLong = await AdminQueue.ApprovalsWaitingTooLongAsync(db, settings, now, cancellationToken);
+        var reassignAsked = await db.ReassignAsks.CountAsync(ask => ask.Outcome == ReassignAskOutcome.Pending, cancellationToken);
         var counts = raw is null
             ? new AdminCounts(0, 0, 0, 0, 0, 0, 0, 0, 0, tooLong.Count, 0, 0, 0, 0, 0)
             : new AdminCounts(
                 raw.Open, raw.New, raw.InProgress, raw.Approval, raw.Information, raw.ThirdParty, raw.Unassigned, raw.Overdue, raw.AtRisk,
-                tooLong.Count, raw.ReopenedOpen, raw.CreatedToday, raw.ResolvedToday, raw.Created7, raw.Resolved7);
+                tooLong.Count, raw.ReopenedOpen, raw.CreatedToday, raw.ResolvedToday, raw.Created7, raw.Resolved7, reassignAsked);
 
         // Staff: every Assignee and every active Admin, with the work each holds.
         var people = await (
@@ -279,6 +280,11 @@ public static class AdminAttentionRules
         if (counts.ApprovalsTooLong > 0)
         {
             items.Add(new AdminAttentionItem("high", $"{Plural(counts.ApprovalsTooLong, "approval has", "approvals have")} waited longer than the reminder time.", Link(AdminLinks.Requests, ("view", "ApprovalWaitingTooLong"))));
+        }
+
+        if (counts.ReassignAsked > 0)
+        {
+            items.Add(new AdminAttentionItem("medium", $"{Plural(counts.ReassignAsked, "request has an Assignee who asks", "requests have an Assignee who asks")} for it to be given to someone else.", Link(AdminLinks.Requests, ("view", "ReassignAsked"))));
         }
 
         foreach (var person in picture.Staff.Where(person => person is { Role: "Assignee", Available: false } && person.Open > 0))

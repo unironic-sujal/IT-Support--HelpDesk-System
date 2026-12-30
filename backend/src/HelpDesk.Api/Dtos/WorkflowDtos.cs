@@ -30,6 +30,14 @@ public sealed record ChangePriorityDto(Priority Priority, string Reason, string?
 /// </summary>
 public sealed record AssignRequestDto(int AssigneeId, string? RowVersion, long? SuggestionInteractionId = null);
 
+/// <summary>Why an Assignee wants a request to go to someone else, or an Admin's answer when it stays where it is.</summary>
+public sealed record ReassignAskDto(string Reason, string? RowVersion);
+
+public sealed record WithdrawReassignAskDto(string? RowVersion);
+
+/// <summary>The question an Admin still has to decide. Only support staff get it.</summary>
+public sealed record PendingReassignAskDto(string AskedByName, string Reason, DateTimeOffset AskedAt);
+
 /// <summary>
 /// A comment. DraftInteractionId is sent only when a public reply was started from an AI draft, so the use of the draft can be
 /// counted. It never changes who can see the comment or what is saved.

@@ -38,6 +38,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<SlaWarning> SlaWarnings => Set<SlaWarning>();
 
+    public DbSet<ReassignAsk> ReassignAsks => Set<ReassignAsk>();
+
     public DbSet<RevokedToken> RevokedTokens => Set<RevokedToken>();
 
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();

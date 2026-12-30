@@ -330,6 +330,11 @@ public sealed class RequestService(
             .ApplyFilters(query)
             .ApplyQuickView(query.View, now, tooLong);
 
+        if (query.View == AdminQuickView.ReassignAsked)
+        {
+            all = all.Where(request => db.ReassignAsks.Any(ask => ask.RequestId == request.Id && ask.Outcome == ReassignAskOutcome.Pending));
+        }
+
         if (query.AssigneeId is { } assigneeId)
         {
             all = all.Where(request => request.AssigneeId == assigneeId);
@@ -352,7 +357,8 @@ public sealed class RequestService(
                 request.AssigneeId,
                 request.Assignee != null ? request.Assignee.FullName : null,
                 request.Status != RequestStatus.Resolved && request.SlaDueAt != null && request.SlaDueAt < now,
-                request.CreatedAt))
+                request.CreatedAt,
+                db.ReassignAsks.Any(ask => ask.RequestId == request.Id && ask.Outcome == ReassignAskOutcome.Pending)))
             .ToListAsync(cancellationToken);
 
         return new PagedResult<AllRequestItemDto>(items, query.Page, query.PageSize, totalCount);
@@ -378,6 +384,7 @@ public sealed class RequestService(
         return await db.RequestHistories
             .AsNoTracking()
             .Where(history => history.RequestId == id)
+            .VisibleTo(role)
             .OrderBy(history => history.CreatedAt)
             .ThenBy(history => history.Id)
             .Select(history => new HistoryEntryDto(
@@ -437,7 +444,14 @@ public sealed class RequestService(
         var canDecide = pendingApproverId is not null
             && userId != request.RequesterId
             && (role == Roles.Admin || pendingApproverId == userId);
-        var state = new RequestState(request.Status, request.HoldReason, request.ResolutionType, request.RequesterId, request.AssigneeId, request.Priority, isApprover, canDecide);
+        var reassignAsk = RequestPermissions.IsStaff(role)
+            ? await db.ReassignAsks
+                .AsNoTracking()
+                .Where(ask => ask.RequestId == request.Id && ask.Outcome == ReassignAskOutcome.Pending)
+                .Select(ask => new PendingReassignAskDto(ask.AskedBy!.FullName, ask.Reason, ask.AskedAt))
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
+        var state = new RequestState(request.Status, request.HoldReason, request.ResolutionType, request.RequesterId, request.AssigneeId, request.Priority, isApprover, canDecide, reassignAsk is not null);
         var actions = RequestPermissions.ActionsFor(state, userId, role);
         var priorityOptions = actions.Contains(RequestAction.ChangePriority)
             ? Enum.GetValues<Priority>()
@@ -497,7 +511,8 @@ public sealed class RequestService(
             assigneeOptions,
             rating,
             Convert.ToBase64String(request.RowVersion),
-            requesterReplied);
+            requesterReplied,
+            reassignAsk);
     }
 
     /// <summary>The pending approval of the request, or else the latest one that was decided.</summary>

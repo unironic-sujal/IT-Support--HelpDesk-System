@@ -181,6 +181,7 @@ public sealed class ApprovalDecisionService(
             if (decision == ApprovalDecision.Rejected)
             {
                 Reject(request, now, actorId, cleanReason!);
+                await ReassignAskService.ClosePendingAsync(db, request.Id, ReassignAskOutcome.RequestClosed, actorId, now, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
             }
             else if (pending.Kind == ApprovalKind.AssigneeHold)

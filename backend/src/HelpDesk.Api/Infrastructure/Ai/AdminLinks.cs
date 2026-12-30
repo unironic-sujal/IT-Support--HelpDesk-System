@@ -21,7 +21,7 @@ public static class AdminLinks
 
     public static readonly IReadOnlyList<string> Screens = [Dashboard, Requests, Request, Users, Catalogue, Audit, Routing, Approvals];
 
-    public static readonly IReadOnlyList<string> Views = ["Open", "Unassigned", "WaitingForApproval", "ApprovalWaitingTooLong", "AtRisk", "Overdue", "Reopened"];
+    public static readonly IReadOnlyList<string> Views = ["Open", "Unassigned", "WaitingForApproval", "ApprovalWaitingTooLong", "AtRisk", "Overdue", "Reopened", "ReassignAsked"];
 
     public static readonly IReadOnlyList<string> Statuses = ["New", "InProgress", "BlockedWaitingForApproval", "Resolved"];
 

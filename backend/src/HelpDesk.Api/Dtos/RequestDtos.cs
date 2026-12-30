@@ -60,7 +60,8 @@ public sealed record RequestDetailDto(
     IReadOnlyList<AssigneeOptionDto> AssigneeOptions,
     RatingDto? Rating,
     string RowVersion,
-    bool RequesterReplied);
+    bool RequesterReplied,
+    PendingReassignAskDto? ReassignAsk);
 
 /// <summary>
 /// The approval asked for a request: the pending one, or else the latest decided one. The AI summary is plain text
@@ -195,6 +196,9 @@ public enum AdminQuickView
 
     /// <summary>Waiting for an approval that has gone past the reminder time (US-15.1 AC2).</summary>
     ApprovalWaitingTooLong,
+
+    /// <summary>Its Assignee asked for it to be given to someone else, and no Admin has decided yet.</summary>
+    ReassignAsked,
 }
 
 /// <summary>The filters only an Admin has (US-6.4 AC2), on top of the shared ones.</summary>
@@ -218,7 +222,8 @@ public sealed record AllRequestItemDto(
     int? AssigneeId,
     string? AssigneeName,
     bool IsOverdue,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool ReassignAsked);
 
 /// <summary>The counts on the quick-view tabs. They ignore the other filters.</summary>
 public sealed record AllRequestsSummaryDto(
@@ -230,7 +235,8 @@ public sealed record AllRequestsSummaryDto(
     int AtRisk,
     int Overdue,
     int Reopened,
-    int Resolved);
+    int Resolved,
+    int ReassignAsked);
 
 /// <summary>
 /// The numbers shown above the Assigned Requests list and on its quick views. They ignore the other filters. AtRisk leaves out the

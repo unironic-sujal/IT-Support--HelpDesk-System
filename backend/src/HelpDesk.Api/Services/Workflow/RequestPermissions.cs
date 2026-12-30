@@ -12,7 +12,8 @@ public readonly record struct RequestState(
     int? AssigneeId,
     Priority Priority,
     bool IsApprover = false,
-    bool CanDecide = false);
+    bool CanDecide = false,
+    bool ReassignAsked = false);
 
 /// <summary>Visibility (404 outside it) and the actions a user may take inside it (permission matrix 4.4).</summary>
 public static class RequestPermissions
@@ -139,6 +140,17 @@ public static class RequestPermissions
         if (role == Roles.Admin && state.Status != RequestStatus.Resolved)
         {
             actions.Add(RequestAction.Assign);
+
+            if (state.ReassignAsked)
+            {
+                actions.Add(RequestAction.DeclineReassignAsk);
+            }
+        }
+
+        // The Assignee cannot give the request away (US-8.4), only ask an Admin to.
+        if (role == Roles.Assignee && state.AssigneeId == userId && state.Status != RequestStatus.Resolved)
+        {
+            actions.Add(state.ReassignAsked ? RequestAction.WithdrawReassignAsk : RequestAction.AskReassign);
         }
 
         return actions;

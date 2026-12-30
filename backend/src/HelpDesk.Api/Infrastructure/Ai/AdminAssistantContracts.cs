@@ -16,7 +16,8 @@ public sealed record AdminCounts(
     int CreatedToday,
     int ResolvedToday,
     int CreatedLast7Days,
-    int ResolvedLast7Days);
+    int ResolvedLast7Days,
+    int ReassignAsked = 0);
 
 /// <summary>
 /// One member of staff (an Assignee or an Admin) as the assistant sees them. Who is a placeholder such as <c>[NAME_2]</c>, never a real

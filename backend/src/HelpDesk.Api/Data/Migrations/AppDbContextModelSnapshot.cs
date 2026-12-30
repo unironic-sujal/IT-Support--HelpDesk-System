@@ -663,6 +663,56 @@ namespace HelpDesk.Api.Data.Migrations
                     b.ToTable("PasswordResetTokens", (string)null);
                 });
 
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.ReassignAsk", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("AskedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("AskedById")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("ClosedById")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Outcome")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("RequestId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AskedById");
+
+                    b.HasIndex("ClosedById");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ReassignAsks_OnePending")
+                        .HasFilter("[Outcome] = 0");
+
+                    b.ToTable("ReassignAsks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ReassignAsks_Closed", "([Outcome] = 0 AND [ClosedAt] IS NULL AND [ClosedById] IS NULL) OR ([Outcome] <> 0 AND [ClosedAt] IS NOT NULL AND [ClosedById] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ReassignAsks_Outcome", "[Outcome] BETWEEN 0 AND 4");
+                        });
+                });
+
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.ReplyReminder", b =>
                 {
                     b.Property<int>("RequestId")
@@ -1038,7 +1088,7 @@ namespace HelpDesk.Api.Data.Migrations
 
                     b.ToTable("RequestHistory", null, t =>
                         {
-                            t.HasCheckConstraint("CK_RequestHistory_EventType", "[EventType] BETWEEN 1 AND 13");
+                            t.HasCheckConstraint("CK_RequestHistory_EventType", "[EventType] BETWEEN 1 AND 16");
                         });
                 });
 
@@ -1619,6 +1669,32 @@ namespace HelpDesk.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.ReassignAsk", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "AskedBy")
+                        .WithMany()
+                        .HasForeignKey("AskedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "ClosedBy")
+                        .WithMany()
+                        .HasForeignKey("ClosedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HelpDesk.Api.Domain.Entities.Request", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AskedBy");
+
+                    b.Navigation("ClosedBy");
+
+                    b.Navigation("Request");
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.ReplyReminder", b =>
