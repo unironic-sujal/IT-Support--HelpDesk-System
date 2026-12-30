@@ -25,6 +25,7 @@ const row = (over: Partial<AllRequestItem>): AllRequestItem => ({
   isOverdue: false,
   createdAt: '2026-12-08T14:30:00Z',
   reassignAsked: false,
+  requesterReplied: false,
   ...over,
 });
 
@@ -40,7 +41,7 @@ const page: PagedResult<AllRequestItem> = {
   totalCount: 4,
 };
 
-async function render(reassignAsked = 0) {
+async function render(reassignAsked = 0, requesterReplied = 0) {
   const getAll = vi.fn<(filters: AllRequestsFilters) => unknown>(() => of(page));
   await TestBed.configureTestingModule({
     imports: [AllRequestsPage],
@@ -48,7 +49,7 @@ async function render(reassignAsked = 0) {
       provideRouter([]),
       {
         provide: RequestsService,
-        useValue: { getAll, getAllSummary: () => of({ all: 28, open: 20, unassigned: 1, waitingForApproval: 2, approvalWaitingTooLong: 1, atRisk: 3, overdue: 1, reopened: 0, resolved: 8, reassignAsked }) },
+        useValue: { getAll, getAllSummary: () => of({ all: 28, open: 20, unassigned: 1, waitingForApproval: 2, approvalWaitingTooLong: 1, atRisk: 3, overdue: 1, reopened: 0, resolved: 8, reassignAsked, requesterReplied }) },
       },
       { provide: CatalogService, useValue: { getSubCategoryFilterOptions: () => of([]) } },
       {
@@ -143,6 +144,32 @@ describe('AllRequestsPage', () => {
 
     expect(all(element, 'all-requests-tab-reassign-btn')[0].getAttribute('aria-selected')).toBe('true');
     expect(getAll.mock.calls[0][0].view).toBe('ReassignAsked');
+  });
+
+  it('shows the "Requester replied" tab only while an answer waits on a hold, lists those and marks them', async () => {
+    page.items[2].requesterReplied = true;
+    const { fixture, element, getAll } = await render(1, 2);
+    page.items[2].requesterReplied = false;
+
+    const tabs = Array.from(all(element, 'all-requests-tabs')[0].querySelectorAll('[role="tab"]')).map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim());
+    expect(tabs.slice(5)).toEqual(['Requester replied (2)', 'Reassign asked (1)']);
+    expect(all(element, 'all-requests-replied-text').map((item) => item.closest('tr')?.textContent)).toEqual([expect.stringContaining('IT-000003')]);
+
+    all(element, 'all-requests-tab-replied-btn')[0].click();
+    fixture.detectChanges();
+    expect(getAll).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'RequesterReplied', page: 1 }));
+    expect(all(element, 'all-requests-tab-replied-btn')[0].getAttribute('aria-selected')).toBe('true');
+
+    TestBed.resetTestingModule();
+    expect(all((await render()).element, 'all-requests-tab-replied-btn')).toHaveLength(0);
+  });
+
+  it('keeps the "Requester replied" tab, the assignee and the other filters of an address when no answer waits any more', async () => {
+    TestBed.overrideProvider(ActivatedRoute, { useValue: routeWith({ view: 'RequesterReplied', assigneeId: '5', priority: 'High' }) });
+    const { element, getAll } = await render();
+
+    expect(all(element, 'all-requests-tab-replied-btn')[0].getAttribute('aria-selected')).toBe('true');
+    expect(getAll.mock.calls[0][0]).toMatchObject({ view: 'RequesterReplied', assigneeId: 5, priority: 'High' });
   });
 
   it('shows a tab for a view the Dashboard links to, only while that view is selected', async () => {

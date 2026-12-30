@@ -97,6 +97,11 @@
                           · <span class="font-label text-label-md text-error" data-testid="all-requests-overdue-text">Overdue</span>
                         }
                       </span>
+                      @if (row.requesterReplied) {
+                        <span class="inline-flex items-center gap-1 font-label text-label-md text-on-warning-container" data-testid="all-requests-replied-text">
+                          <app-icon name="mail" [size]="14" /> Requester replied
+                        </span>
+                      }
                     </div>
                   </td>
                   <td class="table-td whitespace-nowrap"><app-priority-badge [priority]="row.priority" /></td>

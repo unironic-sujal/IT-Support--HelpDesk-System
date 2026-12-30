@@ -281,7 +281,8 @@ export type AdminQuickView =
   | 'AtRisk'
   | 'Overdue'
   | 'Reopened'
-  | 'ReassignAsked';
+  | 'ReassignAsked'
+  | 'RequesterReplied';
 
 /** The shared list filters plus the ones only an Admin has. */
 export interface AllRequestsFilters extends RequestListFilters {
@@ -330,6 +331,8 @@ export interface AllRequestItem {
   createdAt: string;
   /** Its Assignee asks for it to be given to someone else. */
   reassignAsked: boolean;
+  /** On hold for information, and the Requester has answered. */
+  requesterReplied: boolean;
 }
 
 export interface AllRequestsSummary {
@@ -343,6 +346,7 @@ export interface AllRequestsSummary {
   reopened: number;
   resolved: number;
   reassignAsked: number;
+  requesterReplied: number;
 }
 
 export interface AssignedSummary {

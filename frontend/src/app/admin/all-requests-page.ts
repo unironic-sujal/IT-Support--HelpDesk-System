@@ -50,8 +50,14 @@ const PRIMARY_TABS: QuickViewTab[] = [
   { view: 'Overdue', label: 'Overdue', count: (s) => s.overdue, testId: 'all-requests-tab-overdue-btn' },
 ];
 
-/** Assignees who ask an Admin to give their request to someone else. The tab shows while there are any, or while it is selected. */
-const REASSIGN_TAB: QuickViewTab = { view: 'ReassignAsked', label: 'Reassign asked', count: (s) => s.reassignAsked, testId: 'all-requests-tab-reassign-btn' };
+/**
+ * What somebody has to act on: requests on hold that the Requester has answered, and Assignees who ask for theirs to be given to someone
+ * else. Each tab shows while there are any, or while it is selected.
+ */
+const WHEN_ANY_TABS: QuickViewTab[] = [
+  { view: 'RequesterReplied', label: 'Requester replied', count: (s) => s.requesterReplied, testId: 'all-requests-tab-replied-btn' },
+  { view: 'ReassignAsked', label: 'Reassign asked', count: (s) => s.reassignAsked, testId: 'all-requests-tab-reassign-btn' },
+];
 
 /** Views the Dashboard links to. Their tab shows only while one of them is selected. */
 const EXTRA_TABS: QuickViewTab[] = [
@@ -85,8 +91,9 @@ export class AllRequestsPage {
   protected readonly assignees = signal<RoutingAssignee[]>([]);
   protected readonly tabs = computed(() => {
     const { view } = this.filters();
-    const asked = view === 'ReassignAsked' || (this.summary()?.reassignAsked ?? 0) > 0;
-    return [...PRIMARY_TABS, ...(asked ? [REASSIGN_TAB] : []), ...EXTRA_TABS.filter((tab) => tab.view === view)];
+    const counts = this.summary();
+    const whenAny = WHEN_ANY_TABS.filter((tab) => tab.view === view || (counts !== null && tab.count(counts) > 0));
+    return [...PRIMARY_TABS, ...whenAny, ...EXTRA_TABS.filter((tab) => tab.view === view)];
   });
 
   protected readonly filtered = computed(() => hasActiveAllFilters(this.filters()));

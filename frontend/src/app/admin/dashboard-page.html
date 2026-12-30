@@ -331,6 +331,22 @@
                 </a>
                 <a
                   routerLink="/admin/requests"
+                  [queryParams]="{ view: 'RequesterReplied' }"
+                  class="chip-link"
+                  [class]="
+                    data.counts.requesterReplied > 0
+                      ? 'border-warning bg-warning-container text-on-warning-container'
+                      : ''
+                  "
+                  data-testid="dashboard-replied-link"
+                >
+                  Requester replied
+                  <strong class="tabular-nums" data-testid="dashboard-replied-value-text">{{
+                    data.counts.requesterReplied
+                  }}</strong>
+                </a>
+                <a
+                  routerLink="/admin/requests"
                   [queryParams]="{ view: 'ReassignAsked' }"
                   class="chip-link"
                   [class]="
