@@ -240,7 +240,8 @@ public sealed record AllRequestsSummaryDto(
 
 /// <summary>
 /// The numbers shown above the Assigned Requests list and on its quick views. They ignore the other filters. AtRisk leaves out the
-/// overdue ones, as it does for an Admin. Resolved is of all time, as the Resolved view lists.
+/// overdue ones, as it does for an Admin. Resolved is of all time, as the Resolved view lists. IsAvailable and SubCategories (the names
+/// of the active ones this Assignee is linked to) say whether new requests come to them; only an Admin changes either (US-8.2).
 /// </summary>
 public sealed record AssignedSummaryDto(
     int Open,
@@ -252,7 +253,9 @@ public sealed record AssignedSummaryDto(
     int Total,
     int New,
     int InProgress,
-    int Resolved);
+    int Resolved,
+    bool IsAvailable,
+    IReadOnlyList<string> SubCategories);
 
 /// <summary>
 /// The numbers shown above the My Requests list. NeedsReply counts the requests that wait for the Requester's answer.

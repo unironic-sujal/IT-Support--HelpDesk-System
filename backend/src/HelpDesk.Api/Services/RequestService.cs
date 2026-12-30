@@ -277,6 +277,14 @@ public sealed class RequestService(
         var now = clock.GetUtcNow();
         var weekAgo = now.AddDays(-7);
 
+        var isAvailable = await db.Users.Where(user => user.Id == assigneeId).Select(user => user.IsAvailable).SingleAsync(cancellationToken);
+        var subCategories = await db.SubCategories
+            .Where(item => item.IsActive && db.AssigneeSubCategories.Any(link => link.AssigneeId == assigneeId && link.SubCategoryId == item.Id))
+            .OrderBy(item => item.SortOrder)
+            .ThenBy(item => item.Id)
+            .Select(item => item.Name)
+            .ToListAsync(cancellationToken);
+
         var counts = await db.Requests
             .AsNoTracking()
             .Where(request => request.AssigneeId == assigneeId)
@@ -296,7 +304,7 @@ public sealed class RequestService(
             .FirstOrDefaultAsync(cancellationToken);
         if (counts is null)
         {
-            return new AssignedSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            return new AssignedSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, isAvailable, subCategories);
         }
 
         // Counted on its own: the answer is in the comments, and the database cannot count over a subquery inside the group above.
@@ -316,7 +324,9 @@ public sealed class RequestService(
             counts.Total,
             counts.New,
             counts.InProgress,
-            counts.Resolved);
+            counts.Resolved,
+            isAvailable,
+            subCategories);
     }
 
     public async Task<PagedResult<AllRequestItemDto>> GetAllAsync(AllRequestsQuery query, CancellationToken cancellationToken)
