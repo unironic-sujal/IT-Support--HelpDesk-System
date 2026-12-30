@@ -345,6 +345,12 @@ public sealed class RequestService(
             all = all.Where(request => db.ReassignAsks.Any(ask => ask.RequestId == request.Id && ask.Outcome == ReassignAskOutcome.Pending));
         }
 
+        var replied = RequesterReplies.HasReplied(db);
+        if (query.View == AdminQuickView.RequesterReplied)
+        {
+            all = all.Where(replied);
+        }
+
         if (query.AssigneeId is { } assigneeId)
         {
             all = all.Where(request => request.AssigneeId == assigneeId);
@@ -368,10 +374,23 @@ public sealed class RequestService(
                 request.Assignee != null ? request.Assignee.FullName : null,
                 request.Status != RequestStatus.Resolved && request.SlaDueAt != null && request.SlaDueAt < now,
                 request.CreatedAt,
-                db.ReassignAsks.Any(ask => ask.RequestId == request.Id && ask.Outcome == ReassignAskOutcome.Pending)))
+                db.ReassignAsks.Any(ask => ask.RequestId == request.Id && ask.Outcome == ReassignAskOutcome.Pending),
+                false))
             .ToListAsync(cancellationToken);
 
-        return new PagedResult<AllRequestItemDto>(items, query.Page, query.PageSize, totalCount);
+        var ids = items.Select(item => item.Id).ToList();
+        var repliedIds = await db.Requests
+            .AsNoTracking()
+            .Where(request => ids.Contains(request.Id))
+            .Where(replied)
+            .Select(request => request.Id)
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<AllRequestItemDto>(
+            items.Select(item => item with { RequesterReplied = repliedIds.Contains(item.Id) }).ToList(),
+            query.Page,
+            query.PageSize,
+            totalCount);
     }
 
     public async Task<AllRequestsSummaryDto> GetAllSummaryAsync(CancellationToken cancellationToken)

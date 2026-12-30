@@ -65,7 +65,7 @@ public static partial class AiPrompt
             - references: the tokens of the requests your answer is about, with their square brackets, most important first, at most {AdminChecks.MaxReferences.ToString(CultureInfo.InvariantCulture)}. An answer that is not about particular requests has none.
             - links: up to {AdminLinks.MaxLinks.ToString(CultureInfo.InvariantCulture)} screens worth opening next, most useful first. Each is a screen, optional filters and, for a single request, its token. Only use screens and filters from this list, with the values shown:
             {filters}
-              Use dashboard for how things stand now, and trends for figures over days, satisfaction and the digest. createdFrom and createdTo are dates as yyyy-MM-dd.
+              Use dashboard for how things stand now, and trends for figures over days, satisfaction and the digest. The view RequesterReplied lists the requests still on hold although the Requester has answered; status BlockedWaitingForApproval lists every request on hold. createdFrom and createdTo are dates as yyyy-MM-dd.
               A link is for the Admin to click. Add one whenever the answer is about something they can look at or do on a screen. An answer without anything to open has none.
             - If asked to do something (resolve, assign, reassign, change a priority, unlock or deactivate a user, change a setting), say plainly that you can only read, and then say where it is done: the screen, the control and the steps, and add the link. Never offer to do it.
             - For a question about how something works, answer from the guide below and name the screen where it is done. Do not make up rules the guide does not have.

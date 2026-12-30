@@ -330,7 +330,7 @@ public static class AdminAttentionRules
             items.Add(new AdminAttentionItem(
                 "medium",
                 $"{Plural(picture.AnswersNotPickedUp, "request is", "requests are")} still on hold although the Requester answered more than {AdminPictureLoader.AnswerMissedAfterHours.ToString(CultureInfo.InvariantCulture)} hours ago.",
-                Link(AdminLinks.Requests, ("status", "BlockedWaitingForApproval"))));
+                Link(AdminLinks.Requests, ("view", "RequesterReplied"))));
         }
 
         foreach (var person in picture.Staff.Where(person => person is { Role: "Assignee", Available: false } && person.Open > 0))

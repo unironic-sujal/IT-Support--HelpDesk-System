@@ -124,7 +124,57 @@ public class AllRequestsTests
 
         var summary = await host.Requests.GetAllSummaryAsync(default);
 
-        Assert.Equal(new AllRequestsSummaryDto(3, 2, 1, 0, 0, 0, 1, 0, 1, 0), summary);
+        Assert.Equal(new AllRequestsSummaryDto(3, 2, 1, 0, 0, 0, 1, 0, 1, 0, 0), summary);
+    }
+
+    [Fact]
+    public async Task The_admin_finds_the_holds_a_requester_has_answered_in_their_own_view_with_a_count_and_a_mark()
+    {
+        var host = await CreateAsync();
+        var sams = await HeldAsync(host, Sam);
+        var nehas = await HeldAsync(host, Neha);
+        await HeldAsync(host, Sam);
+        Assert.Empty(await RepliedAsync(host));
+        Assert.Equal(0, (await host.Requests.GetAllSummaryAsync(default)).RequesterReplied);
+
+        await host.Comments.AddAsync(Ravi, Roles.Requester, sams, new AddCommentDto("It is a Dell WD19.", false), default);
+        await host.Comments.AddAsync(Ravi, Roles.Requester, nehas, new AddCommentDto("Second floor.", false), default);
+
+        Assert.Equal(new[] { sams, nehas }, await RepliedAsync(host));
+        Assert.Equal(2, (await host.Requests.GetAllSummaryAsync(default)).RequesterReplied);
+        var all = await host.Requests.GetAllAsync(new AllRequestsQuery(), default);
+        Assert.Equal(3, all.TotalCount);
+        Assert.Equal(new[] { sams, nehas }, all.Items.Where(item => item.RequesterReplied).Select(item => item.Id).Order());
+
+        // It narrows with the other filters and pages like every view.
+        Assert.Equal(new[] { nehas }, await RepliedAsync(host, query => query.AssigneeId = Neha));
+        Assert.Empty(await RepliedAsync(host, query => query.Priority = Priority.Critical));
+        Assert.Empty(await RepliedAsync(host, query => query.Status = RequestStatus.New));
+        var second = await host.Requests.GetAllAsync(new AllRequestsQuery { View = AdminQuickView.RequesterReplied, PageSize = 1, Page = 2, Sort = RequestSortField.Reference, Descending = false }, default);
+        Assert.Equal((2, nehas), (second.TotalCount, second.Items.Single().Id));
+
+        // Another question from support hands the turn back, and going on takes the other one off.
+        await host.Comments.AddAsync(Sam, Roles.Assignee, sams, new AddCommentDto("And the serial number?", false), default);
+        await host.StartAsync(nehas, Neha);
+        Assert.Empty(await RepliedAsync(host));
+        Assert.Equal(0, (await host.Requests.GetAllSummaryAsync(default)).RequesterReplied);
+    }
+
+    private static async Task<int> HeldAsync(WorkflowTestHost host, int assignee)
+    {
+        var id = await host.RaiseHardwareAsync(assignee);
+        await host.StartAsync(id, assignee);
+        await host.Workflow.ChangeStatusAsync(assignee, Roles.Assignee, id, new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, HoldReason.Information, "Which dock?", null), default);
+        return id;
+    }
+
+    private static async Task<int[]> RepliedAsync(WorkflowTestHost host, Action<AllRequestsQuery>? narrow = null)
+    {
+        var query = new AllRequestsQuery { View = AdminQuickView.RequesterReplied, PageSize = 50 };
+        narrow?.Invoke(query);
+        var page = await host.Requests.GetAllAsync(query, default);
+        Assert.All(page.Items, item => Assert.True(item.RequesterReplied));
+        return page.Items.Select(item => item.Id).Order().ToArray();
     }
 
     [Fact]
@@ -132,7 +182,7 @@ public class AllRequestsTests
     {
         var host = await CreateAsync();
 
-        Assert.Equal(new AllRequestsSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0), await host.Requests.GetAllSummaryAsync(default));
+        Assert.Equal(new AllRequestsSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), await host.Requests.GetAllSummaryAsync(default));
         Assert.Empty((await host.Requests.GetAllAsync(new AllRequestsQuery(), default)).Items);
     }
 
@@ -142,7 +192,7 @@ public class AllRequestsTests
         var sut = new AllRequestsQueryValidator();
 
         Assert.True(sut.Validate(new AllRequestsQuery { View = AdminQuickView.Overdue, AssigneeId = 3 }).IsValid);
-        Assert.False(sut.Validate(new AllRequestsQuery { View = (AdminQuickView)9 }).IsValid);
+        Assert.False(sut.Validate(new AllRequestsQuery { View = (AdminQuickView)99 }).IsValid);
         Assert.False(sut.Validate(new AllRequestsQuery { AssigneeId = 0 }).IsValid);
         Assert.False(sut.Validate(new AllRequestsQuery { PageSize = 7 }).IsValid);
     }
