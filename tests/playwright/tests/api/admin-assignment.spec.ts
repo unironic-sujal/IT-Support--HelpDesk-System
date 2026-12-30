@@ -84,6 +84,23 @@ test.describe('assignee routing', () => {
     expect(after.assignees.find((item) => item.id === sam.id)!.isAvailable).toBe(true);
   });
 
+  test('a part that is left out of a change stays as it is, and a change has to have one', async ({ request }) => {
+    const admin = bearer(await loginAs(request, users.admin, '10.94.3.2'));
+    const sam = (await getRouting(request, admin)).assignees.find((item) => item.fullName === 'Sam Assignee')!;
+    const save = (change: object) => request.put(`${apiUrl}/api/admin/routing`, { headers: admin, data: { assignees: [{ id: sam.id, ...change }] } });
+    const now = async () => (await getRouting(request, admin)).assignees.find((item) => item.id === sam.id)!;
+
+    try {
+      expect((await save({ isAvailable: false })).status()).toBe(200);
+      expect(await now()).toMatchObject({ isAvailable: false, subCategoryIds: sam.subCategoryIds });
+      expect((await save({ subCategoryIds: sam.subCategoryIds.slice(1) })).status()).toBe(200);
+      expect(await now()).toMatchObject({ isAvailable: false, subCategoryIds: sam.subCategoryIds.slice(1) });
+      expect((await save({})).status()).toBe(400);
+    } finally {
+      expect((await save({ isAvailable: true, subCategoryIds: sam.subCategoryIds })).status()).toBe(200);
+    }
+  });
+
   test('with nobody available a new request stays New and unassigned, the Admin is emailed, and the Admin assigns it', async ({ request }) => {
     const admin = bearer(await loginAs(request, users.admin, '10.94.4.1'));
     const requester = bearer(await loginAs(request, users.requester, '10.94.4.2'));

@@ -19,7 +19,9 @@ question, the Requester gets "Support needs your reply" (with the question) inst
 same line in the bell. They are sent in the background, so a mail problem is
 logged and never breaks the action. Open them in smtp4dev.
 Admins have an Assignee Routing screen (who handles which sub-category, who is available) and can assign or reassign
-a request from its page. An Assignee sees both at the top of their own queue, without being able to change them. Sprint 3 is complete. It added All Requests: every request in the system with quick views
+a request from its page. The screen lists the people, with search, filters and pages, below a summary of how many of them can take each
+sub-category. Availability is a menu in the row that saves at once and can be undone; what somebody handles is edited in a side panel,
+which warns when a sub-category would be left with nobody. Each save sends only that person and only what changed. An Assignee sees both at the top of their own queue, without being able to change them. Sprint 3 is complete. It added All Requests: every request in the system with quick views
 (Unassigned, Waiting for Approval, Overdue) and counts, filters for assignee, status, priority, sub-category and
 dates, and a shortcut to assign or reassign. A request that is still on hold although the Requester has answered carries the same
 "Requester replied" mark as in the Assignee's queue, and a "Requester replied" tab lists them all (it is there while there are any).
