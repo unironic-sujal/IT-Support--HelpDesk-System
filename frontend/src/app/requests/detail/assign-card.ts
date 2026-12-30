@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { finalize } from 'rxjs';
+import { Subscription, finalize } from 'rxjs';
 import { AssigneeSuggestions } from '../../core/api/ai.models';
 import { AiService } from '../../core/api/ai.service';
 import { toApiProblem } from '../../core/api/api-problem';
@@ -69,6 +69,8 @@ export class AssignCard {
     assigneeId: this.formBuilder.control<number | null>(null, Validators.required),
   });
 
+  private suggestionCall: Subscription | null = null;
+
   constructor() {
     this.ai
       .features()
@@ -89,7 +91,11 @@ export class AssignCard {
     // A suggestion is about one request at one moment: another request, or a change to this one, makes it stale.
     effect(() => {
       this.requestVersion();
-      untracked(() => this.clearSuggestion());
+      untracked(() => {
+        // So is an answer that is still on its way.
+        this.suggestionCall?.unsubscribe();
+        this.clearSuggestion();
+      });
     });
   }
 
@@ -108,7 +114,7 @@ export class AssignCard {
 
     this.clearSuggestion();
     this.suggesting.set(true);
-    this.ai
+    this.suggestionCall = this.ai
       .assigneeSuggestions(this.request().id)
       .pipe(
         takeUntilDestroyed(this.destroyRef),

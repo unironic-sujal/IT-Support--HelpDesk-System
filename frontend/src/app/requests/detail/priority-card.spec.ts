@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AiFeatures, PrioritySuggestion } from '../../core/api/ai.models';
 import { AiService } from '../../core/api/ai.service';
@@ -268,6 +268,19 @@ describe('PriorityCard suggestion', () => {
       reason: 'Needs it today.',
       rowVersion: 'AAAAAAAAB9E=',
     });
+  });
+
+  it('drops a suggestion that arrives after the request has changed', async () => {
+    const pending = new Subject<PrioritySuggestion>();
+    const { byId, fixture, settle } = setup({ suggestion: () => pending });
+    byId('priority-suggest-btn')!.click();
+    fixture.componentRef.setInput('request', { ...request, rowVersion: 'AAAAAAAAB9F=' });
+    await settle();
+    pending.next(suggestion());
+    await settle();
+
+    expect(byId('priority-suggestion')).toBeNull();
+    expect((byId('priority-suggest-btn') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('forgets the suggestion after a save and when the request changes', async () => {

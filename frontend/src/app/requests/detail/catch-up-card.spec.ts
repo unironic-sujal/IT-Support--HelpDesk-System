@@ -103,6 +103,30 @@ describe('CatchUpCard', () => {
     expect(byId('catch-up-summary')).toBeNull();
   });
 
+  it('is thrown away when the request itself changes, such as its status', async () => {
+    const { fixture, byId, ask, settle } = setup();
+    await ask();
+
+    fixture.componentRef.setInput('version', 'AAAAAAAAB9I=');
+    await settle();
+    expect(byId('catch-up-summary')).toBeNull();
+  });
+
+  it('drops an answer that arrives after the conversation has moved on', async () => {
+    const pending = new Subject<CatchUpSummary>();
+    const { fixture, byId, settle } = setup(() => pending);
+    byId('catch-up-btn')!.click();
+    await settle();
+
+    fixture.componentRef.setInput('messageCount', 6);
+    await settle();
+    pending.next(summary());
+    await settle();
+
+    expect(byId('catch-up-summary')).toBeNull();
+    expect(byId('catch-up-btn')!.hasAttribute('disabled')).toBe(false);
+  });
+
   it('cannot be asked twice while it is working', async () => {
     const pending = new Subject<CatchUpSummary>();
     const { byId, call, settle } = setup(() => pending);

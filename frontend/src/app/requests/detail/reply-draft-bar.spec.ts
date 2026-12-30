@@ -112,6 +112,39 @@ describe('ReplyDraftBar', () => {
     expect(drafted).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves the draft out when the person started to write in the meantime', async () => {
+    const pending = new Subject<ReplyDraft>();
+    const { fixture, drafted, byId, open, settle } = setup({ reply: () => pending });
+    await open();
+    byId('reply-draft-write-btn')!.click();
+    fixture.componentRef.setInput('blocked', true);
+    await settle();
+
+    pending.next(draft());
+    pending.complete();
+    await settle();
+
+    expect(drafted).not.toHaveBeenCalled();
+    expect(byId('reply-draft-note-text')!.textContent).toContain('You started to write');
+  });
+
+  it('starts over when another request is shown', async () => {
+    const pending = new Subject<ReplyDraft>();
+    const { fixture, drafted, byId, open, hint, settle } = setup({ reply: () => pending });
+    await open();
+    await hint('ask them to restart');
+    byId('reply-draft-write-btn')!.click();
+    fixture.componentRef.setInput('requestId', 13);
+    await settle();
+    pending.next(draft());
+    await settle();
+
+    expect(drafted).not.toHaveBeenCalled();
+    expect(byId('reply-draft-panel')).toBeNull();
+    await open();
+    expect((byId('reply-draft-hint-input') as HTMLInputElement).value).toBe('');
+  });
+
   it.each([
     [429, 'many times'],
     [404, 'not available'],

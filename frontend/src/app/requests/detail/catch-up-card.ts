@@ -10,7 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { finalize } from 'rxjs';
+import { Subscription, finalize } from 'rxjs';
 import { CatchUpSummary } from '../../core/api/ai.models';
 import { AiService } from '../../core/api/ai.service';
 import { toApiProblem } from '../../core/api/api-problem';
@@ -18,7 +18,8 @@ import { Icon } from '../../shared/ui/icon';
 
 /**
  * "Catch me up" for staff: a few plain lines on what a long conversation says. It asks only when pressed, shows where the
- * wording came from, and is thrown away as soon as the conversation changes, so it never describes a thread that moved on.
+ * wording came from, and is thrown away as soon as the conversation or the request changes (it also says whose turn it is), so it
+ * never describes a thread that moved on.
  */
 @Component({
   selector: 'app-catch-up',
@@ -96,6 +97,8 @@ export class CatchUpCard {
   readonly requestId = input.required<number>();
   /** How many messages the conversation has now. A change means the summary is out of date. */
   readonly messageCount = input.required<number>();
+  /** The version of the request. A change of status or Assignee makes the summary out of date too. */
+  readonly version = input<string>('');
 
   protected readonly busy = signal(false);
   protected readonly summary = signal<CatchUpSummary | null>(null);
@@ -106,11 +109,18 @@ export class CatchUpCard {
     return `Based on ${count === 1 ? 'the message' : `the last ${count} messages`}`;
   });
 
+  private call: Subscription | null = null;
+
   constructor() {
     effect(() => {
       this.requestId();
       this.messageCount();
-      untracked(() => this.dismiss());
+      this.version();
+      untracked(() => {
+        // An answer still on its way is about the conversation as it was.
+        this.call?.unsubscribe();
+        this.dismiss();
+      });
     });
   }
 
@@ -121,7 +131,7 @@ export class CatchUpCard {
 
     this.dismiss();
     this.busy.set(true);
-    this.ai
+    this.call = this.ai
       .catchUp(this.requestId())
       .pipe(
         takeUntilDestroyed(this.destroyRef),

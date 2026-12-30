@@ -18,6 +18,14 @@
       {{ message }}
     </p>
   }
+  @if (request().reassignAsk; as ask) {
+    <p
+      class="break-words rounded-sm bg-info-container px-gutter-md py-gutter-sm font-body text-body-sm text-on-info-container"
+      data-testid="assign-reassign-ask-text"
+    >
+      {{ ask.askedByName }} asks for someone else to take it: “{{ ask.reason }}”
+    </p>
+  }
   @if (suggestionsOn()) {
     <div class="flex flex-col gap-gutter-sm" data-testid="assign-suggestion-area">
       <button
@@ -33,8 +41,7 @@
             ? 'Looking at the workload...'
             : suggestion()
               ? 'Suggest again'
-              : 'Suggest an
-      assignee'
+              : 'Suggest an assignee'
         }}
       </button>
 
@@ -142,6 +149,13 @@
                         @if (!row.linkedToSubCategory) {
                           <span class="font-label text-label-md text-on-surface-variant"
                             >Not linked</span
+                          >
+                        }
+                        @if (row.handedBack) {
+                          <span
+                            class="font-label text-label-md text-on-surface-variant"
+                            data-testid="assign-suggestion-row-handed-back-text"
+                            >Asked to hand it over</span
                           >
                         }
                       </div>
