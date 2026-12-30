@@ -18,7 +18,7 @@ public interface IRequestService
 
     Task<MyRequestsSummaryDto> GetMineSummaryAsync(int requesterId, CancellationToken cancellationToken);
 
-    Task<PagedResult<AssignedRequestItemDto>> GetAssignedAsync(int assigneeId, RequestListQuery query, CancellationToken cancellationToken);
+    Task<PagedResult<AssignedRequestItemDto>> GetAssignedAsync(int assigneeId, AssignedRequestsQuery query, CancellationToken cancellationToken);
 
     Task<AssignedSummaryDto> GetAssignedSummaryAsync(int assigneeId, CancellationToken cancellationToken);
 
@@ -106,6 +106,7 @@ public sealed class RequestService(
 
     public async Task<PagedResult<RequestListItemDto>> GetMineAsync(int requesterId, MyRequestsQuery query, CancellationToken cancellationToken)
     {
+        var awaited = RequesterReplies.IsAwaited(db);
         var mine = db.Requests
             .AsNoTracking()
             .Where(request => request.RequesterId == requesterId)
@@ -116,7 +117,7 @@ public sealed class RequestService(
         }
         if (query.NeedsReply)
         {
-            mine = mine.Where(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Information);
+            mine = mine.Where(awaited);
         }
         var totalCount = await mine.CountAsync(cancellationToken);
 
@@ -134,10 +135,23 @@ public sealed class RequestService(
                 request.HoldReason,
                 request.AssetTag,
                 request.Assignee != null ? request.Assignee.FullName : null,
-                request.CreatedAt))
+                request.CreatedAt,
+                false))
             .ToListAsync(cancellationToken);
 
-        return new PagedResult<RequestListItemDto>(items, query.Page, query.PageSize, totalCount);
+        var ids = items.Select(item => item.Id).ToList();
+        var awaitedIds = await db.Requests
+            .AsNoTracking()
+            .Where(request => ids.Contains(request.Id))
+            .Where(awaited)
+            .Select(request => request.Id)
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<RequestListItemDto>(
+            items.Select(item => item with { NeedsReply = awaitedIds.Contains(item.Id) }).ToList(),
+            query.Page,
+            query.PageSize,
+            totalCount);
     }
 
     public async Task<MyRequestsSummaryDto> GetMineSummaryAsync(int requesterId, CancellationToken cancellationToken)
@@ -153,7 +167,6 @@ public sealed class RequestService(
                 Active = group.Count(request => request.Status != RequestStatus.Resolved),
                 Waiting = group.Count(request => request.Status == RequestStatus.BlockedWaitingForApproval),
                 Resolved = group.Count(request => request.Status == RequestStatus.Resolved && request.ResolvedAt >= since),
-                NeedsReply = group.Count(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Information),
                 Total = group.Count(),
                 New = group.Count(request => request.Status == RequestStatus.New),
                 InProgress = group.Count(request => request.Status == RequestStatus.InProgress),
@@ -161,26 +174,42 @@ public sealed class RequestService(
             })
             .FirstOrDefaultAsync(cancellationToken);
 
-        return counts is null
-            ? new MyRequestsSummaryDto(0, 0, 0, 0, 0, 0, 0, 0)
-            : new MyRequestsSummaryDto(counts.Active, counts.Waiting, counts.Resolved, counts.NeedsReply, counts.Total, counts.New, counts.InProgress, counts.ResolvedEver);
+        if (counts is null)
+        {
+            return new MyRequestsSummaryDto(0, 0, 0, 0, 0, 0, 0, 0);
+        }
+
+        // Counted on its own, like the answered requests of an Assignee: the answer is in the comments.
+        var needsReply = await db.Requests
+            .AsNoTracking()
+            .Where(request => request.RequesterId == requesterId)
+            .Where(RequesterReplies.IsAwaited(db))
+            .CountAsync(cancellationToken);
+
+        return new MyRequestsSummaryDto(counts.Active, counts.Waiting, counts.Resolved, needsReply, counts.Total, counts.New, counts.InProgress, counts.ResolvedEver);
     }
 
-    public async Task<PagedResult<AssignedRequestItemDto>> GetAssignedAsync(int assigneeId, RequestListQuery query, CancellationToken cancellationToken)
+    public async Task<PagedResult<AssignedRequestItemDto>> GetAssignedAsync(int assigneeId, AssignedRequestsQuery query, CancellationToken cancellationToken)
     {
-        // With no status chosen the queue shows open work only. Resolved requests are one filter away.
+        var now = clock.GetUtcNow();
+        var replied = RequesterReplies.HasReplied(db);
         var mine = db.Requests
             .AsNoTracking()
             .Where(request => request.AssigneeId == assigneeId)
             .ApplyFilters(query);
-        if (query.Status is null)
+        mine = query.View switch
         {
-            mine = mine.Where(request => request.Status != RequestStatus.Resolved);
-        }
+            // With no status chosen the queue shows open work only. Resolved requests are one filter away.
+            AssignedQuickView.Open when query.Status is null => mine.ApplyQuickView(AdminQuickView.Open, now),
+            AssignedQuickView.RequesterReplied => mine.Where(replied),
+            AssignedQuickView.AtRisk => mine.ApplyQuickView(AdminQuickView.AtRisk, now),
+            AssignedQuickView.Overdue => mine.ApplyQuickView(AdminQuickView.Overdue, now),
+            _ => mine,
+        };
 
         var totalCount = await mine.CountAsync(cancellationToken);
         var rows = await mine
-            .ApplySort(query)
+            .ApplyQueueSort(query, replied)
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
             .Select(request => new
@@ -201,7 +230,14 @@ public sealed class RequestService(
             })
             .ToListAsync(cancellationToken);
 
-        var now = clock.GetUtcNow();
+        var ids = rows.Select(row => row.Id).ToList();
+        var repliedIds = await db.Requests
+            .AsNoTracking()
+            .Where(request => ids.Contains(request.Id))
+            .Where(replied)
+            .Select(request => request.Id)
+            .ToListAsync(cancellationToken);
+
         var atRiskPercent = settings.GetInt(SettingKeys.SlaAtRiskPercent);
         var items = rows
             .Select(row =>
@@ -228,7 +264,8 @@ public sealed class RequestService(
                     row.Status,
                     row.HoldReason,
                     new SlaDto(sla.State, sla.DueAt, sla.TargetMinutes, sla.UsedMinutes, sla.RemainingMinutes),
-                    row.CreatedAt);
+                    row.CreatedAt,
+                    repliedIds.Contains(row.Id));
             })
             .ToList();
 
@@ -247,15 +284,39 @@ public sealed class RequestService(
             .Select(group => new
             {
                 Open = group.Count(request => request.Status != RequestStatus.Resolved),
-                AtRisk = group.Count(request => request.SlaAtRiskAt != null && request.SlaAtRiskAt <= now),
+                AtRisk = group.Count(request => request.Status != RequestStatus.Resolved && request.SlaAtRiskAt != null && request.SlaAtRiskAt <= now && request.SlaDueAt != null && request.SlaDueAt >= now),
                 OnHold = group.Count(request => request.Status == RequestStatus.BlockedWaitingForApproval),
-                Resolved = group.Count(request => request.Status == RequestStatus.Resolved && request.ResolvedAt >= weekAgo),
+                ResolvedThisWeek = group.Count(request => request.Status == RequestStatus.Resolved && request.ResolvedAt >= weekAgo),
+                Overdue = group.Count(request => request.Status != RequestStatus.Resolved && request.SlaDueAt != null && request.SlaDueAt < now),
+                Total = group.Count(),
+                New = group.Count(request => request.Status == RequestStatus.New),
+                InProgress = group.Count(request => request.Status == RequestStatus.InProgress),
+                Resolved = group.Count(request => request.Status == RequestStatus.Resolved),
             })
             .FirstOrDefaultAsync(cancellationToken);
+        if (counts is null)
+        {
+            return new AssignedSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
 
-        return counts is null
-            ? new AssignedSummaryDto(0, 0, 0, 0)
-            : new AssignedSummaryDto(counts.Open, counts.AtRisk, counts.OnHold, counts.Resolved);
+        // Counted on its own: the answer is in the comments, and the database cannot count over a subquery inside the group above.
+        var replied = await db.Requests
+            .AsNoTracking()
+            .Where(request => request.AssigneeId == assigneeId)
+            .Where(RequesterReplies.HasReplied(db))
+            .CountAsync(cancellationToken);
+
+        return new AssignedSummaryDto(
+            counts.Open,
+            counts.AtRisk,
+            counts.OnHold,
+            counts.ResolvedThisWeek,
+            counts.Overdue,
+            replied,
+            counts.Total,
+            counts.New,
+            counts.InProgress,
+            counts.Resolved);
     }
 
     public async Task<PagedResult<AllRequestItemDto>> GetAllAsync(AllRequestsQuery query, CancellationToken cancellationToken)
@@ -399,6 +460,11 @@ public sealed class RequestService(
                 .FirstOrDefaultAsync(cancellationToken)
             : null;
 
+        var requesterReplied = await db.Requests
+            .AsNoTracking()
+            .Where(item => item.Id == request.Id)
+            .AnyAsync(RequesterReplies.HasReplied(db), cancellationToken);
+
         return new RequestDetailDto(
             request.Id,
             request.Reference,
@@ -430,7 +496,8 @@ public sealed class RequestService(
             priorityOptions,
             assigneeOptions,
             rating,
-            Convert.ToBase64String(request.RowVersion));
+            Convert.ToBase64String(request.RowVersion),
+            requesterReplied);
     }
 
     /// <summary>The pending approval of the request, or else the latest one that was decided.</summary>

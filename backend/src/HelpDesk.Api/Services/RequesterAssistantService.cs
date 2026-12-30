@@ -156,7 +156,8 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
             var unread = thread.Skip(thread.FindLastIndex(comment => comment.AuthorId == actorId) + 1).Where(comment => comment.AuthorId != actorId).ToList();
             var sla = SlaCalculator.Evaluate(request, now, atRiskPercent);
             var minutes = sla.State is SlaState.Paused ? (int?)null : sla.RemainingMinutes;
-            var needsMe = request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Information;
+            // Support waits for the person only until they answer (the rule of RequesterReplies, on the messages already loaded).
+            var needsMe = request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Information && thread.LastOrDefault()?.AuthorId != actorId;
             var lastSupport = thread.LastOrDefault(comment => comment.AuthorId != actorId)?.CreatedAt ?? request.UpdatedAt;
             var approval = approvals.Where(item => item.RequestId == request.Id).OrderByDescending(item => item.RequestedAt).FirstOrDefault();
             var attention = RequesterAttention.Score(new RequesterAttentionInput(
@@ -209,7 +210,7 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
                 AssistantService.Local(request.CreatedAt, offset),
                 AssistantService.Local(row.Thread.LastOrDefault()?.CreatedAt is { } lastWrite && lastWrite > request.UpdatedAt ? lastWrite : request.UpdatedAt, offset),
                 request.Assignee is null ? null : session.Redact(request.Assignee.FullName, 100),
-                WaitingOn(request, row.Approval is null ? null : (session.Redact(row.Approval.ApproverName, 100), row.Approval.ApproverType, row.Approval.RequestedAt), offset),
+                WaitingOn(request, row.NeedsMe, row.Approval is null ? null : (session.Redact(row.Approval.ApproverName, 100), row.Approval.ApproverType, row.Approval.RequestedAt), offset),
                 row.NeedsMe,
                 request.SubCategory.IsOutage,
                 request.ReopenCount,
@@ -254,7 +255,7 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
             rows.Count(row => row.Request.Status == RequestStatus.InProgress),
             rows.Count(row => row.Request.Status == RequestStatus.BlockedWaitingForApproval && row.Request.HoldReason == HoldReason.Approval),
             rows.Count(row => row.NeedsMe),
-            rows.Count(row => row.Request.Status == RequestStatus.BlockedWaitingForApproval && row.Request.HoldReason == HoldReason.ThirdParty),
+            rows.Count(row => row.Request.Status == RequestStatus.BlockedWaitingForApproval && row.Request.HoldReason != HoldReason.Approval && !row.NeedsMe),
             rows.Count(row => row.Sla.State == SlaState.Overdue),
             rows.Count(row => row.Sla.State == SlaState.AtRisk),
             rows.Count(row => row.Unread.Count > 0),
@@ -476,12 +477,12 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
         return (workspace, threads);
     }
 
-    private static string? WaitingOn(Request request, (string Name, ApproverType Type, DateTimeOffset Since)? approval, TimeSpan offset) => request.Status switch
+    private static string? WaitingOn(Request request, bool needsMe, (string Name, ApproverType Type, DateTimeOffset Since)? approval, TimeSpan offset) => request.Status switch
     {
         RequestStatus.BlockedWaitingForApproval when request.HoldReason == HoldReason.Approval => approval is { } pending
             ? $"an approval from {pending.Name} ({(pending.Type == ApproverType.ReportingManager ? "your reporting manager" : "an Admin")}) since {AssistantService.Local(pending.Since, offset)}"
             : "an approval",
-        RequestStatus.BlockedWaitingForApproval when request.HoldReason == HoldReason.Information => "your information",
+        RequestStatus.BlockedWaitingForApproval when request.HoldReason == HoldReason.Information => needsMe ? "your information" : "support to read your answer",
         RequestStatus.BlockedWaitingForApproval => "a third party",
         _ => null,
     };

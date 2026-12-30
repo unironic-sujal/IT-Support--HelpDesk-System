@@ -71,7 +71,7 @@ public sealed class RequestsController(
     [HttpGet("assigned")]
     [Authorize(Roles = Roles.Assignee)]
     [ProducesResponseType<PagedResult<AssignedRequestItemDto>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResult<AssignedRequestItemDto>>> GetAssigned([FromQuery] RequestListQuery query, CancellationToken cancellationToken) =>
+    public async Task<ActionResult<PagedResult<AssignedRequestItemDto>>> GetAssigned([FromQuery] AssignedRequestsQuery query, CancellationToken cancellationToken) =>
         Ok(await requests.GetAssignedAsync(currentUser.Id, query, cancellationToken));
 
     [HttpGet("assigned/summary")]

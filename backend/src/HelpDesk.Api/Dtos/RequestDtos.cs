@@ -14,6 +14,7 @@ public sealed record CreateRequestDto(
     string? VpnReason = null,
     long? AssistantInteractionId = null);
 
+/// <summary>A row of the My Requests list. NeedsReply: support asked a question and the Requester has not answered it yet.</summary>
 public sealed record RequestListItemDto(
     int Id,
     string Reference,
@@ -24,7 +25,8 @@ public sealed record RequestListItemDto(
     HoldReason? HoldReason,
     string? AssetTag,
     string? AssigneeName,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool NeedsReply);
 
 public sealed record RequestDetailDto(
     int Id,
@@ -57,7 +59,8 @@ public sealed record RequestDetailDto(
     IReadOnlyList<PriorityOptionDto> PriorityOptions,
     IReadOnlyList<AssigneeOptionDto> AssigneeOptions,
     RatingDto? Rating,
-    string RowVersion);
+    string RowVersion,
+    bool RequesterReplied);
 
 /// <summary>
 /// The approval asked for a request: the pending one, or else the latest decided one. The AI summary is plain text
@@ -128,7 +131,7 @@ public sealed record HistoryEntryDto(
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
 
-/// <summary>A row of the Assigned Requests list.</summary>
+/// <summary>A row of the Assigned Requests list. RequesterReplied: the request is on hold for information and the Requester has answered.</summary>
 public sealed record AssignedRequestItemDto(
     int Id,
     string Reference,
@@ -139,7 +142,33 @@ public sealed record AssignedRequestItemDto(
     RequestStatus Status,
     HoldReason? HoldReason,
     SlaDto Sla,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool RequesterReplied);
+
+/// <summary>The quick views of the Assigned Requests list. A status chosen as well narrows the view further.</summary>
+public enum AssignedQuickView
+{
+    /// <summary>Everything not resolved yet. A chosen status replaces it, so Resolved can still be listed.</summary>
+    Open,
+
+    /// <summary>Every request, the resolved ones included.</summary>
+    All,
+
+    /// <summary>On hold for information, and the Requester has answered: the work can go on.</summary>
+    RequesterReplied,
+
+    /// <summary>Open requests that used 80% of their SLA target but are not overdue yet.</summary>
+    AtRisk,
+
+    /// <summary>Open requests whose SLA target has passed.</summary>
+    Overdue,
+}
+
+/// <summary>The filters of the Assigned Requests list: the shared ones and the quick view.</summary>
+public sealed class AssignedRequestsQuery : RequestListQuery
+{
+    public AssignedQuickView View { get; set; } = AssignedQuickView.Open;
+}
 
 /// <summary>The quick views of the Admin's All Requests list (US-6.3).</summary>
 public enum AdminQuickView
@@ -203,8 +232,21 @@ public sealed record AllRequestsSummaryDto(
     int Reopened,
     int Resolved);
 
-/// <summary>The numbers shown above the Assigned Requests list.</summary>
-public sealed record AssignedSummaryDto(int Open, int AtRisk, int OnHold, int ResolvedThisWeek);
+/// <summary>
+/// The numbers shown above the Assigned Requests list and on its quick views. They ignore the other filters. AtRisk leaves out the
+/// overdue ones, as it does for an Admin. Resolved is of all time, as the Resolved view lists.
+/// </summary>
+public sealed record AssignedSummaryDto(
+    int Open,
+    int AtRisk,
+    int OnHold,
+    int ResolvedThisWeek,
+    int Overdue,
+    int RequesterReplied,
+    int Total,
+    int New,
+    int InProgress,
+    int Resolved);
 
 /// <summary>
 /// The numbers shown above the My Requests list. NeedsReply counts the requests that wait for the Requester's answer.
@@ -226,7 +268,7 @@ public sealed class MyRequestsQuery : RequestListQuery
     /// <summary>Every status except Resolved: the requests still being worked on.</summary>
     public bool Open { get; set; }
 
-    /// <summary>Blocked / Waiting with the reason Information: support asked a question and waits for the answer.</summary>
+    /// <summary>On hold for information and not answered yet: support asked a question and waits for the answer.</summary>
     public bool NeedsReply { get; set; }
 }
 

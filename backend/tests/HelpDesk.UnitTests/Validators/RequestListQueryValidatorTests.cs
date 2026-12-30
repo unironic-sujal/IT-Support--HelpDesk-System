@@ -71,6 +71,16 @@ public class RequestListQueryValidatorTests
     }
 
     [Fact]
+    public void The_assigned_requests_query_follows_the_shared_rules_and_checks_the_view()
+    {
+        var assigned = new AssignedRequestsQueryValidator();
+
+        Assert.True(assigned.Validate(new AssignedRequestsQuery { View = AssignedQuickView.RequesterReplied, PageSize = 25 }).IsValid);
+        Assert.False(assigned.Validate(new AssignedRequestsQuery { View = (AssignedQuickView)9 }).IsValid);
+        Assert.False(assigned.Validate(new AssignedRequestsQuery { PageSize = 7 }).IsValid);
+    }
+
+    [Fact]
     public void Search_text_longer_than_100_characters_is_refused()
     {
         var result = sut.Validate(new RequestListQuery { Search = new string('a', 101) });
