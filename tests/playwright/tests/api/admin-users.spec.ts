@@ -280,7 +280,7 @@ test.describe('Admin user management', () => {
     for (let attempt = 0; attempt < 5; attempt++) {
       await login(request, email, 'Wrong_Pass_1!', '10.102.8.1');
     }
-    expect((await login(request, email, password, '10.102.8.2')).status()).toBe(403);
+    expect((await login(request, email, password, '10.102.8.2')).status()).toBe(401);
 
     const locked = (await (await request.get(`${base}/${user.id}`, { headers: admin })).json()) as UserView;
     expect(locked).toMatchObject({ isLocked: true, failedAttempts: 5, maxFailedAttempts: 5 });

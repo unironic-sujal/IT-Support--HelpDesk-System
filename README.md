@@ -356,12 +356,19 @@ file because the CSP allows no inline script. `theme.spec.ts` fails when text on
   creating a person) and a temporary password (an Admin setting one) are only for the first sign-in: until the person
   chooses their own with `POST /api/auth/change-password`, the API answers 403 with the code `password_change_required` on
   everything except reading who they are, choosing the password and signing out. The change asks for the current
-  password, and a wrong one counts toward the lockout like a wrong sign-in (5 failures lock the account for 15 minutes; an
-  Admin can unlock it earlier). The audit log records that a person chose a password, never the password. Every token
+  password, and a wrong one counts toward the lockout like a wrong sign-in (5 failures lock the account for 15 minutes). The audit log
+  records that a person chose a password, never the password. Every token
   carries the account's security stamp and its own id, and both are checked against the database on every request: a new
   password (chosen by the person or set by an Admin), a deactivation and a role change end the open sessions at once, and
   `POST /api/auth/logout` ends that one token (its id is kept only until the token would have expired anyway). The seeded
   demo accounts are not asked to choose a password, so the demo and the tests can sign in as they are.
+- **Locked accounts.** Every sign-in that fails gets the same 401 with the same words: a wrong password, an address without an
+  account, an inactive account and a locked one, also when the password is right. The time an answer takes
+  does not tell them apart either: the three that skip the password check do the same hashing work, and none is answered before 300 ms.
+  The sign-in page does not mention locking. The owner is
+  told by one email per lock instead: when it happened, that it ends by itself, how to reset the password (which unlocks the account at
+  once) and to tell IT support if it was not them. An Admin sees who is locked on the Users screen and can unlock them. Someone who is
+  already signed in and types their current password wrongly is told plainly that the account is locked.
 - **Forgotten passwords.** `POST /api/auth/forgot-password` takes an email address and always answers 202, whether or not an
   active account has that address, so it cannot be used to find out who has one; only an active account is emailed. The
   email holds a link, `{Notifications__PublicBaseUrl}/reset-password#token=...`, with the token after the `#` so that it

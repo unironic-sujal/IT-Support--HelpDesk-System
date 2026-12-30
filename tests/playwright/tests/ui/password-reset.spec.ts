@@ -1,6 +1,6 @@
 import { APIRequestContext, Page, expect, test } from '@playwright/test';
 import { bearer, loginAs } from '../support/api';
-import { apiUrl, users, webUrl } from '../support/env';
+import { apiUrl, signInRefused, users, webUrl } from '../support/env';
 import { bodyOf, mailsWith, resetTokenIn, waitForMailTo } from '../support/mail';
 import { signInAs, useOwnClientAddress } from '../support/session';
 
@@ -142,7 +142,7 @@ test.describe('Choosing a password from the link in the email', () => {
     await page.getByTestId('login-email-input').fill(person.email);
     await page.getByTestId('login-password-input').fill(first);
     await page.getByTestId('login-submit-btn').click();
-    await expect(page.getByTestId('login-error-text')).toHaveText('Invalid email or password.');
+    await expect(page.getByTestId('login-error-text')).toHaveText(signInRefused);
 
     await page.getByTestId('login-password-input').fill(mine);
     await page.getByTestId('login-submit-btn').click();

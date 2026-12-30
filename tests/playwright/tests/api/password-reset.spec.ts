@@ -187,8 +187,7 @@ test.describe('choosing a password with the link', () => {
       await signIn(request, person.email, 'Wrong_Pass_9!', '10.110.7.1');
     }
     const locked = await signIn(request, person.email, first, '10.110.7.1');
-    expect(locked.status()).toBe(403);
-    expect((await locked.json()).detail).toContain('locked');
+    expect(locked.status()).toBe(401);
 
     await ask(request, person.email, '10.110.7.2');
     expect((await choose(request, await tokenSentTo(request, person), mine, '10.110.7.2')).status()).toBe(204);

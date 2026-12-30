@@ -147,7 +147,7 @@ test.describe('Admin user management screen', () => {
     for (let attempt = 0; attempt < 5; attempt++) {
       await login(request, person.email, 'Wrong_Pass_1!', '10.102.26.1');
     }
-    expect((await login(request, person.email, password, '10.102.26.2')).status()).toBe(403);
+    expect((await login(request, person.email, password, '10.102.26.2')).status()).toBe(401);
 
     await signInAs(page, users.admin, '10.102.26.3');
     await page.goto('/admin/users');

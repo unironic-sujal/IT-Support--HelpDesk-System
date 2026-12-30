@@ -152,7 +152,7 @@ test.describe('Choosing your own password', () => {
     expect((await fifth.json()).detail).toContain('locked');
 
     expect((await change(request, token, first, mine, '10.109.5.3')).status()).toBe(403);
-    expect((await signIn(request, person.email, first, '10.109.5.4')).status()).toBe(403);
+    expect((await signIn(request, person.email, first, '10.109.5.4')).status()).toBe(401);
 
     expect((await request.post(`${apiUrl}/api/admin/users/${person.id}/unlock`, { headers: admin })).status()).toBe(200);
     expect((await signIn(request, person.email, first, '10.109.5.5')).status()).toBe(200);
