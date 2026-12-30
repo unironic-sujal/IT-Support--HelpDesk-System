@@ -19,6 +19,9 @@ services:
 
   smtp4dev:
     image: rnwood/smtp4dev:v3
+    environment:
+      # Mail is kept in memory. In a database file, a busy disk held up every email for seconds and tests stopped waiting for them.
+      ServerOptions__Database: ""
     ports:
       - "5100:80"
       - "2525:25"
