@@ -248,6 +248,40 @@ public class AssigneeSuggestionServiceTests
     }
 
     [Fact]
+    public async Task Someone_who_asked_to_have_it_taken_off_them_is_not_picked_for_it_again()
+    {
+        var rig = await CreateAsync();
+        await LinkAsync(rig, Sam, Neha);
+        var id = await rig.Host.RaiseHardwareAsync(Sam);
+        await rig.Host.ReassignAsks.AskAsync(Sam, Roles.Assignee, id, new ReassignAskDto("I do not know this model.", null), CancellationToken.None);
+        await rig.Host.Workflow.AssignAsync(Asha, Roles.Admin, id, new AssignRequestDto(Neha, null), CancellationToken.None);
+
+        var answer = await rig.SuggestAsync(id);
+
+        Assert.Null(answer.RecommendedAssigneeId);
+        Assert.Contains("asked before to have this request taken off them", answer.Note);
+        Assert.True(answer.Candidates.Single(item => item.AssigneeId == Sam).HandedBack);
+        Assert.False(answer.Candidates.Single(item => item.AssigneeId == Neha).HandedBack);
+
+        // Only this request: for any other, they are as good a choice as before.
+        var other = await rig.Host.RaiseHardwareAsync(Neha);
+        Assert.Equal(Sam, (await rig.SuggestAsync(other)).RecommendedAssigneeId);
+    }
+
+    [Fact]
+    public async Task When_there_is_no_pick_the_note_says_why()
+    {
+        var rig = await CreateAsync();
+        var id = await OpenRequestAsync(rig);
+        Assert.Contains("link another Assignee to it on the Assignee Routing page", (await rig.SuggestAsync(id)).Note);
+
+        await LinkAsync(rig, Neha);
+        (await rig.Host.Db.Users.SingleAsync(user => user.Id == Neha)).IsAvailable = false;
+        await rig.Host.Db.SaveChangesAsync();
+        Assert.Contains("marked unavailable", (await rig.SuggestAsync(id)).Note);
+    }
+
+    [Fact]
     public async Task The_person_who_already_holds_the_request_is_listed_but_is_never_the_pick()
     {
         var rig = await CreateAsync();

@@ -300,6 +300,82 @@ public class RequesterAssistantServiceTests
     }
 
     [Fact]
+    public async Task An_approver_is_given_what_the_approval_page_shows_and_never_the_support_teams_words_about_it()
+    {
+        var rig = await CreateAsync();
+        var vpn = await rig.Host.RaiseVpnAsync(Ravi);
+        var stored = await rig.Host.Db.Requests.SingleAsync(item => item.Id == vpn.Id);
+        stored.VpnReason = "Work at the client site, ask ravi.r@example.com";
+        stored.VpnStartDate = new DateOnly(2027, 1, 4);
+        stored.VpnDurationMonths = 2;
+        await rig.Host.Db.SaveChangesAsync();
+        await CommentAsync(rig, vpn.Id, Asha, Roles.Admin, "ZEBRA-4471 internal", isInternal: true);
+
+        var answer = await rig.AskAsync("should I approve this?", Meera);
+
+        var facts = Assert.Single(rig.Asked.Single().Workspace.ToDecide).ToDecide!;
+        Assert.StartsWith("Work at the client site", facts.Reason);
+        Assert.Contains("access from 2027-01-04 for 2 months, to 2027-03-03", facts.Facts);
+        Assert.Contains(facts.Facts, fact => fact.Contains("always needs an approval", StringComparison.Ordinal));
+        Assert.DoesNotContain("has waited too long", facts.Facts);
+        Assert.Null(facts.Note);
+        var data = AiPrompt.RequesterData(rig.Asked.Single());
+        Assert.DoesNotContain("ravi.r@example.com", data);
+        Assert.DoesNotContain("ZEBRA", data);
+        Assert.StartsWith("The decision is yours", answer.Text);
+        Assert.Contains("Ravi", answer.Text);
+        Assert.Single(answer.Requests);
+    }
+
+    [Fact]
+    public async Task An_approval_that_waits_too_long_says_so()
+    {
+        var rig = await CreateAsync();
+        await rig.Host.RaiseVpnAsync(Ravi);
+        rig.Host.Clock.Advance(TimeSpan.FromDays(7));
+
+        await rig.AskAsync("should I approve this?", Meera);
+
+        Assert.Contains("has waited too long", rig.Asked.Single().Workspace.ToDecide[0].ToDecide!.Facts);
+    }
+
+    [Fact]
+    public async Task The_approvers_note_is_new_and_says_what_it_is_but_support_is_not_said_to_wait_for_an_answer()
+    {
+        var rig = await CreateAsync();
+        var vpn = await rig.Host.RaiseVpnAsync(Ravi);
+        await rig.Host.Approvals.ApproveAsync(Meera, Roles.Requester, vpn.Id, new ApproveRequestDto("Fine for this project.", null), CancellationToken.None);
+
+        await rig.AskAsync("do I need to do anything?");
+
+        var ticket = Assert.Single(rig.Asked.Single().Workspace.Open);
+        var note = Assert.Single(ticket.Notes);
+        Assert.True(note.IsNew);
+        Assert.Equal("note with the approval", note.About);
+        Assert.Empty(ticket.Reasons);
+        Assert.Equal(1, rig.Asked.Single().Workspace.Counts.NewReplies);
+    }
+
+    [Fact]
+    public async Task What_happened_to_a_request_is_told_in_words()
+    {
+        var rig = await CreateAsync();
+        var id = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.StartAsync(id);
+        await HoldForInformationAsync(rig, id);
+        rig.Respond = request => request.IsLastRound
+            ? Rig.Model(Said("Support asked for the asset tag.", "[REQ_1]"))
+            : Rig.Model(new AssistantTurn(true, null, [], ["[REQ_1]"], null));
+
+        await rig.AskAsync("what happened to my laptop request?");
+
+        var thread = Assert.Single(rig.Asked[1].Threads);
+        Assert.Contains(thread.Events, item => item.EndsWith("put on hold, waiting for information from the requester", StringComparison.Ordinal));
+        Assert.DoesNotContain(thread.Events, item => item.Contains("BlockedWaitingForApproval", StringComparison.Ordinal));
+        Assert.Equal("asked for information when putting it on hold", thread.Notes[^1].About);
+    }
+
+    [Fact]
     public async Task A_resolved_request_can_be_rated_until_it_is_and_the_rating_is_shown()
     {
         var rig = await CreateAsync();

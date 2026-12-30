@@ -37,6 +37,7 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
     private const int MostComments = 3000;
     private const int MostToDecide = 20;
     private const int NoteLength = 300;
+    private const int ReasonLength = 500;
 
     private sealed record Built(RequesterWorkspace Workspace, AiRedactionSession Session, Dictionary<string, AssistantService.Seen> Known, Dictionary<string, int> Ids, Dictionary<string, string> Aliases, TimeSpan Offset);
 
@@ -139,6 +140,7 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
         var toDecide = await db.RequestApprovals.AsNoTracking()
             .Include(approval => approval.Request).ThenInclude(request => request!.SubCategory)
             .Include(approval => approval.Request).ThenInclude(request => request!.Requester)
+            .Include(approval => approval.RequestedBy)
             .Where(approval => approval.ApproverId == actorId && approval.Decision == ApprovalDecision.Pending && approval.Request!.Status != RequestStatus.Resolved)
             .OrderBy(approval => approval.RequestedAt)
             .Take(MostToDecide)
@@ -154,6 +156,8 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
             var lastMine = thread.LastOrDefault(comment => comment.AuthorId == actorId)?.CreatedAt;
             // What came after the person last wrote, by place in the conversation, so two messages in the same instant cannot be mixed up.
             var unread = thread.Skip(thread.FindLastIndex(comment => comment.AuthorId == actorId) + 1).Where(comment => comment.AuthorId != actorId).ToList();
+            // The approver's note is worth reading, but there is nothing to answer.
+            var toAnswer = unread.Where(comment => comment.Kind != CommentKind.Approval).ToList();
             var sla = SlaCalculator.Evaluate(request, now, atRiskPercent);
             var minutes = sla.State is SlaState.Paused ? (int?)null : sla.RemainingMinutes;
             // Support waits for the person only until they answer (the rule of RequesterReplies, on the messages already loaded).
@@ -163,8 +167,8 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
             var attention = RequesterAttention.Score(new RequesterAttentionInput(
                 needsMe,
                 needsMe ? HoursSince(now, lastSupport) : 0,
-                unread.Count > 0,
-                unread.Count > 0 ? HoursSince(now, unread[0].CreatedAt) : 0,
+                toAnswer.Count > 0,
+                toAnswer.Count > 0 ? HoursSince(now, toAnswer[0].CreatedAt) : 0,
                 sla.State,
                 request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Approval,
                 request.ReopenCount));
@@ -246,7 +250,8 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
                 [],
                 [],
                 AskedBy: session.Redact(request.Requester!.FullName, 100),
-                Since: AssistantService.Local(approval.RequestedAt, offset)));
+                Since: AssistantService.Local(approval.RequestedAt, offset),
+                ToDecide: DecisionOf(approval, now, session)));
         }
 
         var counts = new RequesterCounts(
@@ -268,7 +273,8 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
         var aliases = AssistantService.AliasesFor(
             open.Concat(extra).Concat(resolved).Select(request => request.Assignee?.FullName).OfType<string>()
                 .Concat(approvals.Select(approval => approval.ApproverName))
-                .Concat(toDecide.Select(approval => approval.Request!.Requester!.FullName)),
+                .Concat(toDecide.Select(approval => approval.Request!.Requester!.FullName))
+                .Concat(toDecide.Select(approval => approval.RequestedBy?.FullName).OfType<string>()),
             session);
 
         var local = now + offset;
@@ -286,6 +292,38 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
             catalogue);
 
         return new Built(workspace, session, known, ids, aliases, offset);
+    }
+
+    /// <summary>What the approver reads on the Pending Approvals page for this request, and nothing more.</summary>
+    private DecisionFacts DecisionOf(RequestApproval approval, DateTimeOffset now, AiRedactionSession session)
+    {
+        var request = approval.Request!;
+        List<string> facts = [];
+
+        facts.Add(approval.Kind == ApprovalKind.AssigneeHold
+            ? $"support put it on hold to ask for this approval{(approval.RequestedBy is { } staff ? $" (asked by {session.Redact(staff.FullName, 100)})" : string.Empty)}"
+            : "this kind of request always needs an approval before support starts");
+
+        if (request.VpnStartDate is { } start)
+        {
+            facts.Add($"access from {start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"
+                + (request.VpnDurationMonths is { } months ? $" for {months.ToString(CultureInfo.InvariantCulture)} {(months == 1 ? "month" : "months")}, to {start.AddMonths(months).AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" : string.Empty));
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.TargetSystem))
+        {
+            facts.Add($"system or application: {session.Redact(request.TargetSystem, 100)}");
+        }
+
+        if (ApprovalReminderService.DueAt(approval.RequestedAt, settings) <= now)
+        {
+            facts.Add("has waited too long");
+        }
+
+        return new DecisionFacts(
+            session.Redact(string.IsNullOrWhiteSpace(request.VpnReason) ? request.Description : request.VpnReason, ReasonLength),
+            facts,
+            approval.Kind == ApprovalKind.AssigneeHold && !string.IsNullOrWhiteSpace(approval.RequestNote) ? session.Redact(approval.RequestNote, NoteLength) : null);
     }
 
     private sealed record PendingApproval(int RequestId, string ApproverName, ApproverType ApproverType, DateTimeOffset RequestedAt);
@@ -347,7 +385,7 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
             .Where(comment => requestIds.Contains(comment.RequestId) && !comment.IsInternal)
             .OrderByDescending(comment => comment.CreatedAt)
             .ThenByDescending(comment => comment.Id)
-            .Select(comment => new AssistantService.Comment(comment.Id, comment.RequestId, comment.AuthorId, comment.IsInternal, comment.Body, comment.CreatedAt))
+            .Select(comment => new AssistantService.Comment(comment.Id, comment.RequestId, comment.AuthorId, comment.IsInternal, comment.Body, comment.CreatedAt, comment.Kind, comment.HoldReason))
             .Take(MostComments)
             .ToListAsync(cancellationToken);
     }
@@ -434,7 +472,7 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
             var comments = (await db.RequestComments.AsNoTracking()
                     .Where(comment => comment.RequestId == id && !comment.IsInternal)
                     .OrderByDescending(comment => comment.CreatedAt).ThenByDescending(comment => comment.Id)
-                    .Select(comment => new AssistantService.Comment(comment.Id, comment.RequestId, comment.AuthorId, comment.IsInternal, comment.Body, comment.CreatedAt))
+                    .Select(comment => new AssistantService.Comment(comment.Id, comment.RequestId, comment.AuthorId, comment.IsInternal, comment.Body, comment.CreatedAt, comment.Kind, comment.HoldReason))
                     .Take(AssistantService.NotesPerThread)
                     .ToListAsync(cancellationToken))
                 .OrderBy(comment => comment.CreatedAt).ToList();
@@ -447,9 +485,7 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
                     .Take(AssistantService.EventsPerThread)
                     .ToListAsync(cancellationToken))
                 .OrderBy(item => item.CreatedAt).ThenBy(item => item.Id)
-                .Select(item => $"{AssistantService.Local(item.CreatedAt, built.Offset)} {AssistantService.WordBreak().Replace(item.EventType.ToString(), " ").ToLowerInvariant()}"
-                    + (item.OldValue is null && item.NewValue is null ? string.Empty : $": {built.Session.Redact(item.OldValue, 60)} to {built.Session.Redact(item.NewValue, 60)}")
-                    + (string.IsNullOrWhiteSpace(item.Reason) ? string.Empty : $" ({built.Session.Redact(item.Reason, 150)})"))
+                .Select(item => $"{AssistantService.Local(item.CreatedAt, built.Offset)} {AiWords.Event(item, built.Session.Redact)}")
                 .ToList();
 
             threads.Add(new AssistantThread(handle, AssistantService.Notes(comments, actorId, actorId, lastMine, built.Offset, built.Session, NoteLength), history));

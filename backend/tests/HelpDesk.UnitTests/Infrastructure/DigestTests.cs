@@ -244,6 +244,18 @@ public class DigestTests
         }
 
         [Fact]
+        public void Answers_nobody_picked_up_and_asks_to_hand_over_are_things_to_watch_and_are_rows()
+        {
+            var facts = Facts(overdue: 0, atRisk: 0, outages: 0, low: 0) with { RequesterReplied = 2, ReassignAsked = 1 };
+
+            Assert.Equal(
+                ["2 requests still on hold although the requester has answered.", "1 request waiting for a decision on handing it to someone else."],
+                DigestTemplates.Build(facts).Watch);
+            Assert.Equal("2", facts.Rows().Single(row => row.Label == "On hold although the requester has answered now").Value);
+            Assert.Equal("1", facts.Rows().Single(row => row.Label == "Asked to be handed to someone else now").Value);
+        }
+
+        [Fact]
         public void Keeps_to_four_highlights_and_three_things_to_watch()
         {
             var answer = DigestTemplates.Build(Facts(outages: 3, overdue: 4, atRisk: 5, low: 6, ratings: 9));

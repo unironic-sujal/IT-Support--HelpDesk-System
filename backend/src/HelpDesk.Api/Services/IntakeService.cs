@@ -86,7 +86,7 @@ public sealed partial class IntakeService(AppDbContext db, IAiService ai, IAiFea
         var ready = missing.Count == 0;
 
         var reply = ready
-            ? ReadyReply
+            ? ReadyFor(chosen, userTexts)
             : ChooseReply(Restored(session, result.Value.Reply, MaximumReplyLength), missing, assistantTexts, userTexts.Count, today);
 
         long? interactionId = null;
@@ -109,6 +109,15 @@ public sealed partial class IntakeService(AppDbContext db, IAiService ai, IAiFea
         new(reply, ready, missing, draft, basic ? "basic" : "ai", basic ? BasicLabel : AiLabel, interactionId);
 
     private static IntakeMissingDto Missing(string field) => new(field, IntakeQuestions.Label(field));
+
+    /// <summary>
+    /// The words that close the chat. Someone who forgot a password is told about the link on the sign-in page: they are signed in here, so
+    /// it is usually another password, but when it is this one the link is quicker than a request.
+    /// </summary>
+    private static string ReadyFor(SubCategory? chosen, List<string> userTexts) =>
+        chosen?.Name.Contains("password", StringComparison.OrdinalIgnoreCase) == true && RequesterHowTo.IsForgottenPassword(string.Join(' ', userTexts))
+            ? $"{ReadyReply} {IntakeText.OwnPasswordHint}"
+            : ReadyReply;
 
     /// <summary>The model's proposal, cut down to what the catalog allows. Whatever does not pass is left empty.</summary>
     private static IntakeDraftDto BuildDraft(IntakeTurn turn, List<SubCategory> subCategories, AiRedactionSession session, List<string> userTexts, DateOnly today)

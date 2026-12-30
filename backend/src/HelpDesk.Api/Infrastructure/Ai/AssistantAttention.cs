@@ -14,12 +14,14 @@ public sealed record AttentionInput(
     bool WaitingForMyReply,
     int HoursWaitingForMyReply,
     int Reopened,
-    int HoursSinceAssigned);
+    int HoursSinceAssigned,
+    bool ReassignAsked = false);
 
 /// <summary>
 /// The order of "what needs my attention first". It is worked out by fixed rules, so the answer is the same every time and can be
 /// explained: the model words the top of this list and never decides the order. A request on hold for an approval is waiting for
-/// somebody else, so it goes to the end unless the requester has written since.
+/// somebody else, so it goes to the end unless the requester has written since. One on hold for information is the Assignee's turn again as
+/// soon as the requester has answered. Asking for a request to be reassigned does not move it: until an Admin decides it is still theirs.
 /// </summary>
 public static class AssistantAttention
 {
@@ -62,7 +64,10 @@ public static class AssistantAttention
         if (input.WaitingForMyReply)
         {
             score += 20 + Math.Min(input.HoursWaitingForMyReply, 24) / 2;
-            reasons.Add($"The requester wrote last{(input.HoursWaitingForMyReply >= 1 ? $" and has been waiting {Duration(input.HoursWaitingForMyReply * 60)}" : string.Empty)}");
+            var waited = input.HoursWaitingForMyReply >= 1 ? Duration(input.HoursWaitingForMyReply * 60) : null;
+            reasons.Add(input.Status == RequestStatus.BlockedWaitingForApproval && input.HoldReason == HoldReason.Information
+                ? $"The requester answered your question{(waited is null ? string.Empty : $" {waited} ago")}, so work can resume"
+                : $"The requester wrote last{(waited is null ? string.Empty : $" and has been waiting {waited}")}");
         }
 
         if (input.Status == RequestStatus.New)
@@ -80,7 +85,17 @@ public static class AssistantAttention
         if (input.Status == RequestStatus.BlockedWaitingForApproval && !input.WaitingForMyReply)
         {
             score -= 60;
-            reasons.Add(input.HoldReason == HoldReason.Approval ? "Waiting for an approval, nothing to do yet" : "On hold, nothing to do yet");
+            reasons.Add(input.HoldReason switch
+            {
+                HoldReason.Approval => "Waiting for an approval, nothing to do yet",
+                HoldReason.Information => "Waiting for the requester to answer, nothing to do yet",
+                _ => "Waiting for a third party",
+            });
+        }
+
+        if (input.ReassignAsked)
+        {
+            reasons.Add("You asked for it to be reassigned; it is yours until an Admin decides");
         }
 
         return (score, reasons);

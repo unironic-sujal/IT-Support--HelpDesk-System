@@ -1,3 +1,4 @@
+using System.Globalization;
 using HelpDesk.Api.Domain.Entities;
 
 namespace HelpDesk.Api.Infrastructure.Ai;
@@ -9,6 +10,7 @@ namespace HelpDesk.Api.Infrastructure.Ai;
 public static class AdminLinks
 {
     public const string Dashboard = "dashboard";
+    public const string Trends = "trends";
     public const string Requests = "requests";
     public const string Request = "request";
     public const string Users = "users";
@@ -19,7 +21,7 @@ public static class AdminLinks
 
     public const int MaxLinks = 4;
 
-    public static readonly IReadOnlyList<string> Screens = [Dashboard, Requests, Request, Users, Catalogue, Audit, Routing, Approvals];
+    public static readonly IReadOnlyList<string> Screens = [Dashboard, Trends, Requests, Request, Users, Catalogue, Audit, Routing, Approvals];
 
     public static readonly IReadOnlyList<string> Views = ["Open", "Unassigned", "WaitingForApproval", "ApprovalWaitingTooLong", "AtRisk", "Overdue", "Reopened", "ReassignAsked"];
 
@@ -34,7 +36,7 @@ public static class AdminLinks
     /// <summary>The filters of each screen. A screen that is not listed has none.</summary>
     private static readonly Dictionary<string, string[]> FiltersOf = new(StringComparer.Ordinal)
     {
-        [Requests] = ["view", "status", "priority", "assignee", "subCategory", "search"],
+        [Requests] = ["view", "status", "priority", "assignee", "subCategory", "createdFrom", "createdTo", "search"],
         [Users] = ["role", "status", "search"],
         [Audit] = ["action"],
     };
@@ -42,6 +44,7 @@ public static class AdminLinks
     private static readonly Dictionary<string, string> TitleOf = new(StringComparer.Ordinal)
     {
         [Dashboard] = "Operations Dashboard",
+        [Trends] = "Dashboard Trends",
         [Requests] = "All Requests",
         [Request] = "Request",
         [Users] = "Users",
@@ -103,6 +106,9 @@ public static class AdminLinks
                 {
                     "assignee" => isKnownPerson(value),
                     "subCategory" => isKnownSubCategory(value),
+                    "createdFrom" or "createdTo" => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+                    // A token in the words to search for becomes the real name or reference, so it has to be one that was given.
+                    "search" when value.Contains('[', StringComparison.Ordinal) => isKnownPerson(value) || isKnownRequest(value),
                     _ => true,
                 };
             if (!valid)

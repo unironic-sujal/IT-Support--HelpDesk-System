@@ -8,6 +8,19 @@ namespace HelpDesk.Api.Infrastructure.Ai;
 /// </summary>
 public static partial class AssistantChecks
 {
+    /// <summary>
+    /// Puts the items of a list on lines of their own when a model wrote them after each other on one line ("... - [REQ_1] a - [REQ_2] b").
+    /// One dash before a request is only a dash, so nothing changes below two, or when the answer already has a list.
+    /// </summary>
+    public static string BreakList(string answer)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+        return answer.Contains("\n- ", StringComparison.Ordinal) || InlineItem().Count(answer) < 2 ? answer : InlineItem().Replace(answer, "\n- ");
+    }
+
+    [GeneratedRegex(@"[ ]+- (?=\[REQ_\d{1,3}\])", RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex InlineItem();
+
     public const int MaxAnswerLength = 2500;
     public const int MaxReferences = 8;
     public const int MaxThreads = 3;

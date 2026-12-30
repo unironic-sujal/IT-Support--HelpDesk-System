@@ -1,6 +1,9 @@
 namespace HelpDesk.Api.Infrastructure.Ai;
 
-/// <summary>The numbers of the whole help desk, counted by the code. The model is told to quote them and never to count for itself.</summary>
+/// <summary>
+/// The numbers of the whole help desk, counted by the code. The model is told to quote them and never to count for itself. A hold for
+/// information is either waiting for the Requester or, once they have answered, for its Assignee (RequesterReplied): never both.
+/// </summary>
 public sealed record AdminCounts(
     int Open,
     int New,
@@ -17,7 +20,8 @@ public sealed record AdminCounts(
     int ResolvedToday,
     int CreatedLast7Days,
     int ResolvedLast7Days,
-    int ReassignAsked = 0);
+    int ReassignAsked = 0,
+    int RequesterReplied = 0);
 
 /// <summary>
 /// One member of staff (an Assignee or an Admin) as the assistant sees them. Who is a placeholder such as <c>[NAME_2]</c>, never a real
@@ -35,7 +39,8 @@ public sealed record AdminStaffFacts(
     int ResolvedLast30Days,
     double? AverageRatingLast30Days,
     int RatingsLast30Days,
-    int SubCategories);
+    int SubCategories,
+    int RequesterReplied = 0);
 
 /// <summary>A sub-category and who can take its requests. A gap is a sub-category with open requests and nobody available to take them.</summary>
 public sealed record AdminGapFacts(string SubCategory, int Open, int Unassigned, int LinkedAssignees, int AvailableAssignees);

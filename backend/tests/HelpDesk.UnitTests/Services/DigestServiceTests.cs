@@ -101,6 +101,23 @@ public class DigestServiceTests
     }
 
     [Fact]
+    public async Task Answered_holds_and_asks_to_hand_over_are_counted_as_they_are_now()
+    {
+        var rig = await CreateAsync();
+        var held = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.StartAsync(held);
+        await rig.Host.Workflow.ChangeStatusAsync(Sam, Roles.Assignee, held, new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, HoldReason.Information, "Which update was it?", null), CancellationToken.None);
+        await rig.GetAsync();
+        rig.Host.Clock.Advance(TimeSpan.FromMinutes(5));
+        await rig.Host.Comments.AddAsync(Ravi, Roles.Requester, held, new AddCommentDto("The one from Monday.", false), CancellationToken.None);
+        await rig.Host.ReassignAsks.AskAsync(Sam, Roles.Assignee, held, new ReassignAskDto("Not my area.", null), CancellationToken.None);
+        await rig.GetAsync();
+
+        Assert.Equal((0, 0), (rig.Asked[0].Facts.RequesterReplied, rig.Asked[0].Facts.ReassignAsked));
+        Assert.Equal((1, 1), (rig.Asked[1].Facts.RequesterReplied, rig.Asked[1].Facts.ReassignAsked));
+    }
+
+    [Fact]
     public async Task The_thirty_day_digest_reaches_further_back_than_the_seven_day_one()
     {
         var rig = await CreateAsync();

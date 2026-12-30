@@ -218,6 +218,120 @@ public class ThreadAssistServiceTests
         Assert.Equal(["Contact ravi@example.com about the laptop.", "Support is Sam Assignee."], result.Lines);
     }
 
+    private static async Task HoldAsync(Rig rig, int id, HoldReason reason, string comment)
+    {
+        await rig.Host.Workflow.ChangeStatusAsync(Sam, Roles.Assignee, id, new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, reason, comment, null), CancellationToken.None);
+        rig.Host.Clock.Advance(TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public async Task A_hold_for_information_waits_on_the_requester_until_they_answer_and_then_on_support()
+    {
+        var rig = await CreateAsync();
+        var id = await RaiseAsync(rig);
+        await rig.Host.StartAsync(id);
+        await HoldAsync(rig, id, HoldReason.Information, "Which charger do you use?");
+        await SayAsync(rig, id, Sam, Roles.Assignee, "Probably the charger.", internalNote: true);
+
+        await rig.CatchUpAsync(id);
+        await SayAsync(rig, id, Ravi, Roles.Requester, "The one from the office.");
+        await rig.CatchUpAsync(id);
+        await rig.DraftAsync(id);
+
+        var asked = rig.CatchUps[0];
+        Assert.Equal("Blocked / Waiting (for information from the requester)", asked.Status);
+        Assert.Equal(ThreadMoment.AskedForInformation, asked.Facts!.Moment);
+        Assert.StartsWith("the requester", asked.Facts.WaitingOn);
+        Assert.Equal("asked for information when putting it on hold", asked.Messages[0].About);
+        Assert.Equal((ThreadMoment.Answered, "support (the requester has answered)"), (rig.CatchUps[1].Facts!.Moment, rig.CatchUps[1].Facts!.WaitingOn));
+        Assert.Equal(ThreadMoment.Answered, rig.Drafts[0].Thread.Facts!.Moment);
+    }
+
+    [Fact]
+    public async Task A_hold_for_approval_names_the_approver_to_staff_only_and_a_third_party_is_said()
+    {
+        var rig = await CreateAsync();
+        var id = await RaiseAsync(rig);
+        await rig.Host.StartAsync(id);
+        await HoldAsync(rig, id, HoldReason.Approval, "It needs a new battery.");
+
+        await rig.CatchUpAsync(id);
+        await rig.DraftAsync(id);
+
+        var facts = rig.CatchUps[0].Facts!;
+        Assert.Equal("Waiting for Approval", rig.CatchUps[0].Status);
+        Assert.Equal(ThreadMoment.WaitingForApproval, facts.Moment);
+        Assert.Equal("an approval from [NAME_1] (an Admin) since 2026-12-01 09:00", facts.WaitingOn);
+        Assert.Equal("an approval by an Admin", rig.Drafts[0].Thread.Facts!.WaitingOn);
+
+        var vpn = await rig.Host.RaiseVpnAsync();
+        await rig.DraftAsync(vpn.Id, null, Asha, Roles.Admin);
+        Assert.Equal("an approval by the requester's reporting manager", rig.Drafts[1].Thread.Facts!.WaitingOn);
+
+        var parts = await RaiseAsync(rig);
+        await rig.Host.StartAsync(parts);
+        await HoldAsync(rig, parts, HoldReason.ThirdParty, "Waiting for the maker.");
+        await rig.CatchUpAsync(parts);
+        Assert.Equal("Blocked / Waiting (for a third party)", rig.CatchUps[1].Status);
+        Assert.Equal("a third party", rig.CatchUps[1].Facts!.WaitingOn);
+    }
+
+    [Fact]
+    public async Task A_resolved_request_waits_on_nobody_unless_the_requester_wrote_afterwards_and_a_reopened_one_says_so()
+    {
+        var rig = await CreateAsync();
+        var id = await RaiseAsync(rig);
+        await rig.Host.StartAsync(id);
+        await rig.Host.ResolveAsync(id);
+        rig.Host.Clock.Advance(TimeSpan.FromMinutes(5));
+
+        await rig.CatchUpAsync(id);
+        await SayAsync(rig, id, Ravi, Roles.Requester, "It is black again.");
+        await rig.CatchUpAsync(id);
+        await rig.Host.Workflow.ReopenAsync(Ravi, Roles.Requester, id, new ReopenRequestDto("Still broken.", null), CancellationToken.None);
+        rig.Host.Clock.Advance(TimeSpan.FromMinutes(5));
+        await rig.CatchUpAsync(id);
+        await SayAsync(rig, id, Sam, Roles.Assignee, "I will look again.");
+        await rig.CatchUpAsync(id);
+
+        Assert.Equal(
+            [ThreadMoment.Resolved, ThreadMoment.WroteAfterResolved, ThreadMoment.Reopened, ThreadMoment.InProgress],
+            rig.CatchUps.Select(thread => thread.Facts!.Moment));
+        Assert.StartsWith("nobody", rig.CatchUps[0].Facts!.WaitingOn);
+        Assert.Equal(1, rig.CatchUps[2].Facts!.Reopened);
+        Assert.Equal("why it was reopened", rig.CatchUps[2].Messages[^1].About);
+    }
+
+    [Fact]
+    public async Task An_ask_to_reassign_is_told_to_staff_redacted_and_never_goes_with_a_draft()
+    {
+        var rig = await CreateAsync();
+        var id = await RaiseAsync(rig);
+        await SayAsync(rig, id, Ravi, Roles.Requester, "Still broken.");
+        await rig.Host.ReassignAsks.AskAsync(Sam, Roles.Assignee, id, new ReassignAskDto("Neha Assignee knows this better.", null), CancellationToken.None);
+
+        await rig.CatchUpAsync(id);
+        await rig.DraftAsync(id);
+
+        var reason = rig.CatchUps[0].Facts!.ReassignReason;
+        Assert.Contains("knows this better", reason);
+        Assert.DoesNotContain("Neha Assignee", reason);
+        Assert.Null(rig.Drafts[0].Thread.Facts!.ReassignReason);
+    }
+
+    [Fact]
+    public async Task A_request_nobody_holds_waits_on_an_admin()
+    {
+        var rig = await CreateAsync();
+        var id = await rig.Host.RaiseHardwareAsync(null);
+        await SayAsync(rig, id, Ravi, Roles.Requester, "Any news?");
+
+        await rig.CatchUpAsync(id, Asha, Roles.Admin);
+
+        Assert.StartsWith("an Admin", rig.CatchUps[0].Facts!.WaitingOn);
+        Assert.Equal(ThreadMoment.RequesterWrote, rig.CatchUps[0].Facts!.Moment);
+    }
+
     [Fact]
     public async Task The_draft_never_sees_an_internal_note_and_the_code_adds_the_greeting_and_the_sign_off()
     {

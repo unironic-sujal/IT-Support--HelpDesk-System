@@ -6,12 +6,14 @@ namespace HelpDesk.Api.Infrastructure.Ai;
 /// <summary>
 /// The basic assistant for a Requester: answers the questions people ask most from the numbers the code already worked out, with fixed
 /// wording. It runs when no model is set up or the model fails, so the assistant is always useful, and it cannot say anything the
-/// requests do not say. It looks for a few words and otherwise gives an overview.
+/// requests do not say. It looks for a few words and otherwise gives an overview. How something works is answered by
+/// <see cref="RequesterHowTo"/>.
 /// </summary>
 public static class RequesterAssistantRules
 {
     private const int MostListed = 8;
     private const int MostToRateListed = 3;
+    private const int MostToDecideListed = 3;
 
     public static AssistantTurn Answer(RequesterAssistRequest request)
     {
@@ -21,6 +23,12 @@ public static class RequesterAssistantRules
 
         bool Mentions(params string[] words) => words.Any(question.Contains);
 
+        // How something works comes first: "how do I change my password" is not a fault, and "can I reopen it" is not a wish for a new request.
+        if (RequesterHowTo.Answer(question) is { } how)
+        {
+            return new AssistantTurn(true, how, [], [], null);
+        }
+
         // Someone who wants something new is pointed to the page that raises it, whatever else the words say.
         if (WantsNewRequest(question))
         {
@@ -29,8 +37,18 @@ public static class RequesterAssistantRules
                 return Targets(workspace) with { SuggestNewRequest = true };
             }
 
-            var how = Mentions("how do i", "how to", "how can i", "what do i need", "what information", "what should i");
-            return new AssistantTurn(true, how ? $"{NewRequestText} {TargetLine(workspace)}".TrimEnd() : NewRequestText, [], [], null, true);
+            if (RequesterHowTo.IsForgottenPassword(question))
+            {
+                return new AssistantTurn(true, $"{NewRequestText} {RequesterHowTo.ForgottenPassword}", [], [], null, true);
+            }
+
+            var asksHow = Mentions("how do i", "how to", "how can i", "what do i need", "what information", "what should i");
+            return new AssistantTurn(true, asksHow ? $"{NewRequestText} {TargetLine(workspace)}".TrimEnd() : NewRequestText, [], [], null, true);
+        }
+
+        if (Mentions("should i approve", "should i reject", "shall i approve", "do i approve", "can i approve", "approve this", "approve it", "approve that", "approve [req", "reject this", "reject it", "reject [req"))
+        {
+            return ToDecide(workspace, question);
         }
 
         if (Mentions("my decision", "decide", "to approve", "for me to approve", "need my approval", "waiting for me", "my approval", "approve anything"))
@@ -39,7 +57,7 @@ public static class RequesterAssistantRules
                 "Waiting for your decision",
                 "Nothing is waiting for your decision.",
                 workspace.ToDecide,
-                ticket => $"asked by {ticket.AskedBy}, waiting since {ticket.Since}");
+                ticket => $"asked by {ticket.AskedBy}, waiting since {ticket.Since}{(ticket.ToDecide is { Reason.Length: > 0 } facts ? $"; reason: \"{Clip(facts.Reason, 90)}\"" : string.Empty)}");
         }
 
         if (Mentions("approval", "approve", "approver", "authoris", "authoriz"))
@@ -60,7 +78,7 @@ public static class RequesterAssistantRules
                 "Support has written since you last did",
                 "There is nothing new. Support has not written since your last message on any open request.",
                 items,
-                ticket => $"\"{Clip(ticket.Notes.Last(note => note.IsNew).Text, 90)}\" ({ticket.Notes.Last(note => note.IsNew).When})");
+                ticket => Quote(ticket.Notes.Last(note => note.IsNew), 90));
         }
 
         if (Mentions("resolved", "closed", "finished", "completed", "fixed", "rating", "rated", "rate it", "rate my", "to rate"))
@@ -151,15 +169,16 @@ public static class RequesterAssistantRules
         "not working", "isn't working", "isnt working", "is not working", "stopped working", "doesn't work", "doesnt work", "does not work", "won't", "wont ",
         "not turning on", "not starting", "not loading", "not connecting", "broken", "cracked", "can't", "cant ", "cannot", "unable to", "crash", "freez",
         "frozen", "error", "too slow", "very slow", "is slow", "locked out", "forgot my password", "forgot password", "reset my password", "password reset",
+        "lost my password", "remember my password", "unlock my account", "account is locked",
         "no internet", "no wifi", "blue screen", "virus", "malware", "jammed", "not printing",
     ];
 
     private static AssistantTurn Overview(RequesterWorkspace workspace)
     {
         var counts = workspace.Counts;
-        if (counts.Open == 0 && counts.ToDecide == 0)
+        if (counts.Open == 0)
         {
-            return new AssistantTurn(true, "You have no open requests right now.", [], [], null);
+            return new AssistantTurn(true, Summary(counts), [], [], null);
         }
 
         var items = workspace.Open.Take(MostListed).ToList();
@@ -177,23 +196,79 @@ public static class RequesterAssistantRules
     {
         if (counts.Open == 0)
         {
-            return "You have no open requests right now.";
+            return "You have no open requests right now." + Decisions(counts);
         }
 
-        var text = $"You have {Format(counts.Open)} open requests: {Format(counts.New)} new, {Format(counts.InProgress)} in progress, "
+        var text = $"You have {Format(counts.Open)} open {(counts.Open == 1 ? "request" : "requests")}: {Format(counts.New)} new, {Format(counts.InProgress)} in progress, "
             + $"{Format(counts.WaitingForApproval)} waiting for an approval and {Format(counts.WaitingForMe + counts.OtherHolds)} on hold. ";
         text += counts.WaitingForMe > 0 ? $"Support is waiting for your information on {Format(counts.WaitingForMe)}." : "Support is not waiting for anything from you.";
-        return text;
+        return text + Decisions(counts);
     }
+
+    private static string Decisions(RequesterCounts counts) => counts.ToDecide switch
+    {
+        0 => string.Empty,
+        1 => " 1 request is waiting for your decision.",
+        _ => $" {Format(counts.ToDecide)} requests are waiting for your decision.",
+    };
+
+    /// <summary>The facts an approver decides on, for the request they named or for all of them. The decision itself is always left to them.</summary>
+    private static AssistantTurn ToDecide(RequesterWorkspace workspace, string question)
+    {
+        if (workspace.ToDecide.Count == 0)
+        {
+            return new AssistantTurn(true, "Nothing is waiting for your decision.", [], [], null);
+        }
+
+        var named = workspace.ToDecide.Where(ticket => question.Contains(ticket.Handle, StringComparison.OrdinalIgnoreCase)
+            || (ticket.AskedBy is { Length: > 0 } person && question.Contains(person, StringComparison.OrdinalIgnoreCase))).ToList();
+        var shown = (named.Count > 0 ? named : workspace.ToDecide).Take(MostToDecideListed).ToList();
+
+        var lines = new List<string> { "The decision is yours: I can only show what was asked. You approve or reject on the Pending Approvals page." };
+        foreach (var ticket in shown)
+        {
+            lines.Add($"- {ticket.Handle} {Clip(ticket.Title, 60)}: asked by {ticket.AskedBy}, waiting since {ticket.Since}");
+            if (ticket.ToDecide is not { } facts)
+            {
+                continue;
+            }
+
+            lines.Add($"  Reason: {Clip(facts.Reason, 200)}");
+            if (facts.Facts.Count > 0)
+            {
+                lines.Add($"  Details: {string.Join("; ", facts.Facts.Select(fact => Clip(fact, 160)))}");
+            }
+
+            if (facts.Note is not null)
+            {
+                lines.Add($"  Note to you: {Clip(facts.Note, 200)}");
+            }
+        }
+
+        var more = (named.Count > 0 ? named.Count : workspace.ToDecide.Count) - shown.Count;
+        if (more > 0)
+        {
+            lines.Add($"- and {Format(more)} more.");
+        }
+
+        return new AssistantTurn(true, string.Join('\n', lines), shown.Select(ticket => ticket.Handle).ToList(), [], null);
+    }
+
+    private static string Quote(AssistantNote note, int length) =>
+        $"\"{Clip(note.Text, length)}\" ({note.When}{(note.About is null ? string.Empty : $", {note.About}")})";
+
+    /// <summary>An approver's note is worth reading but asks for nothing, so it does not make a request one that needs the person.</summary>
+    private static bool AsksForAnAnswer(AssistantNote note) => note.IsNew && note.About != AiWords.About(CommentKind.Approval, null);
 
     private static AssistantTurn NeedsYou(RequesterWorkspace workspace)
     {
         var lines = new List<string>();
         var handles = new List<string>();
 
-        foreach (var ticket in workspace.Open.Where(ticket => ticket.NeedsMe || ticket.Notes.Any(note => note.IsNew)).Take(MostListed))
+        foreach (var ticket in workspace.Open.Where(ticket => ticket.NeedsMe || ticket.Notes.Any(AsksForAnAnswer)).Take(MostListed))
         {
-            lines.Add($"- {ticket.Handle} {Clip(ticket.Title, 60)}: {string.Join("; ", ticket.Reasons.Take(2))}");
+            var question = ticket.Notes.LastOrDefault(AsksForAnAnswer);
+            lines.Add($"- {ticket.Handle} {Clip(ticket.Title, 60)}: {string.Join("; ", ticket.Reasons.Take(ticket.NeedsMe ? 1 : 2))}{(question is null ? string.Empty : $": \"{Clip(question.Text, 90)}\"")}");
             handles.Add(ticket.Handle);
         }
 

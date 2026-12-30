@@ -23,7 +23,7 @@ public interface IAssigneeSuggestionService
 /// The ranking is plain rules, so it can be explained and tested: among the Assignees who are available and linked to the
 /// sub-category, the one with the fewest open requests comes first, then the fewest overdue, the most similar requests resolved
 /// lately, the better ratings (once there are enough of them) and whoever was given work least recently. Anyone who cannot take the
-/// request follows, marked as such, and is never the pick. The AI sees only counts, labelled "Candidate A", and only words the reasons.
+/// request, or who asked to have it taken off them before, follows, marked as such, and is never the pick. The AI sees only counts, labelled "Candidate A", and only words the reasons.
 /// </summary>
 public sealed class AssigneeSuggestionService(AppDbContext db, IAiService ai, IAiFeatures features, IAiInteractionLog log, TimeProvider clock) : IAssigneeSuggestionService
 {
@@ -47,7 +47,9 @@ public sealed class AssigneeSuggestionService(AppDbContext db, IAiService ai, IA
     {
         public bool IsCurrent { get; init; }
 
-        public bool CanTake => IsAvailable && Linked;
+        public bool HandedBack { get; init; }
+
+        public bool CanTake => IsAvailable && Linked && !HandedBack;
 
         public double? Average => RatingCount >= MinimumRatings ? Math.Round((double)RatingSum / RatingCount, 1) : null;
     }
@@ -117,10 +119,18 @@ public sealed class AssigneeSuggestionService(AppDbContext db, IAiService ai, IA
             })
             .ToListAsync(cancellationToken);
 
+        // Someone who had this request and asked for it to go to someone else would only ask again.
+        var handedBack = await db.ReassignAsks
+            .AsNoTracking()
+            .Where(ask => ask.RequestId == requestId && ask.Outcome == ReassignAskOutcome.Reassigned)
+            .Select(ask => ask.AskedById)
+            .ToListAsync(cancellationToken);
+
         var rows = loaded
             .Select(item => new Row(item.Id, item.FullName, item.IsAvailable, item.Linked, item.Open, item.Overdue, item.ResolvedSimilar, item.RatingCount, item.RatingSum, item.LastAssignedAt)
             {
                 IsCurrent = item.Id == request.AssigneeId,
+                HandedBack = item.Id != request.AssigneeId && handedBack.Contains(item.Id),
             })
             .OrderByDescending(row => row.CanTake)
             .ThenBy(row => row.Open)
@@ -167,7 +177,8 @@ public sealed class AssigneeSuggestionService(AppDbContext db, IAiService ai, IA
                 row.ResolvedSimilar,
                 row.RatingCount,
                 row.Average,
-                reasons.GetValueOrDefault(row.Id)))
+                reasons.GetValueOrDefault(row.Id),
+                row.HandedBack))
             .ToList();
 
         return new AssigneeSuggestionsDto(
@@ -177,6 +188,21 @@ public sealed class AssigneeSuggestionService(AppDbContext db, IAiService ai, IA
             source == "ai" ? AiLabel : BasicLabel,
             interactionId,
             WindowDays,
-            pick is null ? $"Nobody else is available and linked to {request.SubCategory}. Choose someone from the list, or link an Assignee to this sub-category first." : null);
+            pick is null ? NobodyNote(request.SubCategory, rows) : null);
+    }
+
+    /// <summary>Why there is no pick, and what the Admin can do about it.</summary>
+    private static string NobodyNote(string subCategory, List<Row> rows)
+    {
+        var note = $"Nobody else is available and linked to {subCategory}.";
+        var others = rows.Where(row => row.Linked && !row.IsCurrent).ToList();
+        if (others.Count == 0)
+        {
+            return $"{note} Choose someone from the list, or link another Assignee to it on the Assignee Routing page.";
+        }
+
+        return others.Any(row => row.HandedBack && row.IsAvailable)
+            ? $"{note} Whoever could take it asked before to have this request taken off them. You can still choose anyone from the list."
+            : $"{note} The others who are linked to it are marked unavailable. You can still choose anyone from the list, for example to cover absence.";
     }
 }

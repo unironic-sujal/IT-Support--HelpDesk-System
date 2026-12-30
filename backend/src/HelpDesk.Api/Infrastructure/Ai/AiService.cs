@@ -34,7 +34,7 @@ public sealed class AiService(
         return RunAsync(
             "Summarize",
             (provider, token) => provider.SummarizeAsync(request, lines, token),
-            summary => IsSafeText(summary, MaxSummaryLength) && LineCount(summary) <= lines,
+            summary => IsSafeText(summary, MaxSummaryLength) && LineCount(summary) <= lines && AiPlaceholders.OnlyKnown(summary, [request.Text]),
             cancellationToken);
     }
 
@@ -44,7 +44,7 @@ public sealed class AiService(
         return RunAsync(
             "CheckReason",
             (provider, token) => provider.CheckReasonAsync(request, token),
-            check => IsSafeText(check.Tip, MaxTipLength),
+            check => IsSafeText(check.Tip, MaxTipLength) && AiPlaceholders.OnlyKnown(check.Tip, [request.Text]),
             cancellationToken);
     }
 
@@ -198,16 +198,19 @@ public sealed class AiService(
     private static ThreadRequest CleanThread(ThreadRequest request) => new(
         AiText.Clean(request.Title, 150),
         AiText.Clean(request.Description, 2000),
-        AiText.Clean(request.Status, 40),
+        AiText.Clean(request.Status, 80),
         AiText.Clean(request.SubCategory, MaxSubCategoryLength),
         request.Messages
             .Select(message => message with { When = AiText.Clean(message.When, 20), Text = AiText.Clean(message.Text, 500) })
             .Where(message => message.Text.Length > 0)
             .TakeLast(MaxThreadMessages)
-            .ToList());
+            .ToList(),
+        request.Facts is { } facts
+            ? facts with { WaitingOn = AiText.Clean(facts.WaitingOn, 200), ReassignReason = facts.ReassignReason is null ? null : AiText.Clean(facts.ReassignReason, 250) }
+            : null);
 
     private static List<string> ThreadTexts(ThreadRequest thread) =>
-        [thread.Title, thread.Description, .. thread.Messages.Select(message => message.Text)];
+        [thread.Title, thread.Description, thread.Facts?.WaitingOn ?? string.Empty, thread.Facts?.ReassignReason ?? string.Empty, .. thread.Messages.Select(message => message.Text)];
 
     private static bool IsUsableTurn(IntakeTurn turn) =>
         IsSafeText(turn.Reply, MaxReplyLength)

@@ -49,6 +49,16 @@ internal static partial class RuleBasedIntake
         (nameof(DeviceType.Mobile), ["phone", "mobile", "tablet", "ipad", "iphone", "android"]),
     ];
 
+    /// <summary>Words that do not say which system: a name made only of these is asked for again.</summary>
+    private static readonly HashSet<string> GenericSystemWords =
+    [
+        "a", "an", "the", "my", "our", "your", "this", "that", "it", "them", "some", "new", "another", "other", "one", "all", "everything", "something",
+        "system", "systems", "application", "applications", "app", "software", "tool", "portal", "server", "folder", "folders", "drive", "shared", "share",
+        "file", "files", "account", "site", "website", "database", "network", "internet", "company", "office", "work", "team",
+    ];
+
+    private static readonly string[] WeekdayNames = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
     private static readonly string[] MonthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
     public static IntakeTurn Run(IntakeRequest request)
@@ -106,10 +116,10 @@ internal static partial class RuleBasedIntake
                 deviceType = DeviceFrom(answers.GetValueOrDefault(IntakeFields.DeviceType), allowOther: true) ?? DeviceFrom(problemText, allowOther: false);
             }
 
-            if (subCategory.NeedsTargetSystem && answers.TryGetValue(IntakeFields.TargetSystem, out var system))
+            if (subCategory.NeedsTargetSystem)
             {
-                var cleaned = Cut(AiText.Clean(system, 100), 100);
-                targetSystem = cleaned.Length == 0 ? null : cleaned;
+                var cleaned = Cut(AiText.Clean(answers.GetValueOrDefault(IntakeFields.TargetSystem), 100), 100);
+                targetSystem = cleaned.Length == 0 ? SystemIn(problemText) : cleaned;
             }
 
             if (subCategory.NeedsVpnDetails)
@@ -119,7 +129,7 @@ internal static partial class RuleBasedIntake
                 months = ParseMonths(answers.GetValueOrDefault(IntakeFields.VpnDurationMonths), bare: true)
                     ?? ParseMonths(problemText, bare: false);
                 var reasonAnswer = Cut(AiText.Clean(answers.GetValueOrDefault(IntakeFields.VpnReason), MaximumReasonLength), MaximumReasonLength);
-                reason = reasonAnswer.Length >= MinimumReasonLength ? reasonAnswer : null;
+                reason = reasonAnswer.Length >= MinimumReasonLength ? reasonAnswer : ReasonIn(problemText);
             }
         }
 
@@ -223,6 +233,17 @@ internal static partial class RuleBasedIntake
     private static IntakeSubCategory? Classify(string text, IReadOnlyList<IntakeSubCategory> subCategories)
     {
         var cues = Tokens(text).ToHashSet();
+
+        // "I cannot connect to the VPN" is about a connection that fails, not about getting access.
+        if (cues.Contains("vpn") && ConnectionFault().IsMatch(text) && !WantsAccess().IsMatch(text))
+        {
+            cues.Remove("vpn");
+            cues.Remove("access");
+            cues.Remove("remote");
+            cues.Add("network");
+            cues.Add("connection");
+        }
+
         IntakeSubCategory? best = null;
         var bestScore = 0.0;
         foreach (var subCategory in subCategories)
@@ -350,6 +371,31 @@ internal static partial class RuleBasedIntake
         return allowOther && words.Contains("other") ? nameof(DeviceType.Other) : null;
     }
 
+    /// <summary>
+    /// The system a person named while asking for access ("access to the finance shared folder"). Null when they only said "the system" or
+    /// "a shared folder", because that does not say which one, and then it is asked.
+    /// </summary>
+    private static string? SystemIn(string text)
+    {
+        var match = NamedSystem().Match(text);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var name = Cut(match.Groups[1].Value.Trim(), 100);
+        var words = AnyWord().Matches(name.ToLowerInvariant()).Select(word => word.Value).ToList();
+        return name.Length < 2 || words.Count == 0 || words.All(GenericSystemWords.Contains) ? null : char.ToUpperInvariant(name[0]) + name[1..];
+    }
+
+    /// <summary>The reason a person gave while asking, after "because" or "so that". Null when there is none long enough.</summary>
+    private static string? ReasonIn(string text)
+    {
+        var match = StatedReason().Match(text);
+        var reason = match.Success ? Cut(match.Groups[1].Value.Trim(), MaximumReasonLength) : string.Empty;
+        return reason.Length < MinimumReasonLength ? null : char.ToUpperInvariant(reason[0]) + reason[1..];
+    }
+
     private static int? ParseMonths(string? text, bool bare)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -405,7 +451,11 @@ internal static partial class RuleBasedIntake
         var chosen = useDayFirst ? dayFirst : monthFirst;
         if (!chosen.Success)
         {
-            return null;
+            // "next Monday", when there is no date beside it: the first one after today.
+            var named = Weekday().Match(lower);
+            return allowRelative && named.Success
+                ? today.AddDays(((Array.IndexOf(WeekdayNames, named.Groups[1].Value) - (int)today.DayOfWeek + 6) % 7) + 1)
+                : null;
         }
 
         var day = int.Parse(chosen.Groups[useDayFirst ? 1 : 2].Value, CultureInfo.InvariantCulture);
@@ -431,6 +481,24 @@ internal static partial class RuleBasedIntake
 
     [GeneratedRegex("[a-z]+", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Word();
+
+    [GeneratedRegex(@"[\p{L}\p{N}_]+", RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex AnyWord();
+
+    [GeneratedRegex(@"\b(?:can\s?not|can'?t|cannot|unable to|not|won'?t|doesn'?t|fails? to|keeps?|stopped|stops)\b.{0,30}\b(?:connect\w*|disconnect\w*|dropp?\w*|work\w*|respond\w*)|\b(?:disconnects|disconnecting|dropping|drops|is down|is slow|times? out|broken)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline, 1000)]
+    private static partial Regex ConnectionFault();
+
+    [GeneratedRegex(@"\b(?:need|want|get|give|request|apply|extend|renew)\b[^.!?]{0,40}\b(?:vpn|access)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex WantsAccess();
+
+    [GeneratedRegex(@"\b(?:access|permissions?|rights|account)\s+(?:to|for)\s+(?:use\s+|open\s+)?(?:the\s+|our\s+|my\s+)?(.{2,100}?)(?=\s+(?:so|because|for|to|as|since|please|by|from|until|and|but|asap)\b|[.,;:!?\n]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex NamedSystem();
+
+    [GeneratedRegex(@"\b(?:because|so that|so i can)\s+([^.!?\n]{4,500})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex StatedReason();
+
+    [GeneratedRegex(@"(?<!\b(?:last|since|every)\s)\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b", RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex Weekday();
 
     [GeneratedRegex(@"\[[A-Za-z]+_\d+\]", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Placeholder();

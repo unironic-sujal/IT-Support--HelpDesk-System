@@ -34,6 +34,7 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
     public const string BasicLabel = "Basic answer";
     public const string AiLabel = "AI answer";
     public const int MostOpenShown = 60;
+    public const int MostExtraShown = 8;
     public const int ResolvedDays = 14;
     public const int MostResolved = 20;
     public const int MostResolvedWhenAsked = 40;
@@ -41,7 +42,7 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
     public const int NotesPerThread = 30;
     public const int EventsPerThread = 15;
 
-    private const int MostOpenRequests = 300;
+    private const int MostOpenRequests = 1000;
     private const int MostComments = 3000;
     private const int NoteLength = 300;
     private const int MinimumAliasLength = 3;
@@ -51,7 +52,7 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
     /// <summary>What a card and a reference need to know about a request the model was given.</summary>
     internal sealed record Seen(int Id, string Reference, string Title, string Status, Priority Priority, SlaState Sla, string DueText);
 
-    internal sealed record Comment(int Id, int RequestId, int AuthorId, bool IsInternal, string Body, DateTimeOffset CreatedAt);
+    internal sealed record Comment(int Id, int RequestId, int AuthorId, bool IsInternal, string Body, DateTimeOffset CreatedAt, CommentKind Kind = CommentKind.Reply, HoldReason? HoldReason = null);
 
     private sealed record Built(AssistantWorkspace Workspace, AiRedactionSession Session, Dictionary<string, Seen> Known, Dictionary<string, int> Ids, Dictionary<string, string> Aliases, TimeSpan Offset);
 
@@ -138,6 +139,12 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
         var extraResolved = extra.Where(request => request.Status == RequestStatus.Resolved).ToList();
         comments = comments.Concat(await LoadCommentsAsync(extraOpen.Select(request => request.Id).ToList(), cancellationToken)).ToList();
 
+        var openNow = openIds.Concat(extraOpen.Select(request => request.Id)).ToList();
+        var asks = await db.ReassignAsks.AsNoTracking()
+            .Where(ask => openNow.Contains(ask.RequestId) && ask.Outcome == ReassignAskOutcome.Pending)
+            .ToDictionaryAsync(ask => ask.RequestId, cancellationToken);
+        var self = await LoadSelfAsync(actorId, cancellationToken);
+
         var people = await db.Users.AsNoTracking().Where(user => user.IsActive).Select(user => user.FullName).ToListAsync(cancellationToken);
         var session = new AiRedactionSession(people);
 
@@ -146,8 +153,12 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
         {
             var mine = comments.Where(comment => comment.RequestId == request.Id).OrderBy(comment => comment.CreatedAt).ThenBy(comment => comment.Id).ToList();
             var lastMine = mine.LastOrDefault(comment => comment.AuthorId == actorId)?.CreatedAt;
-            var last = mine.LastOrDefault();
-            var waiting = last is not null && last.AuthorId == request.RequesterId && !last.IsInternal;
+
+            // Whose turn it is follows the same rule as the queue (see RequesterReplies): the last public message decides, and an internal
+            // note changes nothing, because the requester never saw it.
+            var last = mine.LastOrDefault(comment => !comment.IsInternal);
+            var waiting = last is not null && last.AuthorId == request.RequesterId;
+            var answered = waiting && request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Information;
             var sla = SlaCalculator.Evaluate(request, now, atRiskPercent);
             var minutes = sla.State is SlaState.Paused ? (int?)null : sla.RemainingMinutes;
             var approval = approvals.Where(item => item.RequestId == request.Id).OrderByDescending(item => item.RequestedAt).FirstOrDefault();
@@ -161,9 +172,10 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
                 waiting,
                 waiting ? (int)(now - last!.CreatedAt).TotalHours : 0,
                 request.ReopenCount,
-                request.AssignedAt is { } assigned ? (int)Math.Max(0, (now - assigned).TotalHours) : 0));
+                request.AssignedAt is { } assigned ? (int)Math.Max(0, (now - assigned).TotalHours) : 0,
+                asks.ContainsKey(request.Id)));
 
-            return (Request: request, Sla: sla, Minutes: minutes, Mine: mine, LastMine: lastMine, Waiting: waiting, Approval: approval, Attention: attention);
+            return (Request: request, Sla: sla, Minutes: minutes, Mine: mine, LastMine: lastMine, Waiting: waiting, Answered: answered, Approval: approval, Attention: attention);
         })
         .OrderByDescending(row => row.Attention.Score)
         .ThenBy(row => row.Request.CreatedAt)
@@ -180,10 +192,19 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
             rows.Count(row => row.Sla.State == SlaState.AtRisk),
             rows.Count(row => row.Waiting),
             rows.Count(row => row.Request.AssignedAt >= todayStart),
-            rows.Sum(row => row.Mine.Count(comment => comment.AuthorId != actorId && comment.CreatedAt >= todayStart)));
+            rows.Sum(row => row.Mine.Count(comment => comment.AuthorId != actorId && comment.CreatedAt >= todayStart)),
+            rows.Count(row => row.Answered),
+            rows.Count(row => IsHeldFor(row.Request, HoldReason.Information) && !row.Answered),
+            rows.Count(row => IsHeldFor(row.Request, HoldReason.ThirdParty)),
+            rows.Count(row => asks.ContainsKey(row.Request.Id)));
 
+        // In a long queue, answered holds and asks to reassign are given even when they rank past the cut-off, because they are asked about as a group.
+        var worthShowing = rows.Where(row => row.Answered).Take(MostExtraShown)
+            .Concat(rows.Where(row => asks.ContainsKey(row.Request.Id)).Take(MostExtraShown))
+            .Select(row => row.Request.Id)
+            .ToHashSet();
         var shownRows = rows.Select((row, index) => (Row: row, Rank: index + 1))
-            .Where(item => item.Rank <= MostOpenShown || mentioned.Contains(ReferenceOf(item.Row.Request), StringComparer.OrdinalIgnoreCase))
+            .Where(item => item.Rank <= MostOpenShown || worthShowing.Contains(item.Row.Request.Id) || mentioned.Contains(ReferenceOf(item.Row.Request), StringComparer.OrdinalIgnoreCase))
             .ToList();
 
         var known = new Dictionary<string, Seen>(StringComparer.Ordinal);
@@ -222,10 +243,12 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
                 row.Waiting,
                 request.SubCategory.IsOutage,
                 request.ReopenCount,
-                WaitingOn(request, row.Approval is null ? null : (session.Redact(row.Approval.ApproverName, 100), row.Approval.ApproverType, row.Approval.RequestedAt), offset),
+                WaitingOn(request, row.Answered, row.Approval is null ? null : (session.Redact(row.Approval.ApproverName, 100), row.Approval.ApproverType, row.Approval.RequestedAt), offset),
                 rank,
                 row.Attention.Reasons,
-                Notes(row.Mine.TakeLast(NotesPerRequest), request.RequesterId, actorId, row.LastMine, offset, session)));
+                Notes(row.Mine.TakeLast(NotesPerRequest), request.RequesterId, actorId, row.LastMine, offset, session),
+                HoldAnswered: row.Answered,
+                Reassign: asks.TryGetValue(request.Id, out var ask) ? new AssistantReassignAsk(Local(ask.AskedAt, offset), session.Redact(ask.Reason, 200)) : null));
         }
 
         var resolvedTickets = await ResolvedTicketsAsync(resolved.Concat(extraResolved).DistinctBy(request => request.Id).ToList(), actorId, offset, session, NewHandle, cancellationToken);
@@ -243,9 +266,24 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
             Math.Max(0, rows.Count - shownRows.Count),
             resolvedTickets,
             ResolvedDays,
-            Enum.GetValues<Priority>().Select(priority => $"{priority} {AssistantAttention.Duration(settings.GetSlaTargetMinutes(priority))}").ToList());
+            Enum.GetValues<Priority>().Select(priority => $"{priority} {AssistantAttention.Duration(settings.GetSlaTargetMinutes(priority))}").ToList(),
+            self);
 
         return new Built(workspace, session, known, ids, aliases, offset);
+    }
+
+    private static bool IsHeldFor(Request request, HoldReason reason) => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == reason;
+
+    /// <summary>The same facts as the availability line above the queue: whether new requests come to this Assignee, and for what.</summary>
+    private async Task<AssistantSelf> LoadSelfAsync(int actorId, CancellationToken cancellationToken)
+    {
+        var isAvailable = await db.Users.AsNoTracking().Where(user => user.Id == actorId).Select(user => user.IsAvailable).FirstOrDefaultAsync(cancellationToken);
+        var subCategories = await db.SubCategories.AsNoTracking()
+            .Where(item => item.IsActive && db.AssigneeSubCategories.Any(link => link.AssigneeId == actorId && link.SubCategoryId == item.Id))
+            .OrderBy(item => item.SortOrder).ThenBy(item => item.Id)
+            .Select(item => item.Name)
+            .ToListAsync(cancellationToken);
+        return new AssistantSelf(isAvailable, subCategories);
     }
 
     private async Task<List<Comment>> LoadCommentsAsync(List<int> requestIds, CancellationToken cancellationToken)
@@ -259,7 +297,7 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
             .Where(comment => requestIds.Contains(comment.RequestId))
             .OrderByDescending(comment => comment.CreatedAt)
             .ThenByDescending(comment => comment.Id)
-            .Select(comment => new Comment(comment.Id, comment.RequestId, comment.AuthorId, comment.IsInternal, comment.Body, comment.CreatedAt))
+            .Select(comment => new Comment(comment.Id, comment.RequestId, comment.AuthorId, comment.IsInternal, comment.Body, comment.CreatedAt, comment.Kind, comment.HoldReason))
             .Take(MostComments)
             .ToListAsync(cancellationToken);
     }
@@ -348,7 +386,7 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
             var comments = (await db.RequestComments.AsNoTracking()
                     .Where(comment => comment.RequestId == id)
                     .OrderByDescending(comment => comment.CreatedAt).ThenByDescending(comment => comment.Id)
-                    .Select(comment => new Comment(comment.Id, comment.RequestId, comment.AuthorId, comment.IsInternal, comment.Body, comment.CreatedAt))
+                    .Select(comment => new Comment(comment.Id, comment.RequestId, comment.AuthorId, comment.IsInternal, comment.Body, comment.CreatedAt, comment.Kind, comment.HoldReason))
                     .Take(NotesPerThread)
                     .ToListAsync(cancellationToken))
                 .OrderBy(comment => comment.CreatedAt).ToList();
@@ -360,9 +398,7 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
                     .Take(EventsPerThread)
                     .ToListAsync(cancellationToken))
                 .OrderBy(item => item.CreatedAt).ThenBy(item => item.Id)
-                .Select(item => $"{Local(item.CreatedAt, built.Offset)} {WordBreak().Replace(item.EventType.ToString(), " ").ToLowerInvariant()}"
-                    + (item.OldValue is null && item.NewValue is null ? string.Empty : $": {built.Session.Redact(item.OldValue, 60)} to {built.Session.Redact(item.NewValue, 60)}")
-                    + (string.IsNullOrWhiteSpace(item.Reason) ? string.Empty : $" ({built.Session.Redact(item.Reason, 150)})"))
+                .Select(item => $"{Local(item.CreatedAt, built.Offset)} {AiWords.Event(item, built.Session.Redact)}")
                 .ToList();
 
             threads.Add(new AssistantThread(handle, Notes(comments, request.RequesterId, actorId, lastMine, built.Offset, built.Session, NoteLength), history));
@@ -397,16 +433,17 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
                 comment.IsInternal ? ThreadVoice.InternalNote : comment.AuthorId == requesterId ? ThreadVoice.Requester : ThreadVoice.Support,
                 Local(comment.CreatedAt, offset),
                 session.Redact(comment.Body, length),
-                comment.AuthorId != actorId && (lastMine is null || comment.CreatedAt > lastMine)))
+                comment.AuthorId != actorId && (lastMine is null || comment.CreatedAt > lastMine),
+                AiWords.About(comment.Kind, comment.HoldReason)))
             .Where(note => note.Text.Length > 0)
             .ToList();
 
-    private static string? WaitingOn(Request request, (string Name, ApproverType Type, DateTimeOffset Since)? approval, TimeSpan offset) => request.Status switch
+    private static string? WaitingOn(Request request, bool answered, (string Name, ApproverType Type, DateTimeOffset Since)? approval, TimeSpan offset) => request.Status switch
     {
         RequestStatus.BlockedWaitingForApproval when request.HoldReason == HoldReason.Approval => approval is { } pending
             ? $"an approval from {pending.Name} ({(pending.Type == ApproverType.ReportingManager ? "the requester's reporting manager" : "an Admin")}) since {Local(pending.Since, offset)}"
             : "an approval",
-        RequestStatus.BlockedWaitingForApproval when request.HoldReason == HoldReason.Information => "information from the requester",
+        RequestStatus.BlockedWaitingForApproval when request.HoldReason == HoldReason.Information => answered ? "the Assignee, to read the requester's answer and resume work" : "information from the requester",
         RequestStatus.BlockedWaitingForApproval => "a third party",
         _ => null,
     };
@@ -468,7 +505,7 @@ public sealed partial class AssistantService(AppDbContext db, IAiService ai, IAi
     private static string Finish(string answer, Built built) => Finish(answer, built.Known, built.Session);
 
     internal static string Finish(string answer, IReadOnlyDictionary<string, Seen> known, AiRedactionSession session) =>
-        HandlePattern().Replace(session.Restore(answer).Trim(), match => known.TryGetValue(match.Value, out var item) ? item.Reference : "another request");
+        HandlePattern().Replace(session.Restore(AssistantChecks.BreakList(answer)).Trim(), match => known.TryGetValue(match.Value, out var item) ? item.Reference : "another request");
 
     [GeneratedRegex(@"\bIT-\d{4,}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
     internal static partial Regex ReferencePattern();

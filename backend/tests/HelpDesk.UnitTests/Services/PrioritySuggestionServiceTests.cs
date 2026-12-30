@@ -209,6 +209,46 @@ public class PrioritySuggestionServiceTests
     }
 
     [Fact]
+    public async Task A_pile_up_says_nothing_about_a_request_raised_long_before_it()
+    {
+        var rig = await CreateAsync();
+        var id = await rig.Host.RaiseHardwareAsync();
+        rig.Host.Clock.Advance(TimeSpan.FromHours(25));
+        await rig.Host.RaiseHardwareAsync(null);
+        await rig.Host.RaiseHardwareAsync(null);
+        await rig.Host.RaiseHardwareAsync(null);
+
+        Assert.Null((await rig.SuggestAsync(id)).Recommended);
+    }
+
+    [Fact]
+    public async Task Many_requests_for_access_at_once_are_not_one_fault()
+    {
+        var rig = await CreateAsync();
+        await rig.Host.RaiseVpnAsync();
+        await rig.Host.RaiseVpnAsync(Priya);
+        await rig.Host.RaiseVpnAsync(Meera);
+        var id = (await rig.Host.RaiseVpnAsync()).Id;
+
+        Assert.Null((await rig.SuggestAsync(id, Asha, Roles.Admin)).Recommended);
+    }
+
+    [Fact]
+    public async Task The_reason_a_request_was_reopened_is_marked_and_a_message_stays_on_one_line()
+    {
+        var rig = await CreateAsync();
+        var id = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.StartAsync(id);
+        await rig.Host.ResolveAsync(id);
+        rig.Host.Clock.Advance(TimeSpan.FromMinutes(5));
+        await rig.Host.Workflow.ReopenAsync(Ravi, Roles.Requester, id, new ReopenRequestDto("It is back.\nSame black screen.", null), CancellationToken.None);
+
+        await rig.SuggestAsync(id);
+
+        Assert.EndsWith("\nLater message from the requester (why it was reopened): It is back. Same black screen.", Assert.Single(rig.Received).Text);
+    }
+
+    [Fact]
     public async Task An_outage_is_never_suggested_below_High()
     {
         var rig = await CreateAsync();

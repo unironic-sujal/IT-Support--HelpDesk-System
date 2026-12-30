@@ -46,9 +46,11 @@ public sealed class PrioritySuggestionService(AppDbContext db, IAiService ai, IA
                 item.Title,
                 item.Description,
                 item.SubCategoryId,
+                item.CreatedAt,
                 SubCategory = item.SubCategory!.Name,
                 item.SubCategory.DefaultPriority,
                 item.SubCategory.MinimumPriority,
+                item.SubCategory.RequiresApproval,
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -74,7 +76,7 @@ public sealed class PrioritySuggestionService(AppDbContext db, IAiService ai, IA
             .Where(comment => comment.RequestId == requestId && !comment.IsInternal && comment.AuthorId == request.RequesterId)
             .OrderByDescending(comment => comment.CreatedAt)
             .ThenByDescending(comment => comment.Id)
-            .Select(comment => comment.Body)
+            .Select(comment => new { comment.Body, comment.Kind, comment.HoldReason })
             .Take(RequesterMessages)
             .ToListAsync(cancellationToken);
 
@@ -83,15 +85,21 @@ public sealed class PrioritySuggestionService(AppDbContext db, IAiService ai, IA
         var text = string.Join(
             '\n',
             new[] { $"Title: {session.Redact(request.Title, 150)}", $"Description: {session.Redact(request.Description, 2000)}" }
-                .Concat(messages.AsEnumerable().Reverse().Select(body => $"Later message from the requester: {session.Redact(body, 500)}")));
+                .Concat(messages.AsEnumerable().Reverse().Select(message =>
+                    $"{UrgencyKeywords.LaterMessage}{(AiWords.About(message.Kind, message.HoldReason) is { } about ? $" ({about})" : string.Empty)}: {session.Redact(message.Body, 500).Replace('\n', ' ')}")));
 
         var now = clock.GetUtcNow();
         var since = now.AddHours(-PrioritySuggestionRules.ClusterWindowHours);
-        var otherOpen = await db.Requests
-            .AsNoTracking()
-            .CountAsync(
-                item => item.Id != requestId && item.SubCategoryId == request.SubCategoryId && item.Status != RequestStatus.Resolved && item.CreatedAt >= since,
-                cancellationToken);
+
+        // Many requests at once look like one fault. That says nothing about a request raised long before them, or about requests for
+        // access, which people ask for on their own (they are the ones that need an approval).
+        var otherOpen = request.CreatedAt < since || request.RequiresApproval
+            ? 0
+            : await db.Requests
+                .AsNoTracking()
+                .CountAsync(
+                    item => item.Id != requestId && item.SubCategoryId == request.SubCategoryId && item.Status != RequestStatus.Resolved && item.CreatedAt >= since,
+                    cancellationToken);
 
         var result = await ai.ReadUrgencyAsync(new UrgencyRequest(text, request.SubCategory), cancellationToken);
         var advice = PrioritySuggestionRules.Advise(request.Priority, request.DefaultPriority, request.MinimumPriority, result.Value, otherOpen);

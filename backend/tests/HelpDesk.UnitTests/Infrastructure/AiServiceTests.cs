@@ -450,7 +450,7 @@ public class AiServiceTests
         var result = await CreateSut(ProviderDrafting(reply)).DraftReplyAsync(new ReplyDraftRequest(Thread(), "ask for a photo"));
 
         Assert.True(result.IsFallback);
-        Assert.Equal("Thanks for your request. Ask for a photo.", result.Value);
+        Assert.Equal("Thanks for your request. Please send us a photo.", result.Value);
     }
 
     [Fact]
