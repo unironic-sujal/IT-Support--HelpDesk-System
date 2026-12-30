@@ -32,6 +32,7 @@ const resolved: RequestDetail = {
   resolvedAt: '2026-12-08T16:30:00Z',
   minimumPriority: 'Low',
   reopenCount: 0,
+  requesterReplied: false,
   sla: { state: 'Met', dueAt: null, targetMinutes: 1440, usedMinutes: 120, remainingMinutes: 1320 },
   actions: ['Reopen', 'Rate', 'Comment'],
   priorityOptions: [],

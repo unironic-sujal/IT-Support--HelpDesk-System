@@ -98,6 +98,8 @@ export interface RequestListItem {
   assetTag: string | null;
   assigneeName: string | null;
   createdAt: string;
+  /** Support asked a question on hold and the person has not answered it yet. */
+  needsReply: boolean;
 }
 
 /** The SLA clock. Remaining is negative once the target has passed. DueAt is null while paused or stopped. */
@@ -180,6 +182,8 @@ export interface RequestDetail {
   rating: RequestRating | null;
   /** Sent back with a change so a request edited by someone else in between is refused. */
   rowVersion: string;
+  /** On hold for information, and the requester has answered. */
+  requesterReplied: boolean;
 }
 
 export interface RequestRating {
@@ -245,6 +249,15 @@ export interface AssignedRequestItem {
   holdReason: HoldReason | null;
   sla: Sla;
   createdAt: string;
+  /** On hold for information, and the requester has answered: the work can go on. */
+  requesterReplied: boolean;
+}
+
+export type AssignedQuickView = 'Open' | 'All' | 'RequesterReplied' | 'AtRisk' | 'Overdue';
+
+/** The shared list filters plus the quick view of the queue. A chosen status replaces the Open view. */
+export interface AssignedRequestsFilters extends RequestListFilters {
+  view: AssignedQuickView;
 }
 
 export type AdminQuickView =
@@ -273,6 +286,14 @@ export const DEFAULT_MY_FILTERS: MyRequestsFilters = {
   ...DEFAULT_LIST_FILTERS,
   open: false,
   needsReply: false,
+};
+
+/** The queue is most urgent first: priority, then answered requests, then the nearest SLA due time (US-6.2). */
+export const DEFAULT_ASSIGNED_FILTERS: AssignedRequestsFilters = {
+  ...DEFAULT_LIST_FILTERS,
+  sort: 'Urgency',
+  descending: false,
+  view: 'Open',
 };
 
 export const DEFAULT_ALL_FILTERS: AllRequestsFilters = {
@@ -310,9 +331,17 @@ export interface AllRequestsSummary {
 
 export interface AssignedSummary {
   open: number;
+  /** Close to the deadline. The overdue ones are counted apart. */
   atRisk: number;
   onHold: number;
   resolvedThisWeek: number;
+  overdue: number;
+  requesterReplied: number;
+  /** The counts on the quick views. Resolved is of all time, as the Resolved view lists. */
+  total: number;
+  new: number;
+  inProgress: number;
+  resolved: number;
 }
 
 export interface ChangeStatusPayload {

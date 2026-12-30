@@ -220,11 +220,6 @@ export class MyRequestsPage {
     this.update(only ? { needsReply: true, open: false, status: '' } : { needsReply: false });
   }
 
-  /** Support is waiting for this person's answer: the row says so, so it is not missed among the others. */
-  protected needsReply(row: RequestListItem): boolean {
-    return row.status === 'BlockedWaitingForApproval' && row.holdReason === 'Information';
-  }
-
   protected setPage(page: number): void {
     this.apply({ ...this.filters(), page });
   }
