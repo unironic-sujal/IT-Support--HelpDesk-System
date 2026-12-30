@@ -217,6 +217,10 @@ test.describe('Intake chat on the New request page', () => {
     await page.goto('/requests/new');
     await say(page, 'I forgot my password.');
     await expect(page.getByTestId('intake-message')).toHaveCount(2);
+    // They are signed in, so it is usually another password. When it is this one, the link on the sign-in page is quicker.
+    if (!liveAi) {
+      await expect(page.getByTestId('intake-message').nth(1)).toContainText('Forgot your password?');
+    }
     await page.getByTestId('new-request-mode-form-btn').click();
 
     expect(reports).toEqual([]);

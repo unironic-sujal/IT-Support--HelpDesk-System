@@ -1,6 +1,6 @@
 import { APIRequestContext, expect, test } from '@playwright/test';
 import { apiUrl } from '../support/env';
-import { Scenario, raiseAssigned } from '../support/workflow';
+import { Scenario, changeStatus, getRequest, raiseAssigned, resolveAsAssignee } from '../support/workflow';
 
 interface CatchUp {
   lines: string[];
@@ -53,6 +53,31 @@ async function dashboard(request: APIRequestContext, scenario: Scenario) {
   return ((await response.json()) as Dashboard).aiUsage!;
 }
 
+/** The Assignee starts the request and puts it on hold with a question. */
+async function askForInformation(request: APIRequestContext, scenario: Scenario) {
+  const current = await getRequest(request, scenario.assignee, scenario.id);
+  const started = await changeStatus(request, scenario.assignee, scenario.id, { toStatus: 'InProgress', rowVersion: current.rowVersion });
+  expect(started.status(), await started.text()).toBe(200);
+  const held = await changeStatus(request, scenario.assignee, scenario.id, {
+    toStatus: 'BlockedWaitingForApproval',
+    holdReason: 'Information',
+    comment: 'Which charger do you use?',
+  });
+  expect(held.status(), await held.text()).toBe(200);
+}
+
+async function catchUp(request: APIRequestContext, headers: Record<string, string>, id: number): Promise<CatchUp> {
+  const response = await request.get(catchUpUrl(id), { headers });
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()) as CatchUp;
+}
+
+async function draftReply(request: APIRequestContext, headers: Record<string, string>, id: number, hint?: string): Promise<ReplyDraft> {
+  const response = await request.post(draftUrl(id), { headers, data: hint ? { hint } : {} });
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()) as ReplyDraft;
+}
+
 test.describe('Catch me up (Assignee and Admin)', () => {
   test('is for staff who can see the request: a Requester, a stranger and an empty thread are refused', async ({ request }) => {
     const scenario = await raiseAssigned(request, '10.106.85');
@@ -95,6 +120,27 @@ test.describe('Catch me up (Assignee and Admin)', () => {
 
     expect(response.status(), await response.text()).toBe(200);
     expect(((await response.json()) as CatchUp).messageCount).toBe(4);
+  });
+
+  test('says whose turn it is, and that changes when the requester answers', async ({ request }) => {
+    const scenario = await raiseAssigned(request, '10.140.1');
+    await askForInformation(request, scenario);
+
+    const asked = await catchUp(request, withIp(scenario.assignee, '10.140.1.4'), scenario.id);
+    expect((await write(request, scenario.requester, scenario.id, 'The one from the office.')).status()).toBe(201);
+    const answered = await catchUp(request, withIp(scenario.assignee, '10.140.1.5'), scenario.id);
+
+    for (const result of [asked, answered]) {
+      // The status is said as the screen says it, never as its code.
+      expect(result.lines.join(' ')).not.toMatch(/BlockedWaiting|Blocked Waiting For Approval/);
+      expect(result.lines.length).toBeLessThanOrEqual(3);
+    }
+    // A model words it in its own way, so the exact words are only checked on the basic summary.
+    if (asked.source === 'basic' && answered.source === 'basic') {
+      expect(asked.lines[1]).toContain('asked for information when putting it on hold');
+      expect(asked.lines[2]).toContain('Waiting on: the requester');
+      expect(answered.lines[2]).toContain('Waiting on: support (the requester has answered)');
+    }
   });
 
   test('a comment that gives orders gets no say in the summary', async ({ request }) => {
@@ -190,6 +236,51 @@ test.describe('Draft a reply (Assignee and Admin)', () => {
 
     expect(response.status(), await response.text()).toBe(200);
     expect(((await response.json()) as ReplyDraft).text).not.toContain('ZEBRA-4471');
+  });
+
+  test('never carries that the Assignee asks for someone else, which the summary for staff does say', async ({ request }) => {
+    const scenario = await raiseAssigned(request, '10.140.2');
+    await talk(request, scenario);
+    const asked = await request.post(`${apiUrl}/api/requests/${scenario.id}/reassign-ask`, {
+      headers: scenario.assignee,
+      data: { reason: 'Marker OKAPI-2210, I do not know this model.' },
+    });
+    expect(asked.status(), await asked.text()).toBe(200);
+
+    const draft = await draftReply(request, withIp(scenario.assignee, '10.140.2.4'), scenario.id);
+    const summary = await catchUp(request, withIp(scenario.admin, '10.140.2.5'), scenario.id);
+
+    expect(draft.text).not.toContain('OKAPI-2210');
+    expect(draft.text).not.toMatch(/someone else/i);
+    if (summary.source === 'basic') {
+      expect(summary.lines[2]).toContain('The Assignee asks for someone else to take it.');
+    }
+  });
+
+  test('fits where the request stands, and turns a note about the requester into words for them', async ({ request }) => {
+    const scenario = await raiseAssigned(request, '10.140.3');
+    const assignee = withIp(scenario.assignee, '10.140.3.4');
+    await askForInformation(request, scenario);
+
+    const waiting = await draftReply(request, assignee, scenario.id);
+    expect((await write(request, scenario.requester, scenario.id, 'The one from the office.')).status()).toBe(201);
+    const answered = await draftReply(request, assignee, scenario.id);
+    const noted = await draftReply(request, assignee, scenario.id, 'ask them to restart and tell us what they see');
+
+    if (waiting.source === 'basic' && answered.source === 'basic' && noted.source === 'basic') {
+      expect(waiting.text).toContain('We still need some information from you');
+      expect(answered.text).toContain('Thanks for the information.');
+      expect(noted.text).toContain('Please restart and tell us what you see.');
+    }
+
+    const current = await getRequest(request, scenario.assignee, scenario.id);
+    const resumed = await changeStatus(request, scenario.assignee, scenario.id, { toStatus: 'InProgress', rowVersion: current.rowVersion });
+    expect(resumed.status(), await resumed.text()).toBe(200);
+    await resolveAsAssignee(request, scenario);
+    const resolved = await draftReply(request, assignee, scenario.id);
+    if (resolved.source === 'basic') {
+      expect(resolved.text).toContain('This request is resolved.');
+    }
   });
 
   test('posting the draft as a public reply counts it as used, and a draft id on a note or a wrong id changes nothing else', async ({

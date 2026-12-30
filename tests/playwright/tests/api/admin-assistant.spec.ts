@@ -43,7 +43,8 @@ const ask = (text: string, utcOffsetMinutes = 0) => ({ messages: [{ fromUser: tr
 /** The screens a link may open and the filters each may carry: the server builds links from this list only. */
 const screens: Record<string, string[]> = {
   '/dashboard': [],
-  '/admin/requests': ['assigneeId', 'subCategoryId', 'view', 'status', 'priority', 'search'],
+  '/dashboard/trends': [],
+  '/admin/requests': ['assigneeId', 'subCategoryId', 'view', 'status', 'priority', 'createdFrom', 'createdTo', 'search'],
   '/admin/users': ['role', 'status', 'search'],
   '/admin/sub-categories': [],
   '/admin/audit': ['action'],
@@ -196,6 +197,46 @@ test.describe('Admin assistant', () => {
     expect(response.status(), await response.text()).toBe(200);
     const answer = (await response.json()) as Answer;
     expect(answer.links.map((link) => `${link.path}?${new URLSearchParams(link.query)}`)).toContain('/admin/requests?view=Overdue');
+  });
+
+  test('says how a forgotten password works now, and sends the Admin to the trends for ratings', async ({ request }) => {
+    test.skip(liveAi, 'A model words its answer in its own way; the basic answer is the one that always comes from the guide.');
+    const scenario = await raiseAssigned(request, '10.108.22');
+    const headers = withIp(scenario.admin, '10.108.22.10');
+    const answerTo = async (text: string) => {
+      const response = await request.post(url, { headers, data: ask(text) });
+      expect(response.status(), await response.text()).toBe(200);
+      return (await response.json()) as Answer;
+    };
+
+    const password = await answerTo('How does somebody reset a forgotten password?');
+    expect(password.text).toContain('Forgot your password?');
+    expect(password.links.map((link) => link.path)).toContain('/admin/users');
+
+    const ratings = await answerTo('How are ratings this month?');
+    expect(ratings.links.map((link) => link.path)).toEqual(['/dashboard/trends']);
+  });
+
+  test('counts an ask to hand a request over, in the answer and in what needs attention', async ({ request }) => {
+    const scenario = await raiseAssigned(request, '10.108.21');
+    const headers = withIp(scenario.admin, '10.108.21.10');
+    const asked = await request.post(`${apiUrl}/api/requests/${scenario.id}/reassign-ask`, {
+      headers: scenario.assignee,
+      data: { reason: 'This needs somebody who knows the building.' },
+    });
+    expect(asked.status(), await asked.text()).toBe(200);
+
+    const response = await request.get(`${attentionUrl}?utcOffsetMinutes=0`, { headers });
+    expect(response.status(), await response.text()).toBe(200);
+    const item = ((await response.json()) as AttentionItem[]).find((entry) => /to be given to someone else/.test(entry.text));
+    expect(item, 'the ask should be on the list').toBeDefined();
+    expect(item!.link).toMatchObject({ path: '/admin/requests', query: { view: 'ReassignAsked' } });
+
+    if (!liveAi) {
+      const answer = (await (await request.post(url, { headers, data: ask('Does anyone ask to hand over a request?') })).json()) as Answer;
+      expect(answer.text).toMatch(/an Assignee who asks for (it|them) to be given to someone else/);
+      expect(answer.links.map((link) => link.query['view'])).toContain('ReassignAsked');
+    }
   });
 
   test('lists what needs attention from the help desk rules, worst first, with a link on each item that has one', async ({ request }) => {

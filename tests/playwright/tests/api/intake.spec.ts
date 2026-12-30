@@ -229,6 +229,26 @@ test.describe('Intake assistant (chat that drafts a request)', () => {
     expect(tooLong.missing.map((item) => item.field)).toContain('vpnDurationMonths');
   });
 
+  test('uses what was already said: the system, a VPN that does not connect, and the link for a forgotten password', async ({
+    request,
+  }) => {
+    test.skip(skipModelAnswers, skipModelReason);
+    test.skip(liveAi, "The questions are the rule-based assistant's own.");
+    const headers = await asRequester(request, '10.106.40.12');
+
+    const access = await turn(request, headers, [user('I need access to the finance shared folder.')]);
+    expect(access.draft).toMatchObject({ subCategoryId: SubCategory.AccountAccess, targetSystem: 'Finance shared folder' });
+    expect(access.ready).toBe(true);
+
+    const vpn = await turn(request, headers, [user('I cannot connect to the office VPN from home.')]);
+    expect(vpn.draft.subCategoryId).toBe(SubCategory.Network);
+
+    const password = await turn(request, headers, [user('I forgot my password and I am locked out.')]);
+    expect(password.ready).toBe(true);
+    expect(password.reply).toContain('Forgot your password?');
+    expect(access.reply).not.toContain('Forgot your password?');
+  });
+
   test('an interaction id that is not yours is ignored, and a request can still be raised with it', async ({ request }) => {
     test.skip(skipModelAnswers, skipModelReason);
     test.skip(liveAi, "The questions are the rule-based assistant's own.");

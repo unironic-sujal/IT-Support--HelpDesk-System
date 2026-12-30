@@ -101,6 +101,8 @@ test.describe('Digest (Admin only)', () => {
         'Resolved within their deadline',
         'Open now',
         'Open and not assigned to anyone now',
+        'On hold although the requester has answered now',
+        'Asked to be handed to someone else now',
         'Average rating',
       ]),
     );

@@ -74,6 +74,7 @@ test.describe('Assignee assistant', () => {
     await expect(page.getByTestId('assistant-scope-text')).toContainText('Reads only your own requests');
     await expect(page.getByTestId('assistant-greeting')).toBeVisible();
     await expect(page.getByTestId('assistant-quick-btn')).toHaveCount(6);
+    await expect(page.getByTestId('assistant-quick-btn').filter({ hasText: 'answered on a request I put on hold' })).toBeVisible();
     await expect(page.getByTestId('assistant-send-btn')).toBeDisabled();
     await expect(page.getByTestId('assistant-privacy-text')).toContainText('hidden before your question reaches an AI model');
     await expect(page.getByTestId('assistant-reset-btn')).toHaveCount(0);
