@@ -6,6 +6,8 @@
   />
 
   @if (summary(); as counts) {
+    <app-availability-note [available]="counts.isAvailable" [subCategories]="counts.subCategories" />
+
     <section aria-label="Queue summary" class="grid grid-cols-1 items-stretch gap-gutter-md sm:grid-cols-2 lg:grid-cols-4" data-testid="assigned-requests-summary">
       <app-stat-card label="Open queue" [value]="counts.open" icon="assignment_ind" tone="info" data-testid="assigned-requests-open-stat" />
       <app-stat-card label="At risk or overdue" [value]="counts.atRisk + counts.overdue" icon="timer" tone="error" [emphasis]="counts.atRisk + counts.overdue > 0" data-testid="assigned-requests-at-risk-stat" />
@@ -90,7 +92,7 @@
             <button type="button" class="btn-secondary" (click)="clear()" data-testid="assigned-requests-no-match-clear-btn">Clear filters</button>
           </app-empty-state>
         } @else {
-          <app-empty-state icon="task_alt" heading="Your queue is clear" message="New requests in your sub-categories are assigned to you automatically." data-testid="assigned-requests-empty-card" />
+          <app-empty-state icon="task_alt" heading="Your queue is clear" [message]="emptyMessage()" data-testid="assigned-requests-empty-card" />
         }
       } @else {
         <div class="overflow-x-auto transition-opacity duration-state-change" [class.opacity-60]="loading()" [attr.aria-busy]="loading()">
