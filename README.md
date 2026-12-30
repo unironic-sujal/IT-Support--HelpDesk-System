@@ -10,7 +10,8 @@ routes, request creation with priority and history, and Playwright API and UI te
 Sprint 2 is complete. The API has the status workflow (valid transitions, 409 for the rest, concurrent-edit
 protection), reopen, priority changes with a reason, an SLA clock that pauses while a request is on hold,
 comments and internal notes, and automatic assignment to the least busy Assignee. The screens are in place too:
-the Assigned Requests queue (most urgent first, with live SLA text) and the request workbench with start, hold,
+the Assigned Requests queue (most urgent first, with live SLA text, tabs with counts for each status, at risk and
+overdue, and a "Requester replied" mark when a question asked on hold has been answered) and the request workbench with start, hold,
 resume, resolve, reopen, priority change, and the conversation with internal notes.
 Emails go out for a new request, an assignment, every status change, a resolution (with the resolution comment),
 a reopen, and to the Admins when no Assignee is available. When support puts a request on hold to ask the Requester a

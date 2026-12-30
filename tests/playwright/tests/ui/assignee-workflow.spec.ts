@@ -51,9 +51,11 @@ test('an Assignee works a request through the screens: start, hold for informati
   await expect(requesterPage.getByTestId('comment-body-text')).toHaveCount(1);
   await expect(requesterPage.getByTestId('comment-internal-chip')).toHaveCount(0);
   await expect(requesterPage.getByTestId('comment-internal-tab-btn')).toHaveCount(0);
+  await expect(requesterPage.getByTestId('request-detail-hold-notice')).toContainText('Reply on the request');
   await requesterPage.getByTestId('comment-input').fill('It is a Dell WD19.');
   await requesterPage.getByTestId('post-comment-btn').click();
   await expect(requesterPage.getByTestId('comment-body-text')).toHaveCount(2);
+  await expect(requesterPage.getByTestId('request-detail-hold-notice')).toContainText('You have replied');
 
   // Resume, then resolve: the resolution comment is required.
   await page.getByTestId('request-resume-btn').click();

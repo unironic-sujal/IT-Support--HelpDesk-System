@@ -10,6 +10,7 @@ interface AssignedItem {
   status: string;
   requesterName: string;
   sla: { state: string };
+  requesterReplied: boolean;
 }
 
 test.describe('the assigned requests list', () => {
@@ -70,6 +71,58 @@ test.describe('the assigned requests list', () => {
     const after = await summary();
     expect(after.resolvedThisWeek).toBe(before.resolvedThisWeek + 1);
     expect(after.open).toBe(before.open - 1);
+  });
+
+  test('a reply to a question on hold is flagged, listed and counted, and another question clears it', async ({ request }) => {
+    const s = await raiseAssigned(request, '10.91.5');
+    const reference = (await getRequest(request, s.assignee, s.id)).reference;
+    const comment = async (headers: Record<string, string>, body: string, isInternal = false) =>
+      expect((await request.post(`${apiUrl}/api/requests/${s.id}/comments`, { headers, data: { body, isInternal } })).status()).toBe(201);
+    const replied = async () => {
+      const response = await request.get(`${apiUrl}/api/requests/assigned?view=RequesterReplied&search=${reference}`, { headers: s.assignee });
+      expect(response.status()).toBe(200);
+      return ((await response.json()) as { items: AssignedItem[] }).items;
+    };
+    const count = async () =>
+      ((await (await request.get(`${apiUrl}/api/requests/assigned/summary`, { headers: s.assignee })).json()) as { requesterReplied: number }).requesterReplied;
+    const before = await count();
+
+    expect((await changeStatus(request, s.assignee, s.id, { toStatus: 'InProgress' })).status()).toBe(200);
+    expect((await changeStatus(request, s.assignee, s.id, { toStatus: 'BlockedWaitingForApproval', holdReason: 'Information', comment: 'Which dock?' })).status()).toBe(200);
+    expect(await replied()).toHaveLength(0);
+
+    await comment(s.requester, 'It is a Dell WD19.');
+    await comment(s.assignee, 'Check the vendor page.', true);
+    expect(await replied()).toMatchObject([{ id: s.id, status: 'BlockedWaitingForApproval', requesterReplied: true }]);
+    expect(await count()).toBe(before + 1);
+
+    await comment(s.assignee, 'And the serial number?');
+    expect(await replied()).toHaveLength(0);
+    expect(await count()).toBe(before);
+  });
+
+  test('each quick view lists what its count says, and an unknown view is refused', async ({ request }) => {
+    const s = await raiseAssigned(request, '10.91.6');
+    const get = (path: string) => request.get(`${apiUrl}/api/requests/assigned${path}`, { headers: s.assignee });
+    const summary = (await (await get('/summary')).json()) as Record<string, number>;
+
+    for (const [query, key] of [
+      ['view=All', 'total'],
+      ['view=Open', 'open'],
+      ['view=AtRisk', 'atRisk'],
+      ['view=Overdue', 'overdue'],
+      ['view=RequesterReplied', 'requesterReplied'],
+      ['status=New', 'new'],
+      ['status=InProgress', 'inProgress'],
+      ['status=BlockedWaitingForApproval', 'onHold'],
+      ['status=Resolved', 'resolved'],
+    ]) {
+      const response = await get(`?${query}`);
+      expect(response.status(), query).toBe(200);
+      expect(((await response.json()) as { totalCount: number }).totalCount, query).toBe(summary[key]);
+    }
+
+    expect((await get('?view=Unassigned')).status()).toBe(400);
   });
 
   test('the request detail serves the priority options the Assignee may pick', async ({ request }) => {
