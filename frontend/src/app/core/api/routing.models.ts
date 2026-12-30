@@ -21,8 +21,9 @@ export interface Routing {
   subCategories: RoutingSubCategory[];
 }
 
+/** What changes for one Assignee. A part that is left out stays as it is. */
 export interface RoutingChange {
   id: number;
-  isAvailable: boolean;
-  subCategoryIds: number[];
+  isAvailable?: boolean;
+  subCategoryIds?: number[];
 }
