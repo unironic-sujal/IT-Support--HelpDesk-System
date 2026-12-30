@@ -19,7 +19,7 @@ question, the Requester gets "Support needs your reply" (with the question) inst
 same line in the bell. They are sent in the background, so a mail problem is
 logged and never breaks the action. Open them in smtp4dev.
 Admins have an Assignee Routing screen (who handles which sub-category, who is available) and can assign or reassign
-a request from its page. Sprint 3 is complete. It added All Requests: every request in the system with quick views
+a request from its page. An Assignee sees both at the top of their own queue, without being able to change them. Sprint 3 is complete. It added All Requests: every request in the system with quick views
 (Unassigned, Waiting for Approval, Overdue) and counts, filters for assignee, status, priority, sub-category and
 dates, and a shortcut to assign or reassign.
 VPN Access and Account & Access requests now wait for approval: the request form has the VPN fields (start date,
