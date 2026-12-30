@@ -7,6 +7,7 @@ import {
   AllRequestsFilters,
   AllRequestsSummary,
   AssignedRequestItem,
+  AssignedRequestsFilters,
   AssignedSummary,
   ChangePriorityPayload,
   ChangeStatusPayload,
@@ -46,10 +47,13 @@ export class RequestsService {
     return this.http.get<MyRequestsSummary>(`${this.baseUrl}/mine/summary`);
   }
 
-  getAssigned(filters: RequestListFilters): Observable<PagedResult<AssignedRequestItem>> {
-    return this.http.get<PagedResult<AssignedRequestItem>>(`${this.baseUrl}/assigned`, {
-      params: toParams(filters),
-    });
+  getAssigned(filters: AssignedRequestsFilters): Observable<PagedResult<AssignedRequestItem>> {
+    let params = toParams(filters);
+    if (filters.view !== 'Open') {
+      params = params.set('view', filters.view);
+    }
+
+    return this.http.get<PagedResult<AssignedRequestItem>>(`${this.baseUrl}/assigned`, { params });
   }
 
   getAssignedSummary(): Observable<AssignedSummary> {

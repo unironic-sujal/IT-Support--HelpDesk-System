@@ -6,10 +6,9 @@ import { toApiProblem } from '../core/api/api-problem';
 import { CatalogService } from '../core/api/catalog.service';
 import {
   AssignedRequestItem,
+  AssignedRequestsFilters,
   AssignedSummary,
-  DEFAULT_LIST_FILTERS,
   PagedResult,
-  RequestListFilters,
   RequestSortField,
   SubCategoryFilterOption,
 } from '../core/api/requests.models';
@@ -23,11 +22,46 @@ import { Pagination } from '../shared/ui/pagination';
 import { SlaText } from '../shared/ui/sla-text';
 import { EmptyState, ErrorState, TableSkeleton } from '../shared/ui/state-panels';
 import { StatCard } from '../shared/ui/stat-card';
-import { filtersFromParams, hasActiveFilters, paramsFromFilters } from './list-query-params';
+import { assignedFiltersFromParams, assignedParamsFromFilters, hasActiveAssignedFilters } from './assigned-query-params';
 import { RequestFilterBar } from './request-filter-bar';
 
-/** The queue is most urgent first: priority, then the nearest SLA due time (US-6.2). */
-const QUEUE_DEFAULTS: RequestListFilters = { ...DEFAULT_LIST_FILTERS, sort: 'Urgency', descending: false };
+type QueueTab = 'All' | 'Open' | 'New' | 'InProgress' | 'Waiting' | 'AtRisk' | 'Overdue' | 'Resolved';
+
+/** The quick views above the queue. Each one is a choice of the view or of the status filter. */
+const TABS: {
+  tab: QueueTab;
+  label: string;
+  testId: string;
+  filters: Pick<AssignedRequestsFilters, 'view' | 'status'>;
+  count: (summary: AssignedSummary) => number;
+}[] = [
+  { tab: 'All', label: 'All', testId: 'assigned-requests-view-all-btn', filters: { view: 'All', status: '' }, count: (s) => s.total },
+  { tab: 'Open', label: 'Open', testId: 'assigned-requests-view-open-btn', filters: { view: 'Open', status: '' }, count: (s) => s.open },
+  { tab: 'New', label: 'New', testId: 'assigned-requests-view-new-btn', filters: { view: 'Open', status: 'New' }, count: (s) => s.new },
+  {
+    tab: 'InProgress',
+    label: 'In progress',
+    testId: 'assigned-requests-view-in-progress-btn',
+    filters: { view: 'Open', status: 'InProgress' },
+    count: (s) => s.inProgress,
+  },
+  {
+    tab: 'Waiting',
+    label: 'Waiting',
+    testId: 'assigned-requests-view-waiting-btn',
+    filters: { view: 'Open', status: 'BlockedWaitingForApproval' },
+    count: (s) => s.onHold,
+  },
+  { tab: 'AtRisk', label: 'At risk', testId: 'assigned-requests-view-at-risk-btn', filters: { view: 'AtRisk', status: '' }, count: (s) => s.atRisk },
+  { tab: 'Overdue', label: 'Overdue', testId: 'assigned-requests-view-overdue-btn', filters: { view: 'Overdue', status: '' }, count: (s) => s.overdue },
+  {
+    tab: 'Resolved',
+    label: 'Resolved',
+    testId: 'assigned-requests-view-resolved-btn',
+    filters: { view: 'Open', status: 'Resolved' },
+    count: (s) => s.resolved,
+  },
+];
 
 const FIRST_DIRECTION: Record<RequestSortField, boolean> = {
   Created: true,
@@ -62,18 +96,20 @@ export class AssignedRequestsPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly load$ = new Subject<RequestListFilters>();
+  private readonly load$ = new Subject<AssignedRequestsFilters>();
 
-  protected readonly filters = signal<RequestListFilters>(filtersFromParams(this.route.snapshot.queryParamMap, QUEUE_DEFAULTS));
+  protected readonly filters = signal<AssignedRequestsFilters>(assignedFiltersFromParams(this.route.snapshot.queryParamMap));
   protected readonly loading = signal(true);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly result = signal<PagedResult<AssignedRequestItem> | null>(null);
   protected readonly summary = signal<AssignedSummary | null>(null);
   protected readonly subCategories = signal<SubCategoryFilterOption[]>([]);
-  protected readonly filtered = computed(() => hasActiveFilters(this.filters()));
-  protected readonly chip = computed(() => {
-    const counts = this.summary();
-    return counts ? `${counts.open} open · ${counts.atRisk} at risk` : null;
+  protected readonly filtered = computed(() => hasActiveAssignedFilters(this.filters()));
+  protected readonly tabs = TABS;
+  /** The tab that matches the filters now. None for the answered requests: they have their own strip. */
+  protected readonly currentTab = computed<QueueTab | null>(() => {
+    const { view, status } = this.filters();
+    return TABS.find((item) => item.filters.view === view && item.filters.status === status)?.tab ?? null;
   });
 
   constructor() {
@@ -114,12 +150,26 @@ export class AssignedRequestsPage {
     this.load$.next(this.filters());
   }
 
-  protected update(patch: Partial<RequestListFilters>): void {
-    this.apply({ ...this.filters(), page: 1, ...patch });
+  protected update(patch: Partial<AssignedRequestsFilters>): void {
+    // A status chosen in the list filter replaces the quick view, so the tabs always say what is listed.
+    this.apply({ ...this.filters(), page: 1, ...(patch.status ? { view: 'Open' as const } : {}), ...patch });
+  }
+
+  /** Changes what is listed and keeps the search and the other filters. */
+  protected selectTab(tab: QueueTab): void {
+    const chosen = TABS.find((item) => item.tab === tab);
+    if (chosen) {
+      this.update(chosen.filters);
+    }
+  }
+
+  /** Shows only the requests the requester has answered, or the open ones again. */
+  protected showReplied(only: boolean): void {
+    this.update({ view: only ? 'RequesterReplied' : 'Open', status: '' });
   }
 
   protected clear(): void {
-    this.apply({ ...this.filters(), page: 1, status: '', priority: '', subCategoryId: null, search: '', createdFrom: '', createdTo: '' });
+    this.apply({ ...this.filters(), page: 1, view: 'Open', status: '', priority: '', subCategoryId: null, search: '', createdFrom: '', createdTo: '' });
   }
 
   protected setPage(page: number): void {
@@ -152,12 +202,12 @@ export class AssignedRequestsPage {
 
   /** The ticket that needs work now gets the primary button. */
   protected isUrgent(row: AssignedRequestItem): boolean {
-    return row.status === 'InProgress' || row.sla.state === 'AtRisk' || row.sla.state === 'Overdue';
+    return row.requesterReplied || row.status === 'InProgress' || row.sla.state === 'AtRisk' || row.sla.state === 'Overdue';
   }
 
-  private apply(next: RequestListFilters): void {
+  private apply(next: AssignedRequestsFilters): void {
     this.filters.set(next);
-    void this.router.navigate([], { relativeTo: this.route, queryParams: paramsFromFilters(next, QUEUE_DEFAULTS), replaceUrl: true });
+    void this.router.navigate([], { relativeTo: this.route, queryParams: assignedParamsFromFilters(next), replaceUrl: true });
     this.load$.next(next);
   }
 }

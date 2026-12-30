@@ -126,7 +126,7 @@
             </thead>
             <tbody class="divide-y divide-outline-variant">
               @for (row of data.items; track row.id) {
-                <tr [class]="needsReply(row) ? 'table-row bg-warning-container/30' : 'table-row'" data-testid="my-requests-row">
+                <tr [class]="row.needsReply ? 'table-row bg-warning-container/30' : 'table-row'" data-testid="my-requests-row">
                   <td class="table-td whitespace-nowrap">
                     <a [routerLink]="['/requests', row.id]" class="font-mono text-mono-md tabular-nums text-primary hover:underline" data-testid="my-requests-link">{{ row.reference }}</a>
                   </td>
@@ -136,7 +136,7 @@
                       <span class="font-body text-body-sm text-on-surface-variant">
                         {{ row.subCategory }}@if (row.assetTag) { · Asset {{ row.assetTag }} }
                       </span>
-                      @if (needsReply(row)) {
+                      @if (row.needsReply) {
                         <span class="inline-flex items-center gap-1 font-label text-label-md text-on-warning-container" data-testid="my-requests-reply-needed-text">
                           <app-icon name="hourglass_top" [size]="14" /> Support is waiting for your reply
                         </span>

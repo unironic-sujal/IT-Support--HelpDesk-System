@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { distinctUntilChanged, finalize, forkJoin, map } from 'rxjs';
@@ -37,6 +37,10 @@ const STAFF_HOLD_NOTICES: Record<HoldReason, string> = {
   Information: 'Waiting for the requester to reply. The SLA clock is paused. Resume work when they answer.',
   ThirdParty: 'Waiting for an outside party. The SLA clock is paused until you resume work.',
 };
+
+/** The question was answered, so nobody should be told to wait for the answer or to give it again. */
+const ANSWERED_NOTICE = 'You have replied. Support will read your answer and carry on with the request.';
+const STAFF_ANSWERED_NOTICE = 'The requester has replied. The SLA clock stays paused until you resume work.';
 
 const APPROVER_ROLE: Record<ApproverType, string> = {
   ReportingManager: 'Reporting manager',
@@ -89,13 +93,21 @@ export class RequestDetailPage {
     }
   });
 
+  /** Apart from the request, so a new message updates the notice without resetting a form that is half filled in. */
+  private readonly requesterReplied = linkedSignal(() => this.detail()?.requesterReplied ?? false);
+
   protected readonly holdNotice = computed(() => {
     const request = this.detail();
     if (!request?.holdReason) {
       return null;
     }
 
-    return (request.actions.includes('Resume') ? STAFF_HOLD_NOTICES : HOLD_NOTICES)[request.holdReason];
+    const staff = request.actions.includes('Resume');
+    if (this.requesterReplied()) {
+      return staff ? STAFF_ANSWERED_NOTICE : ANSWERED_NOTICE;
+    }
+
+    return (staff ? STAFF_HOLD_NOTICES : HOLD_NOTICES)[request.holdReason];
   });
 
   protected readonly sla = computed(() => {
@@ -197,6 +209,24 @@ export class RequestDetailPage {
         this.history.set(history);
         this.conversationKey.update((value) => value + 1);
       },
+    });
+  }
+
+  /** A message can hand the turn to the other side: ask the server whose it is now. */
+  protected refreshTurn(): void {
+    const id = this.requestId;
+    if (this.detail()?.holdReason !== 'Information') {
+      return;
+    }
+
+    this.requestsService.getById(id).subscribe({
+      next: (detail) => {
+        if (id === this.requestId) {
+          this.requesterReplied.set(detail.requesterReplied);
+        }
+      },
+      // The message is posted and shown. Only the notice stays as it was until the next load.
+      error: () => undefined,
     });
   }
 

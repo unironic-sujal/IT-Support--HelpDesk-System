@@ -1,24 +1,71 @@
 <div class="flex flex-col gap-gutter-lg animate-enter">
   <app-page-header
     heading="Assigned Requests"
-    subheading="Sorted automatically by priority, then nearest SLA due time."
+    subheading="Sorted by priority. Within each, answered requests come first, then the nearest SLA due time."
     titleTestId="assigned-requests-title-text"
-  >
-    @if (chip(); as text) {
-      <span
-        class="rounded-sm border border-outline-variant bg-surface-container-low px-gutter-md py-gutter-xs font-mono text-mono-sm tabular-nums text-on-surface-variant"
-        data-testid="assigned-requests-chip-text"
-        >{{ text }}</span
-      >
-    }
-  </app-page-header>
+  />
 
   @if (summary(); as counts) {
     <section aria-label="Queue summary" class="grid grid-cols-1 items-stretch gap-gutter-md sm:grid-cols-2 lg:grid-cols-4" data-testid="assigned-requests-summary">
       <app-stat-card label="Open queue" [value]="counts.open" icon="assignment_ind" tone="info" data-testid="assigned-requests-open-stat" />
-      <app-stat-card label="SLA at risk (≥80%)" [value]="counts.atRisk" icon="timer" tone="error" [emphasis]="counts.atRisk > 0" data-testid="assigned-requests-at-risk-stat" />
+      <app-stat-card label="At risk or overdue" [value]="counts.atRisk + counts.overdue" icon="timer" tone="error" [emphasis]="counts.atRisk + counts.overdue > 0" data-testid="assigned-requests-at-risk-stat" />
       <app-stat-card label="Paused / On hold" [value]="counts.onHold" icon="pause_circle" tone="warning" data-testid="assigned-requests-on-hold-stat" />
       <app-stat-card label="Resolved this week" [value]="counts.resolvedThisWeek" icon="task_alt" tone="success" data-testid="assigned-requests-resolved-stat" />
+    </section>
+  }
+
+  <div
+    class="inline-flex flex-wrap items-center gap-1 self-start rounded-md border border-outline-variant bg-surface-container-low p-1"
+    role="tablist"
+    aria-label="Quick views"
+    data-testid="assigned-requests-views"
+  >
+    @for (item of tabs; track item.tab) {
+      <button
+        type="button"
+        role="tab"
+        class="rounded-sm px-gutter-md py-1.5 font-label text-label-md transition-colors duration-state-change"
+        [class]="
+          currentTab() === item.tab
+            ? 'bg-surface-container-lowest text-primary'
+            : item.tab === 'Overdue'
+              ? 'text-error hover:bg-error-container'
+              : 'text-on-surface-variant hover:text-on-surface'
+        "
+        [attr.aria-selected]="currentTab() === item.tab"
+        (click)="selectTab(item.tab)"
+        [attr.data-testid]="item.testId"
+      >
+        {{ item.label }}@if (summary(); as counts) {<span class="tabular-nums" data-testid="assigned-requests-view-count-text"> ({{ item.count(counts) }})</span>}
+      </button>
+    }
+  </div>
+
+  @if (filters().view === 'RequesterReplied') {
+    <section
+      class="flex flex-wrap items-center justify-between gap-gutter-md rounded-md border border-outline-variant bg-surface-container-low px-gutter-md py-gutter-sm"
+      aria-label="Answered filter"
+      data-testid="assigned-requests-replied-filter"
+    >
+      <p class="flex items-center gap-gutter-sm font-label text-label-lg text-on-surface">
+        <app-icon name="mail" [size]="20" />
+        <span>Showing only the requests on hold that the requester has answered.</span>
+      </p>
+      <button type="button" class="btn-secondary" (click)="showReplied(false)" data-testid="assigned-requests-replied-clear-btn">Show all open</button>
+    </section>
+  } @else if (summary()?.requesterReplied; as answered) {
+    <section
+      class="flex flex-wrap items-center justify-between gap-gutter-md rounded-md border border-warning/40 bg-warning-container px-gutter-md py-gutter-sm text-on-warning-container"
+      aria-label="Waiting for you"
+      data-testid="assigned-requests-replied-banner"
+    >
+      <p class="flex items-center gap-gutter-sm font-label text-label-lg">
+        <app-icon name="mail" [size]="20" />
+        <span data-testid="assigned-requests-replied-text">
+          {{ answered === 1 ? 'A requester has' : 'Requesters have' }} answered your question on {{ answered }} {{ answered === 1 ? 'request' : 'requests' }} still on hold.
+        </span>
+      </p>
+      <button type="button" class="btn-secondary" (click)="showReplied(true)" data-testid="assigned-requests-replied-btn">Show them</button>
     </section>
   }
 
@@ -26,7 +73,7 @@
     [filters]="filters()"
     [subCategories]="subCategories()"
     searchPlaceholder="Search reference, requester or title..."
-    allStatusesLabel="Open statuses"
+    [allStatusesLabel]="filters().view === 'All' ? 'All statuses' : 'Open statuses'"
     (filtersChange)="update($event)"
     (clear)="clear()"
   />
@@ -72,7 +119,7 @@
             </thead>
             <tbody class="divide-y divide-outline-variant">
               @for (row of data.items; track row.id) {
-                <tr class="table-row" data-testid="assigned-requests-row">
+                <tr [class]="row.requesterReplied ? 'table-row bg-warning-container/30' : 'table-row'" data-testid="assigned-requests-row">
                   <td class="table-td whitespace-nowrap">
                     <a [routerLink]="['/requests', row.id]" class="font-mono text-mono-md tabular-nums text-primary hover:underline" data-testid="assigned-requests-link">{{ row.reference }}</a>
                   </td>
@@ -80,6 +127,11 @@
                     <div class="flex flex-col gap-0.5">
                       <a [routerLink]="['/requests', row.id]" class="font-body text-title-md text-on-surface hover:text-primary" data-testid="assigned-requests-row-title-text">{{ row.title }}</a>
                       <span class="font-body text-body-sm text-on-surface-variant">{{ row.subCategory }} · {{ row.requesterName }}</span>
+                      @if (row.requesterReplied) {
+                        <span class="inline-flex items-center gap-1 font-label text-label-md text-on-warning-container" data-testid="assigned-requests-replied-row-text">
+                          <app-icon name="mail" [size]="14" /> Requester replied
+                        </span>
+                      }
                     </div>
                   </td>
                   <td class="table-td whitespace-nowrap"><app-priority-badge [priority]="row.priority" /></td>

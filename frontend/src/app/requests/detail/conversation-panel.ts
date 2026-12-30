@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -389,6 +390,8 @@ export class ConversationPanel {
   readonly request = input.required<RequestDetail>();
   /** Change this to make the panel fetch again, for example after a status change added a comment. */
   readonly refreshKey = input(0);
+  /** A message the requester can see was posted. An internal note is not reported. */
+  readonly replied = output<void>();
 
   protected readonly comments = signal<RequestComment[]>([]);
   protected readonly loading = signal(true);
@@ -533,6 +536,9 @@ export class ConversationPanel {
           this.form.controls.body.reset('');
           this.bodyText.set('');
           this.draft.set(null);
+          if (!isInternal) {
+            this.replied.emit();
+          }
         },
         error: (error: unknown) => {
           const problem = toApiProblem(error);

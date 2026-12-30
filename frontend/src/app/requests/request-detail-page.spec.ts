@@ -39,6 +39,7 @@ const detail: RequestDetail = {
   resolvedAt: null,
   minimumPriority: 'Low',
   reopenCount: 0,
+  requesterReplied: false,
   sla: {
     state: 'Paused',
     dueAt: null,
@@ -166,6 +167,47 @@ describe('RequestDetailPage', () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toContain('Work started');
     expect(items[1]).toContain('Request created');
+  });
+
+  it.each([
+    ['Requester', false, 'Reply on the request to move it forward'],
+    ['Requester', true, 'You have replied'],
+    ['Assignee', false, 'Waiting for the requester to reply'],
+    ['Assignee', true, 'The requester has replied'],
+  ])('tells the %s whose turn it is (answered: %s)', async (role, requesterReplied, notice) => {
+    const held: RequestDetail = {
+      ...detail,
+      status: 'BlockedWaitingForApproval',
+      holdReason: 'Information',
+      requesterReplied,
+      actions: role === 'Assignee' ? ['Resume', 'Comment'] : ['Comment'],
+    };
+    const element = await render({ getById: () => of(held), getHistory: () => of(history) }, role);
+
+    expect(find(element, 'request-detail-hold-notice')?.textContent).toContain(notice);
+  });
+
+  it('updates the notice as soon as the requester has replied', async () => {
+    const held: RequestDetail = { ...detail, status: 'BlockedWaitingForApproval', holdReason: 'Information', actions: ['Comment'] };
+    let answered = false;
+    const element = await render({
+      getById: () => of({ ...held, requesterReplied: answered }),
+      getHistory: () => of(history),
+      addComment: (_id: number, body: string) => {
+        answered = true;
+        return of({ ...comments[0], id: 9, body, authorRole: 'Requester' as const });
+      },
+    });
+    expect(find(element, 'request-detail-hold-notice')?.textContent).toContain('Reply on the request');
+
+    const box = find(element, 'comment-input') as HTMLTextAreaElement;
+    box.value = 'It is a Dell WD19.';
+    box.dispatchEvent(new Event('input'));
+    (find(element, 'post-comment-btn') as HTMLButtonElement).click();
+    await lastFixture.whenStable();
+    lastFixture.detectChanges();
+
+    expect(find(element, 'request-detail-hold-notice')?.textContent).toContain('You have replied');
   });
 
   it('words the history lines for files added and removed, naming who added a file an Admin removed', async () => {
