@@ -15,7 +15,10 @@ export type RequestAction =
   | 'Reject'
   | 'Comment'
   | 'Attach'
-  | 'Rate';
+  | 'Rate'
+  | 'AskReassign'
+  | 'WithdrawReassignAsk'
+  | 'DeclineReassignAsk';
 export type FieldRule = 'Hidden' | 'Optional' | 'Required';
 export type DeviceType = 'Laptop' | 'Desktop' | 'Monitor' | 'Printer' | 'Mobile' | 'Other';
 
@@ -144,6 +147,13 @@ export interface ApprovalInfo {
   requestNote: string | null;
 }
 
+/** An Assignee's question to the Admins, not decided yet: give this request to someone else. */
+export interface ReassignAsk {
+  askedByName: string;
+  reason: string;
+  askedAt: string;
+}
+
 export interface RequestDetail {
   id: number;
   reference: string;
@@ -184,6 +194,8 @@ export interface RequestDetail {
   rowVersion: string;
   /** On hold for information, and the requester has answered. */
   requesterReplied: boolean;
+  /** Sent to support staff only. Null when nobody asks. */
+  reassignAsk: ReassignAsk | null;
 }
 
 export interface RequestRating {
@@ -268,7 +280,8 @@ export type AdminQuickView =
   | 'ApprovalWaitingTooLong'
   | 'AtRisk'
   | 'Overdue'
-  | 'Reopened';
+  | 'Reopened'
+  | 'ReassignAsked';
 
 /** The shared list filters plus the ones only an Admin has. */
 export interface AllRequestsFilters extends RequestListFilters {
@@ -315,6 +328,8 @@ export interface AllRequestItem {
   assigneeName: string | null;
   isOverdue: boolean;
   createdAt: string;
+  /** Its Assignee asks for it to be given to someone else. */
+  reassignAsked: boolean;
 }
 
 export interface AllRequestsSummary {
@@ -327,6 +342,7 @@ export interface AllRequestsSummary {
   overdue: number;
   reopened: number;
   resolved: number;
+  reassignAsked: number;
 }
 
 export interface AssignedSummary {

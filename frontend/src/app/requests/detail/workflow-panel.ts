@@ -11,7 +11,7 @@ import { Icon } from '../../shared/ui/icon';
 import { IconName } from '../../shared/ui/icon-names';
 import { Notifier } from '../../core/ui/notifier';
 
-export type WorkflowPanelKind = 'hold' | 'resolve' | 'reopen' | 'approve' | 'reject';
+export type WorkflowPanelKind = 'hold' | 'resolve' | 'reopen' | 'approve' | 'reject' | 'askReassign' | 'declineReassign';
 
 interface PanelCopy {
   title: string;
@@ -21,6 +21,7 @@ interface PanelCopy {
   placeholder: string;
   submit: string;
   done: string;
+  hint?: string;
 }
 
 const COPY: Record<WorkflowPanelKind, PanelCopy> = {
@@ -69,6 +70,26 @@ const COPY: Record<WorkflowPanelKind, PanelCopy> = {
     submit: 'Reopen request',
     done: 'The request is open again.',
   },
+  askReassign: {
+    title: 'Ask to reassign this request',
+    icon: 'sync_alt',
+    tone: 'border-info/30 bg-info-container',
+    label: 'Why should someone else have it?',
+    placeholder: 'For example: this needs the network team, or I am away from tomorrow.',
+    submit: 'Ask an Admin',
+    done: 'The Admins are asked. The request stays with you until one decides.',
+    hint: 'The Admins and the next Assignee read this. The requester does not. The SLA clock keeps running.',
+  },
+  declineReassign: {
+    title: 'Leave this request where it is',
+    icon: 'assignment_ind',
+    tone: 'border-info/30 bg-info-container',
+    label: 'Answer to the Assignee',
+    placeholder: 'Say why it stays with them, or what would help.',
+    submit: 'Leave it',
+    done: 'The request stays with its Assignee, who gets your answer.',
+    hint: 'Support staff read this in the history. The requester does not.',
+  },
 };
 
 const HOLD_REASONS: { value: HoldReason; label: string }[] = (['Information', 'ThirdParty', 'Approval'] as const).map((value) => ({
@@ -92,7 +113,8 @@ const HOLD_COPY: Record<HoldReason, { label: string; placeholder: string; hint: 
 };
 
 /**
- * The inline panel under the header for the actions that need words: hold, resolve, reopen, approve and reject.
+ * The inline panel under the header for the actions that need words: hold, resolve, reopen, approve, reject, and asking to reassign or
+ * answering that.
  * It sends the request's rowVersion, shows the API's message in place, and hands the updated request back.
  */
 @Component({
@@ -135,12 +157,12 @@ const HOLD_COPY: Record<HoldReason, { label: string; placeholder: string; hint: 
         [error]="visibleError(form.controls.message, label())"
         [hint]="hint()"
         hintTestId="workflow-message-hint-text"
-        [counter]="form.controls.message.value.length + ' / 2000'"
+        [counter]="form.controls.message.value.length + ' / ' + maxLength()"
       >
         <textarea
           class="field-control min-h-24 resize-y"
           rows="3"
-          maxlength="2000"
+          [attr.maxlength]="maxLength()"
           formControlName="message"
           [placeholder]="placeholder()"
           data-testid="workflow-message-input"
@@ -182,7 +204,9 @@ export class WorkflowPanel {
   private readonly holdReasonValue = signal<HoldReason>('Information');
   protected readonly label = computed(() => (this.kind() === 'hold' ? HOLD_COPY[this.holdReasonValue()].label : this.copy().label));
   protected readonly placeholder = computed(() => (this.kind() === 'hold' ? HOLD_COPY[this.holdReasonValue()].placeholder : this.copy().placeholder));
-  protected readonly hint = computed(() => (this.kind() === 'hold' ? HOLD_COPY[this.holdReasonValue()].hint : null));
+  protected readonly hint = computed(() => (this.kind() === 'hold' ? HOLD_COPY[this.holdReasonValue()].hint : (this.copy().hint ?? null)));
+  /** As the API: a comment has 2,000 characters, a reason 1,000. */
+  protected readonly maxLength = computed(() => (this.kind() === 'hold' || this.kind() === 'resolve' ? 2000 : 1000));
   protected readonly submitting = signal(false);
   protected readonly formError = signal<string | null>(null);
 
@@ -243,6 +267,12 @@ export class WorkflowPanel {
       case 'reject':
         call = this.requestsService.reject(request.id, text, request.rowVersion);
         break;
+      case 'askReassign':
+        call = this.requestsService.askReassign(request.id, text, request.rowVersion);
+        break;
+      case 'declineReassign':
+        call = this.requestsService.declineReassignAsk(request.id, text, request.rowVersion);
+        break;
     }
 
     call.pipe(finalize(() => this.submitting.set(false))).subscribe({
@@ -266,7 +296,7 @@ export class WorkflowPanel {
   private updateRequirement(kind: WorkflowPanelKind): void {
     const needsMessage = kind === 'hold' ? this.form.controls.holdReason.value === 'Information' : kind !== 'approve';
     this.required.set(needsMessage);
-    this.form.controls.message.setValidators(needsMessage ? [Validators.required, Validators.maxLength(2000)] : [Validators.maxLength(2000)]);
+    this.form.controls.message.setValidators(needsMessage ? [Validators.required, Validators.maxLength(this.maxLength())] : [Validators.maxLength(this.maxLength())]);
     this.form.controls.message.updateValueAndValidity({ emitEvent: false });
   }
 }

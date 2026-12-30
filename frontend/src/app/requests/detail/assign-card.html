@@ -175,7 +175,7 @@
     [error]="visibleError(form.controls.assigneeId, 'Assignee')"
     hint="An Assignee marked unavailable can still be chosen here, for example to cover absence."
   >
-    <select class="field-control" formControlName="assigneeId" data-testid="assign-select">
+    <select #assigneeSelect class="field-control" formControlName="assigneeId" data-testid="assign-select">
       <option [ngValue]="null" disabled>Choose an Assignee</option>
       @for (option of request().assigneeOptions; track option.id) {
         <option [ngValue]="option.id" [disabled]="option.isCurrent">

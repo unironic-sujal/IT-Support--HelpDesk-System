@@ -36,6 +36,7 @@ const request: RequestDetail = {
   minimumPriority: 'Low',
   reopenCount: 0,
   requesterReplied: false,
+  reassignAsk: null,
   sla: {
     state: 'OnTrack',
     dueAt: null,

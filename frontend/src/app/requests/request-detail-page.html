@@ -69,6 +69,12 @@
               Reopen request
             </button>
           }
+          @if (can('AskReassign')) {
+            <button type="button" class="btn-secondary" (click)="openPanel('askReassign')" data-testid="request-ask-reassign-btn">
+              <app-icon name="sync_alt" [size]="16" />
+              Ask to reassign
+            </button>
+          }
         </div>
       </div>
     }
@@ -113,6 +119,16 @@
 
         @if (panel(); as kind) {
           <app-workflow-panel [kind]="kind" [request]="request" (done)="applyChange($event)" (cancelled)="panel.set(null)" (stale)="refresh()" />
+        }
+
+        @if (request.reassignAsk) {
+          <app-reassign-ask-card
+            [request]="request"
+            (chooseAssignee)="chooseAssignee()"
+            (decline)="openPanel('declineReassign')"
+            (done)="applyChange($event)"
+            (stale)="refresh()"
+          />
         }
 
         @if (request.rating || can('Rate')) {

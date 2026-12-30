@@ -11,8 +11,17 @@ async function setup(kind: WorkflowPanelKind) {
   const changeStatus = vi.fn<RequestsService['changeStatus']>(() =>
     of({ id: 12 } as RequestDetail),
   );
+  const askReassign = vi.fn<RequestsService['askReassign']>(() => of({ id: 12 } as RequestDetail));
+  const declineReassignAsk = vi.fn<RequestsService['declineReassignAsk']>(() =>
+    of({ id: 12 } as RequestDetail),
+  );
   TestBed.configureTestingModule({
-    providers: [{ provide: RequestsService, useValue: { changeStatus } }],
+    providers: [
+      {
+        provide: RequestsService,
+        useValue: { changeStatus, askReassign, declineReassignAsk },
+      },
+    ],
   });
   const fixture: ComponentFixture<WorkflowPanel> = TestBed.createComponent(WorkflowPanel);
   fixture.componentRef.setInput('kind', kind);
@@ -48,8 +57,40 @@ async function setup(kind: WorkflowPanelKind) {
     byId('workflow-confirm-btn')!.click();
     await settle();
   };
-  return { byId, label, pick, write, confirm, changeStatus };
+  return { byId, label, pick, write, confirm, changeStatus, askReassign, declineReassignAsk };
 }
+
+describe('WorkflowPanel about reassigning', () => {
+  it('needs a reason, says who reads it, and sends it', async () => {
+    const { byId, label, write, confirm, askReassign } = await setup('askReassign');
+    expect(label()).toBe('Why should someone else have it? (Required)');
+    expect(byId('workflow-message-hint-text')!.textContent).toContain('The requester does not');
+
+    await confirm();
+    expect(askReassign).not.toHaveBeenCalled();
+
+    await write('  Wrong team. ');
+    await confirm();
+    expect(askReassign).toHaveBeenCalledWith(12, 'Wrong team.', 'AAAAAAAAB9E=');
+  });
+
+  it('sends the answer of an Admin who leaves it', async () => {
+    const { write, confirm, declineReassignAsk } = await setup('declineReassign');
+
+    await write('Please keep it.');
+    await confirm();
+
+    expect(declineReassignAsk).toHaveBeenCalledWith(12, 'Please keep it.', 'AAAAAAAAB9E=');
+  });
+
+  it('allows as many characters as the API: 1,000 for a reason, 2,000 for a comment', async () => {
+    expect((await setup('askReassign')).byId('workflow-message-input')!.getAttribute('maxlength')).toBe('1000');
+    TestBed.resetTestingModule();
+    expect((await setup('reopen')).byId('workflow-message-input')!.getAttribute('maxlength')).toBe('1000');
+    TestBed.resetTestingModule();
+    expect((await setup('resolve')).byId('workflow-message-input')!.getAttribute('maxlength')).toBe('2000');
+  });
+});
 
 describe('WorkflowPanel asking for a hold', () => {
   it('asks for a message to the requester, which is required, when the hold waits for information', async () => {

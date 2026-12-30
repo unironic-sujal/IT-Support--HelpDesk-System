@@ -114,6 +114,20 @@ export class RequestsService {
     });
   }
 
+  /** The Assignee asks the Admins to give the request to someone else. */
+  askReassign(id: number, reason: string, rowVersion: string): Observable<RequestDetail> {
+    return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/reassign-ask`, { reason, rowVersion });
+  }
+
+  withdrawReassignAsk(id: number, rowVersion: string): Observable<RequestDetail> {
+    return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/reassign-ask/withdraw`, { rowVersion });
+  }
+
+  /** An Admin leaves the request with its Assignee and says why. */
+  declineReassignAsk(id: number, reason: string, rowVersion: string): Observable<RequestDetail> {
+    return this.http.post<RequestDetail>(`${this.baseUrl}/${id}/reassign-ask/decline`, { reason, rowVersion });
+  }
+
   getComments(id: number): Observable<RequestComment[]> {
     return this.http.get<RequestComment[]>(`${this.baseUrl}/${id}/comments`);
   }

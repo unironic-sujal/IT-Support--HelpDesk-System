@@ -141,6 +141,17 @@ function describe(entry: HistoryEntry, heldFor: string | null): Look {
             : `Assigned to ${entry.newValue}`,
         notes: notes(reason),
       };
+    case 'ReassignAsked':
+      return { icon: 'sync_alt', tone: 'info', title: 'Asked to reassign', notes: notes(reason) };
+    case 'ReassignDeclined':
+      return {
+        icon: 'sync_alt',
+        tone: 'neutral',
+        title: 'Stays with the Assignee',
+        notes: notes(reason),
+      };
+    case 'ReassignWithdrawn':
+      return { icon: 'sync_alt', tone: 'neutral', title: 'No longer asks to reassign', notes: [] };
     case 'ApprovalRequested':
       return {
         icon: 'pending_actions',
