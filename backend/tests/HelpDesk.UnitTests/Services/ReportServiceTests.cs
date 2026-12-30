@@ -23,7 +23,7 @@ public class ReportServiceTests
 
         var dashboard = await DashboardAsync(host);
 
-        Assert.Equal(new AllRequestsSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0), dashboard.Counts);
+        Assert.Equal(new AllRequestsSummaryDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0), dashboard.Counts);
         Assert.Equal(4, dashboard.ByStatus.Count);
         Assert.All(dashboard.ByStatus, item => Assert.Equal(0, item.Count));
         Assert.Equal([Priority.Low, Priority.Medium, Priority.High, Priority.Critical], dashboard.OpenByPriority.Select(item => item.Priority));
@@ -155,6 +155,7 @@ public class ReportServiceTests
         Assert.Equal(counts.Overdue, await Rows(AdminQuickView.Overdue));
         Assert.Equal(counts.Reopened, await Rows(AdminQuickView.Reopened));
         Assert.Equal(counts.Resolved, await Rows(AdminQuickView.All, RequestStatus.Resolved));
+        Assert.Equal(counts.ReassignAsked, await Rows(AdminQuickView.ReassignAsked));
         Assert.Equal(await host.Requests.GetAllSummaryAsync(default), counts);
     }
 

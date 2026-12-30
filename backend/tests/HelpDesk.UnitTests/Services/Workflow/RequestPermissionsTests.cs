@@ -37,11 +37,11 @@ public class RequestPermissionsTests
     }
 
     [Fact]
-    public void An_assignee_on_a_new_request_can_only_start_prioritise_and_add_notes()
+    public void An_assignee_on_a_new_request_can_start_prioritise_add_notes_and_ask_to_reassign()
     {
         var actions = RequestPermissions.ActionsFor(State(RequestStatus.New), Sam, Roles.Assignee);
 
-        Assert.Equal(new[] { RequestAction.Start, RequestAction.ChangePriority, RequestAction.AddInternalNote, RequestAction.Comment, RequestAction.Attach }, actions);
+        Assert.Equal(new[] { RequestAction.Start, RequestAction.ChangePriority, RequestAction.AddInternalNote, RequestAction.Comment, RequestAction.Attach, RequestAction.AskReassign }, actions);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class RequestPermissionsTests
         var actions = RequestPermissions.ActionsFor(State(RequestStatus.InProgress), Sam, Roles.Assignee);
 
         Assert.Equal(
-            new[] { RequestAction.Hold, RequestAction.Resolve, RequestAction.ChangePriority, RequestAction.AddInternalNote, RequestAction.Comment, RequestAction.Attach },
+            new[] { RequestAction.Hold, RequestAction.Resolve, RequestAction.ChangePriority, RequestAction.AddInternalNote, RequestAction.Comment, RequestAction.Attach, RequestAction.AskReassign },
             actions);
     }
 
@@ -70,6 +70,26 @@ public class RequestPermissionsTests
 
         Assert.Contains(RequestAction.Resume, information);
         Assert.DoesNotContain(RequestAction.Resume, approval);
+    }
+
+    [Fact]
+    public void A_pending_ask_is_the_assignees_to_take_back_and_the_admins_to_decide()
+    {
+        var asked = State(RequestStatus.InProgress) with { ReassignAsked = true };
+        RequestAction[] about = [RequestAction.AskReassign, RequestAction.WithdrawReassignAsk, RequestAction.DeclineReassignAsk, RequestAction.Assign];
+
+        Assert.Equal([RequestAction.WithdrawReassignAsk], RequestPermissions.ActionsFor(asked, Sam, Roles.Assignee).Intersect(about));
+        Assert.Equal([RequestAction.Assign, RequestAction.DeclineReassignAsk], RequestPermissions.ActionsFor(asked, Asha, Roles.Admin).Intersect(about));
+        Assert.Empty(RequestPermissions.ActionsFor(asked, Ravi, Roles.Requester).Intersect(about));
+        Assert.Equal([RequestAction.Assign], RequestPermissions.ActionsFor(State(RequestStatus.InProgress), Asha, Roles.Admin).Intersect(about));
+    }
+
+    [Fact]
+    public void An_assignee_who_is_only_the_approver_of_a_request_cannot_ask_for_it_to_be_reassigned()
+    {
+        var waiting = State(RequestStatus.BlockedWaitingForApproval, HoldReason.Approval) with { IsApprover = true, CanDecide = true };
+
+        Assert.DoesNotContain(RequestAction.AskReassign, RequestPermissions.ActionsFor(waiting, Neha, Roles.Assignee));
     }
 
     [Fact]

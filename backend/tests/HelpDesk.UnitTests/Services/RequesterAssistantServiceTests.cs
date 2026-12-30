@@ -362,6 +362,23 @@ public class RequesterAssistantServiceTests
     }
 
     [Fact]
+    public async Task What_support_says_about_who_should_have_the_request_never_reaches_the_model()
+    {
+        var rig = await CreateAsync();
+        var id = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.ReassignAsks.AskAsync(Sam, Roles.Assignee, id, new ReassignAskDto("ZEBRA wrong team", null), CancellationToken.None);
+        rig.Respond = request => request.IsLastRound
+            ? Rig.Model(Said("Support has it.", "[REQ_1]"))
+            : Rig.Model(new AssistantTurn(true, null, [], ["[REQ_1]"], null));
+
+        await rig.AskAsync("what happened to my laptop request?");
+
+        Assert.NotEmpty(Assert.Single(rig.Asked[1].Threads).Events);
+        Assert.DoesNotContain("ZEBRA", AiPrompt.RequesterData(rig.Asked[1]));
+        Assert.DoesNotContain("reassign", AiPrompt.RequesterData(rig.Asked[1]), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task A_request_the_model_asks_about_that_is_an_approval_of_somebody_else_gives_no_conversation()
     {
         var rig = await CreateAsync();

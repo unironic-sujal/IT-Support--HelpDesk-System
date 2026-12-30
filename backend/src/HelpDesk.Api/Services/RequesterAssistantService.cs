@@ -442,6 +442,7 @@ public sealed class RequesterAssistantService(AppDbContext db, IAiService ai, IA
 
             var history = (await db.RequestHistories.AsNoTracking()
                     .Where(item => item.RequestId == id)
+                    .VisibleTo(Roles.Requester)
                     .OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
                     .Take(AssistantService.EventsPerThread)
                     .ToListAsync(cancellationToken))

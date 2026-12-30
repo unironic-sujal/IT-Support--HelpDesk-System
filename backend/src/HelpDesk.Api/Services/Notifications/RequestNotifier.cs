@@ -55,6 +55,18 @@ public interface IRequestNotifier
     /// <summary>A request is close to its deadline or past it: the Assignee who is responsible for it gets one warning of each kind.</summary>
     Task SlaWarningAsync(int requestId, int assigneeId, SlaWarningKind kind);
 
+    /// <summary>An Assignee asked for their request to be given to someone else: every Admin is told, with the reason.</summary>
+    Task ReassignAskedAsync(int requestId, int askId, int? actorId = null);
+
+    /// <summary>An Admin left the request where it was: the Assignee who asked gets the answer.</summary>
+    Task ReassignDeclinedAsync(int requestId, int askId, string reason, int? actorId = null);
+
+    /// <summary>
+    /// An Admin gave the request to someone else because its Assignee asked. In-app only. The new Assignee and the Requester are told
+    /// by <see cref="AssignedAsync"/>.
+    /// </summary>
+    Task ReassignAcceptedAsync(int requestId, int askId, int? actorId = null);
+
     /// <summary>
     /// A comment or internal note was saved. In-app only, no email: a public comment tells the other side of the
     /// conversation, an internal note tells the Assignee and nobody the Requester can see.
@@ -150,6 +162,56 @@ public sealed class RequestNotifier(
 
             return Task.CompletedTask;
         }, actorId);
+
+    public Task ReassignAskedAsync(int requestId, int askId, int? actorId = null) =>
+        RunAsync("ReassignAsked", requestId, async request =>
+        {
+            var ask = await AskAsync(askId);
+            if (ask is null)
+            {
+                return;
+            }
+
+            var content = new EmailContent(
+                $"[{request.Reference}] {ask.AskedBy!.FullName} asks to reassign this request",
+                "An Assignee asks to reassign a request",
+                $"{ask.AskedBy.FullName} asks for this {request.Priority} priority request to be given to someone else. It stays with them until an Admin decides.",
+                Facts(request, ("Priority", request.Priority.ToString()), ("Requester", request.Requester!.FullName)),
+                "Open request",
+                Link(request),
+                ("Reason", ask.Reason));
+
+            foreach (var admin in await ActiveAdminsAsync())
+            {
+                Send("ReassignAsked", request, admin, content);
+            }
+        }, actorId);
+
+    public Task ReassignDeclinedAsync(int requestId, int askId, string reason, int? actorId = null) =>
+        RunAsync("ReassignDeclined", requestId, async request =>
+        {
+            var ask = await AskAsync(askId);
+            Send("ReassignDeclined", request, ask?.AskedBy, new EmailContent(
+                $"[{request.Reference}] The request stays with you",
+                "The request stays with you",
+                "You asked for this request to be given to someone else. An Admin decided to leave it with you.",
+                Facts(request),
+                "Open request",
+                Link(request),
+                ("Answer from the Admin", reason.Trim())));
+        }, actorId);
+
+    public Task ReassignAcceptedAsync(int requestId, int askId, int? actorId = null) =>
+        RunAsync("ReassignAccepted", requestId, async request =>
+        {
+            var ask = await AskAsync(askId);
+
+            // No link: the request is no longer theirs to open.
+            Record("ReassignAccepted", request, ask?.AskedBy, "The request was reassigned", $"As you asked, {request.Assignee!.FullName} handles this request now.", linked: false);
+        }, actorId);
+
+    private Task<ReassignAsk?> AskAsync(int askId) =>
+        db.ReassignAsks.AsNoTracking().Include(ask => ask.AskedBy).FirstOrDefaultAsync(ask => ask.Id == askId);
 
     public Task ReopenedAsync(int requestId, string reason, int? actorId = null) =>
         RunAsync("Reopened", requestId, request =>
@@ -521,13 +583,6 @@ public sealed class RequestNotifier(
 
     private async Task NotifyAdminsAsync(Request request)
     {
-        var admins = await db.Users
-            .AsNoTracking()
-            .Where(user => user.IsActive
-                && db.UserRoles.Any(userRole => userRole.UserId == user.Id
-                    && db.Roles.Any(role => role.Id == userRole.RoleId && role.Name == Roles.Admin)))
-            .ToListAsync();
-
         var content = new EmailContent(
             $"[{request.Reference}] No Assignee is available",
             "No Assignee is available",
@@ -536,11 +591,19 @@ public sealed class RequestNotifier(
             "Open request",
             Link(request));
 
-        foreach (var admin in admins)
+        foreach (var admin in await ActiveAdminsAsync())
         {
             Send("NoAssignee", request, admin, content);
         }
     }
+
+    private Task<List<ApplicationUser>> ActiveAdminsAsync() =>
+        db.Users
+            .AsNoTracking()
+            .Where(user => user.IsActive
+                && db.UserRoles.Any(userRole => userRole.UserId == user.Id
+                    && db.Roles.Any(role => role.Id == userRole.RoleId && role.Name == Roles.Admin)))
+            .ToListAsync();
 
     private async Task RunAsync(string name, int requestId, Func<Request, Task> compose, int? actorId = null, bool byRequester = false)
     {
@@ -597,7 +660,7 @@ public sealed class RequestNotifier(
     }
 
     /// <summary>Leaves one line in a person's bell. The person who did the action, and anyone who cannot sign in, get none.</summary>
-    private void Record(string name, Request request, ApplicationUser? recipient, string title, string? body)
+    private void Record(string name, Request request, ApplicationUser? recipient, string title, string? body, bool linked = true)
     {
         if (recipient is null || !recipient.IsActive || recipient.Id == actor)
         {
@@ -610,7 +673,7 @@ public sealed class RequestNotifier(
             Type = name,
             Title = Clip(title, 150)!,
             Body = Clip(body, 300),
-            RequestId = request.Id,
+            RequestId = linked ? request.Id : null,
             Reference = request.Reference,
             RequestTitle = Clip(request.Title, 200),
             CreatedAt = clock.GetUtcNow(),

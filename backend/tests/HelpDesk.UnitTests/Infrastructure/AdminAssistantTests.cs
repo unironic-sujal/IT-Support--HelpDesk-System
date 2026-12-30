@@ -74,6 +74,17 @@ public class AdminAssistantRulesTests
     }
 
     [Fact]
+    public void Who_asks_to_be_reassigned_is_counted_and_how_to_reassign_is_answered_by_the_guide()
+    {
+        var turn = Answer("does anyone want a request reassigned?", AdminSample.Overview(counts: AdminSample.Counts with { ReassignAsked = 2 }));
+        Assert.Contains("2 requests have an Assignee who asks", turn.Answer);
+        Assert.Contains(turn.Links, link => link.Filters.TryGetValue("view", out var view) && view == "ReassignAsked");
+        Assert.Contains("No Assignee is asking", Answer("does anyone want a request reassigned?").Answer);
+
+        Assert.Contains("\"Reassign asked\" on All Requests", Answer("how do I reassign a request?").Answer);
+    }
+
+    [Fact]
     public void Unassigned_work_names_the_sub_category_and_why_nobody_takes_it()
     {
         var turn = Answer("which requests have no assignee?");

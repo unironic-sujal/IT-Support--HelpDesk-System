@@ -88,7 +88,7 @@ public static partial class AiPrompt
             $"Now: {Neutralise(overview.Now)}. Today is {Neutralise(overview.Today)}. {Neutralise(overview.TimeNote)}",
             $"Counts for the whole help desk: open {Number(counts.Open)}; new {Number(counts.New)}; in progress {Number(counts.InProgress)}; "
                 + $"waiting for an approval {Number(counts.WaitingForApproval)}; waiting for the Requester {Number(counts.WaitingForRequester)}; on a third party {Number(counts.OnThirdParty)}; "
-                + $"unassigned {Number(counts.Unassigned)}; overdue {Number(counts.Overdue)}; at risk {Number(counts.AtRisk)}; approvals waiting too long {Number(counts.ApprovalsTooLong)}; "
+                + $"unassigned {Number(counts.Unassigned)}; overdue {Number(counts.Overdue)}; at risk {Number(counts.AtRisk)}; approvals waiting too long {Number(counts.ApprovalsTooLong)}; Assignees asking to have a request reassigned {Number(counts.ReassignAsked)}; "
                 + $"open and reopened before {Number(counts.ReopenedOpen)}; raised today {Number(counts.CreatedToday)}; resolved today {Number(counts.ResolvedToday)}; "
                 + $"raised in the last 7 days {Number(counts.CreatedLast7Days)}; resolved in the last 7 days {Number(counts.ResolvedLast7Days)}.",
             string.Empty,

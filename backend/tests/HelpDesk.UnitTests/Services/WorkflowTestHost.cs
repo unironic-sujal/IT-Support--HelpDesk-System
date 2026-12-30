@@ -75,6 +75,7 @@ public sealed class WorkflowTestHost
         var assignment = new AssignmentService(db);
         Requests = new RequestService(db, settings, assignment, approvalService, new AiAssistService(db, Ai.Object), clock, notifier);
         Workflow = new RequestWorkflowService(db, Requests, approvalService, settings, clock, notifier);
+        ReassignAsks = new ReassignAskService(db, Requests, clock, notifier);
         Approvals = new ApprovalDecisionService(db, Requests, assignment, settings, clock, notifier);
         Comments = new CommentService(db, clock, notifier);
         Ratings = new RatingService(db, Requests, clock, notifier);
@@ -98,6 +99,8 @@ public sealed class WorkflowTestHost
     public RequestService Requests { get; }
 
     public RequestWorkflowService Workflow { get; }
+
+    public ReassignAskService ReassignAsks { get; }
 
     public ApprovalDecisionService Approvals { get; }
 

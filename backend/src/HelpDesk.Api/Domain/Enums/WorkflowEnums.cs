@@ -44,6 +44,33 @@ public enum RequestAction
 
     /// <summary>The Requester can rate how the resolution went, once their request is resolved by support.</summary>
     Rate,
+
+    /// <summary>The Assignee asks the Admins to give the request to someone else.</summary>
+    AskReassign,
+
+    /// <summary>The Assignee takes that question back.</summary>
+    WithdrawReassignAsk,
+
+    /// <summary>An Admin leaves the request with its Assignee. Saying yes is <see cref="Assign"/>.</summary>
+    DeclineReassignAsk,
+}
+
+/// <summary>How an Assignee's "ask to reassign" ended. Stored, so the numbers must not change.</summary>
+public enum ReassignAskOutcome : byte
+{
+    Pending = 0,
+
+    /// <summary>An Admin gave the request to someone else.</summary>
+    Reassigned = 1,
+
+    /// <summary>An Admin left it where it was.</summary>
+    Declined = 2,
+
+    /// <summary>The Assignee took it back.</summary>
+    Withdrawn = 3,
+
+    /// <summary>The request was closed before anyone decided.</summary>
+    RequestClosed = 4,
 }
 
 /// <summary>What an Assignee is warned about. Stored, so the numbers must not change.</summary>

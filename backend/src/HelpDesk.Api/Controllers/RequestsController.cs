@@ -15,6 +15,7 @@ namespace HelpDesk.Api.Controllers;
 public sealed class RequestsController(
     IRequestService requests,
     IRequestWorkflowService workflow,
+    IReassignAskService reassignAsks,
     ICommentService comments,
     IApprovalDecisionService approvals,
     IRatingService ratings,
@@ -141,6 +142,23 @@ public sealed class RequestsController(
         await CountUseAsync(dto.SuggestionInteractionId, AiInteractionKind.AssigneeSuggestion, id, cancellationToken);
         return Ok(assigned);
     }
+
+    /// <summary>The Assignee asks the Admins to give this request to someone else. Nothing is assigned: that stays with an Admin.</summary>
+    [HttpPost("{id:int}/reassign-ask")]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestDetailDto>> AskReassign(int id, [FromBody] ReassignAskDto dto, CancellationToken cancellationToken) =>
+        Ok(await reassignAsks.AskAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
+
+    [HttpPost("{id:int}/reassign-ask/withdraw")]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestDetailDto>> WithdrawReassignAsk(int id, [FromBody] WithdrawReassignAskDto dto, CancellationToken cancellationToken) =>
+        Ok(await reassignAsks.WithdrawAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
+
+    /// <summary>An Admin leaves the request with its Assignee and says why.</summary>
+    [HttpPost("{id:int}/reassign-ask/decline")]
+    [ProducesResponseType<RequestDetailDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestDetailDto>> DeclineReassignAsk(int id, [FromBody] ReassignAskDto dto, CancellationToken cancellationToken) =>
+        Ok(await reassignAsks.DeclineAsync(currentUser.Id, currentUser.Role, id, dto, cancellationToken));
 
     /// <summary>The Assignees ranked for this request, with the pick and a reason for each of the first few. Admin only. Nothing is assigned.</summary>
     [HttpGet("{id:int}/assignee-suggestions")]

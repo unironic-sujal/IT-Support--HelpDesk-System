@@ -77,6 +77,7 @@ public sealed class RequestWorkflowService(
                 SlaCalculator.Pause(request, now);
                 request.ResolutionType = ResolutionType.Completed;
                 request.ResolvedAt = now;
+                await ReassignAskService.ClosePendingAsync(db, request.Id, ReassignAskOutcome.RequestClosed, actorId, now, cancellationToken);
                 break;
         }
 
@@ -270,6 +271,7 @@ public sealed class RequestWorkflowService(
         request.AssignedAt = now;
         request.UpdatedAt = now;
         assignee.LastAssignedAt = now;
+        var ask = await ReassignAskService.ClosePendingAsync(db, request.Id, ReassignAskOutcome.Reassigned, actorId, now, cancellationToken);
 
         // An approved request that waited in New because nobody was available starts as soon as it has an Assignee (US-8.4 AC3).
         var startsNow = request.Status == RequestStatus.New
@@ -308,6 +310,11 @@ public sealed class RequestWorkflowService(
 
         await SaveAsync(cancellationToken);
         await notifier.AssignedAsync(request.Id, actorId);
+        if (ask is not null)
+        {
+            await notifier.ReassignAcceptedAsync(request.Id, ask.Id, actorId);
+        }
+
         return await requests.GetByIdAsync(actorId, role, id, cancellationToken);
     }
 

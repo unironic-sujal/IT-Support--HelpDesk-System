@@ -396,6 +396,19 @@ public class AdminAssistantServiceTests
     }
 
     [Fact]
+    public async Task An_assignee_who_asks_to_hand_a_request_over_is_flagged_with_the_list_of_them()
+    {
+        var rig = await CreateAsync();
+        var id = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.ReassignAsks.AskAsync(Sam, Roles.Assignee, id, new ReassignAskDto("Wrong team.", null), default);
+
+        var items = await rig.AttentionAsync();
+
+        var flagged = Assert.Single(items, item => item.Text.StartsWith("1 request has an Assignee who asks", StringComparison.Ordinal));
+        Assert.Equal("ReassignAsked", flagged.Link!.Query["view"]);
+    }
+
+    [Fact]
     public async Task An_unavailable_person_who_still_holds_work_is_flagged_by_name()
     {
         var rig = await CreateAsync();

@@ -63,6 +63,7 @@ builder.Services.AddScoped<IRequestNotifier, RequestNotifier>();
 builder.Services.AddScoped<IRoutingService, RoutingService>();
 builder.Services.AddScoped<IRequestService, RequestService>();
 builder.Services.AddScoped<IRequestWorkflowService, RequestWorkflowService>();
+builder.Services.AddScoped<IReassignAskService, ReassignAskService>();
 builder.Services.AddScoped<ICommentService, CommentService>();
 builder.Services.AddSingleton<IAttachmentStorage, FileAttachmentStorage>();
 builder.Services.AddScoped<IAttachmentService, AttachmentService>();

@@ -88,6 +88,27 @@ public sealed class AssignRequestDtoValidator : AbstractValidator<AssignRequestD
     }
 }
 
+public sealed class ReassignAskDtoValidator : AbstractValidator<ReassignAskDto>
+{
+    public ReassignAskDtoValidator()
+    {
+        RuleFor(dto => dto.Reason)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("Give a reason.")
+            .MaximumLength(1000).WithMessage("The reason can be at most 1,000 characters.");
+
+        RuleFor(dto => dto.RowVersion).BeARowVersion();
+    }
+}
+
+public sealed class WithdrawReassignAskDtoValidator : AbstractValidator<WithdrawReassignAskDto>
+{
+    public WithdrawReassignAskDtoValidator()
+    {
+        RuleFor(dto => dto.RowVersion).BeARowVersion();
+    }
+}
+
 public sealed class AddCommentDtoValidator : AbstractValidator<AddCommentDto>
 {
     public AddCommentDtoValidator()

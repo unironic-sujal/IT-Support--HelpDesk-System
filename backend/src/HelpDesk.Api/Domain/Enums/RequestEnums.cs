@@ -76,6 +76,15 @@ public enum HistoryEventType : byte
 
     /// <summary>A file was removed and its bytes deleted. The old value is its name; the reason names the uploader when someone else removed it.</summary>
     AttachmentRemoved = 13,
+
+    /// <summary>The Assignee asked for the request to be given to someone else. The reason is for staff only.</summary>
+    ReassignAsked = 14,
+
+    /// <summary>An Admin left the request with its Assignee. The reason is the answer. For staff only.</summary>
+    ReassignDeclined = 15,
+
+    /// <summary>The Assignee took the question back. For staff only.</summary>
+    ReassignWithdrawn = 16,
 }
 
 public enum ApprovalKind : byte

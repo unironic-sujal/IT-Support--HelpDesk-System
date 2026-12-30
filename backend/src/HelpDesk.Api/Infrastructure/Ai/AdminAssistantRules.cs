@@ -47,6 +47,15 @@ public static class AdminAssistantRules
             return Say(lines, [Link(AdminLinks.Requests, ("view", "Unassigned")), Link(AdminLinks.Routing)]);
         }
 
+        // "How do I reassign a request?" is a question for the guide, further down.
+        if (Has("reassign", "hand over", "someone else") && Has("ask", "want", "wish"))
+        {
+            var text = counts.ReassignAsked == 0
+                ? "No Assignee is asking for a request to be reassigned."
+                : $"{Count(counts.ReassignAsked, "request has", "requests have")} an Assignee who asks for it to be given to someone else. Open it to reassign it or to leave it where it is.";
+            return Say(text, [Link(AdminLinks.Requests, ("view", "ReassignAsked"))]);
+        }
+
         if (Has("overdue", "late", "sla", "breach", "at risk", "behind"))
         {
             var lines = new List<string> { $"{Count(counts.Overdue, "request is", "requests are")} overdue and {Count(counts.AtRisk, "is", "are")} at risk." };
