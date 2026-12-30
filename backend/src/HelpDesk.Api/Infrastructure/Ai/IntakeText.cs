@@ -31,4 +31,8 @@ public static class IntakeText
 
         return char.ToUpperInvariant(sentence[0]) + sentence[1..];
     }
+
+    /// <summary>Said once the draft for a forgotten password is ready: the password of this help desk has a quicker way than a request.</summary>
+    public const string OwnPasswordHint =
+        "If it is the password of this help desk, you do not need a request: sign out and use \"Forgot your password?\" on the sign-in page.";
 }

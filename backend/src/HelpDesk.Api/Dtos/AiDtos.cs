@@ -87,7 +87,8 @@ public sealed record AiFeaturesDto(bool Intake, bool AssigneeSuggestion, bool Wo
 /// <summary>
 /// One Assignee as the suggestion ranks them. Rank 1 is the best fit. IsRecommended marks the pick: only an available Assignee who
 /// is linked to the sub-category and does not already hold the request can be picked. Reason is a sentence made from the numbers,
-/// given for the first few candidates only. AverageRating is null until there are enough ratings to mean something.
+/// given for the first few candidates only. AverageRating is null until there are enough ratings to mean something. HandedBack is true for
+/// someone who asked to have this request taken off them and did: they are never picked for it again, and can still be chosen.
 /// </summary>
 public sealed record AssigneeSuggestionDto(
     int AssigneeId,
@@ -102,7 +103,8 @@ public sealed record AssigneeSuggestionDto(
     int ResolvedSimilar,
     int RatingCount,
     double? AverageRating,
-    string? Reason);
+    string? Reason,
+    bool HandedBack = false);
 
 /// <summary>
 /// The ranking for one request. The order and the pick are decided by the code from workload, overdue work, similar requests

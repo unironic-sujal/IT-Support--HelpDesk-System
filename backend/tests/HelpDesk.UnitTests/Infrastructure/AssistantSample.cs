@@ -21,7 +21,11 @@ public static class AssistantSample
         IReadOnlyList<string>? reasons = null,
         IReadOnlyList<AssistantNote>? notes = null,
         string? resolved = null,
-        string requester = "[NAME_1]") =>
+        string requester = "[NAME_1]",
+        bool answered = false,
+        AssistantReassignAsk? reassign = null,
+        int? rating = null,
+        string? feedback = null) =>
         new(
             handle,
             title,
@@ -43,12 +47,16 @@ public static class AssistantSample
             rank,
             reasons ?? [],
             notes ?? [],
-            resolved);
+            resolved,
+            Rating: rating,
+            Feedback: feedback,
+            HoldAnswered: answered,
+            Reassign: reassign);
 
-    public static AssistantNote Note(string text, ThreadVoice voice = ThreadVoice.Requester, bool isNew = true, string when = "2026-12-01 10:00") =>
-        new(voice, when, text, isNew);
+    public static AssistantNote Note(string text, ThreadVoice voice = ThreadVoice.Requester, bool isNew = true, string when = "2026-12-01 10:00", string? about = null) =>
+        new(voice, when, text, isNew, about);
 
-    public static AssistantWorkspace Workspace(IReadOnlyList<AssistantTicket> open, IReadOnlyList<AssistantTicket>? resolved = null, AssistantCounts? counts = null) =>
+    public static AssistantWorkspace Workspace(IReadOnlyList<AssistantTicket> open, IReadOnlyList<AssistantTicket>? resolved = null, AssistantCounts? counts = null, AssistantSelf? self = null) =>
         new(
             "2026-12-01 10:30",
             "Tuesday 1 December 2026",
@@ -58,7 +66,8 @@ public static class AssistantSample
             0,
             resolved ?? [],
             14,
-            ["Critical 4h", "High 8h", "Medium 1d", "Low 3d"]);
+            ["Critical 4h", "High 8h", "Medium 1d", "Low 3d"],
+            self);
 
     public static AssistantRequest Ask(string question, AssistantWorkspace workspace, bool lastRound = false, IReadOnlyList<AssistantThread>? threads = null) =>
         new([new AssistantMessage(true, question)], workspace, threads ?? [], lastRound);

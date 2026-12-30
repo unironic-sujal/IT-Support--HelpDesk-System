@@ -75,6 +75,16 @@ public static class DigestTemplates
             watch.Add($"{Count(facts.Unassigned, "open request")} not assigned to anyone.");
         }
 
+        if (facts.RequesterReplied > 0)
+        {
+            watch.Add($"{Count(facts.RequesterReplied, "request")} still on hold although the requester has answered.");
+        }
+
+        if (facts.ReassignAsked > 0)
+        {
+            watch.Add($"{Count(facts.ReassignAsked, "request")} waiting for a decision on handing {(facts.ReassignAsked == 1 ? "it" : "them")} to someone else.");
+        }
+
         if (facts.LowRatings > 0)
         {
             watch.Add($"{Count(facts.LowRatings, "resolution")} rated {DigestFacts.Number(DigestFacts.LowScore)} or lower.");

@@ -122,6 +122,30 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
             }
         }
 
+        if (Arg(call, "requester") is { } requester)
+        {
+            var id = PersonId(context, requester);
+            query = query.Where(request => request.RequesterId == id);
+            filters.Add($"raised by {requester}");
+        }
+
+        if (Arg(call, "reply") is { } reply)
+        {
+            query = reply.ToLowerInvariant() switch
+            {
+                "awaited" => query.Where(RequesterReplies.IsAwaited(db)),
+                "answered" => query.Where(RequesterReplies.HasReplied(db)),
+                _ => throw new LookException("reply must be Awaited or Answered."),
+            };
+            filters.Add(reply.Equals("answered", StringComparison.OrdinalIgnoreCase) ? "on hold although the Requester has answered" : "waiting for the Requester's answer");
+        }
+
+        if (Arg(call, "reassignAsked") is { } reassignAsked && reassignAsked.Equals("true", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(request => db.ReassignAsks.Any(ask => ask.RequestId == request.Id && ask.Outcome == ReassignAskOutcome.Pending));
+            filters.Add("the Assignee asks to hand it over");
+        }
+
         if (Arg(call, "subCategory") is { } subCategory)
         {
             var id = context.SubCategoryId(subCategory) ?? throw new LookException($"there is no sub-category called {subCategory}.");
@@ -213,17 +237,28 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
 
         var rows = await listed.Take(limit).ToListAsync(cancellationToken);
         var atRiskPercent = settings.GetInt(SettingKeys.SlaAtRiskPercent);
+        var states = await StatesAsync(rows.Select(request => request.Id).ToList(), cancellationToken);
         lines.Add($"Showing {Plural(rows.Count, "request", "requests")}:");
         foreach (var request in rows)
         {
-            lines.AddRange(RequestLines(context, request, now, atRiskPercent));
+            lines.AddRange(RequestLines(context, request, states, now, atRiskPercent));
         }
 
         return lines;
     }
 
-    /// <summary>A request as two lines: what the code knows about it, then its title.</summary>
-    private IEnumerable<string> RequestLines(AdminAssistantContext context, Request request, DateTimeOffset now, int atRiskPercent)
+    /// <summary>What a request does not hold itself: whether the Requester has answered a hold, and its Assignee's open ask to hand it over.</summary>
+    private sealed record RequestStates(IReadOnlySet<int> Replied, IReadOnlyDictionary<int, ReassignAsk> Asks);
+
+    private async Task<RequestStates> StatesAsync(List<int> ids, CancellationToken cancellationToken)
+    {
+        var replied = await db.Requests.AsNoTracking().Where(request => ids.Contains(request.Id)).Where(RequesterReplies.HasReplied(db)).Select(request => request.Id).ToListAsync(cancellationToken);
+        var asks = await db.ReassignAsks.AsNoTracking().Where(ask => ids.Contains(ask.RequestId) && ask.Outcome == ReassignAskOutcome.Pending).ToListAsync(cancellationToken);
+        return new RequestStates(replied.ToHashSet(), asks.ToDictionary(ask => ask.RequestId));
+    }
+
+    /// <summary>A request as a few lines: what the code knows about it, its title, and why its Assignee asks to hand it over when they do.</summary>
+    private static IEnumerable<string> RequestLines(AdminAssistantContext context, Request request, RequestStates states, DateTimeOffset now, int atRiskPercent)
     {
         var sla = SlaCalculator.Evaluate(request, now, atRiskPercent);
         var minutes = sla.State is SlaState.Paused ? (int?)null : sla.RemainingMinutes;
@@ -235,7 +270,7 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
         var facts = new List<string>
         {
             request.Priority.ToString(),
-            StatusTransitions.Label(request.Status, request.HoldReason),
+            StatusTransitions.Label(request.Status, request.HoldReason) + HoldText(request, states.Replied),
             due,
             $"sub-category: {request.SubCategory?.Name ?? "?"}",
             $"requester {(request.Requester is null ? "?" : context.Person(request.Requester.Id, request.Requester.FullName))}",
@@ -260,7 +295,21 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
 
         yield return $"{token} {string.Join(" | ", facts)}";
         yield return $"  title: {context.Session.Redact(request.Title, TitleLength)}";
+        if (states.Asks.TryGetValue(request.Id, out var ask))
+        {
+            yield return $"  its Assignee asks for it to go to someone else since {AssistantService.Local(ask.AskedAt, context.Offset)}: {context.Session.Redact(ask.Reason, 200).Replace('\n', ' ')}";
+        }
     }
+
+    /// <summary>What a hold waits for, in brackets. The label of an approval hold already says it.</summary>
+    private static string HoldText(Request request, IReadOnlySet<int> replied) => request.Status != RequestStatus.BlockedWaitingForApproval
+        ? string.Empty
+        : request.HoldReason switch
+        {
+            HoldReason.Information => replied.Contains(request.Id) ? " (the Requester has answered, so its Assignee can go on)" : " (waiting for the Requester's answer)",
+            HoldReason.ThirdParty => " (waiting for a third party)",
+            _ => string.Empty,
+        };
 
     private async Task<IReadOnlyList<string>> RequestAsync(AdminToolCall call, AdminAssistantContext context, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -278,7 +327,7 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
             ?? throw new LookException($"{token} no longer exists.");
 
         var atRiskPercent = settings.GetInt(SettingKeys.SlaAtRiskPercent);
-        var lines = RequestLines(context, request, now, atRiskPercent).ToList();
+        var lines = RequestLines(context, request, await StatesAsync([id], cancellationToken), now, atRiskPercent).ToList();
         lines.Add($"  SLA target {AssistantAttention.Duration(request.SlaTargetMinutes)}, used {AssistantAttention.Duration(request.SlaConsumedSeconds / 60)}.");
         if (request.AssignedAt is { } assigned)
         {
@@ -313,6 +362,17 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
             details.Add($"VPN expires {expiry:yyyy-MM-dd}");
         }
 
+        if (!string.IsNullOrWhiteSpace(request.VpnReason))
+        {
+            details.Add($"VPN needed for: {context.Session.Redact(request.VpnReason, 300).Replace('\n', ' ')}");
+        }
+
+        var files = await db.Attachments.CountAsync(attachment => attachment.RequestId == id, cancellationToken);
+        if (files > 0)
+        {
+            details.Add(Plural(files, "file attached", "files attached"));
+        }
+
         if (details.Count > 0)
         {
             lines.Add($"  details: {string.Join("; ", details)}");
@@ -324,7 +384,8 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
             lines.Add(
                 $"  approval: {(approval.Kind == ApprovalKind.AssigneeHold ? "asked by the Assignee" : "needed by the sub-category")}, approver {(approval.Approver is null ? "?" : context.Person(approval.Approver.Id, approval.Approver.FullName))}, "
                 + $"{approval.Decision}{(approval.DecidedAt is { } decided ? " " + AssistantService.Local(decided, context.Offset) : $", waiting since {AssistantService.Local(approval.RequestedAt, context.Offset)}")}"
-                + (string.IsNullOrWhiteSpace(approval.DecisionReason) ? string.Empty : $", reason: {context.Session.Redact(approval.DecisionReason, 200)}"));
+                + (string.IsNullOrWhiteSpace(approval.RequestNote) ? string.Empty : $", asked because: {context.Session.Redact(approval.RequestNote, 200).Replace('\n', ' ')}")
+                + (string.IsNullOrWhiteSpace(approval.DecisionReason) ? string.Empty : $", {(approval.Decision == ApprovalDecision.Approved ? "note" : "reason")}: {context.Session.Redact(approval.DecisionReason, 200)}"));
         }
 
         var rating = await db.RequestRatings.AsNoTracking().FirstOrDefaultAsync(item => item.RequestId == id, cancellationToken);
@@ -345,7 +406,7 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
         {
             var voice = comment.IsInternal ? "internal note" : comment.AuthorId == request.RequesterId ? "requester" : "support";
             var author = comment.Author is null ? "?" : context.Person(comment.Author.Id, comment.Author.FullName);
-            lines.Add($"  {AssistantService.Local(comment.CreatedAt, context.Offset)} {voice} {author}: {context.Session.Redact(comment.Body, TextLength).Replace('\n', ' ')}");
+            lines.Add($"  {AssistantService.Local(comment.CreatedAt, context.Offset)} {voice} {author}{(AiWords.About(comment.Kind, comment.HoldReason) is { } about ? $" ({about})" : string.Empty)}: {context.Session.Redact(comment.Body, TextLength).Replace('\n', ' ')}");
         }
 
         var history = (await db.RequestHistories.AsNoTracking().Include(entry => entry.ActorUser)
@@ -359,10 +420,7 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
         foreach (var entry in history)
         {
             var who = entry.ActorUser is null ? "the system" : context.Person(entry.ActorUser.Id, entry.ActorUser.FullName);
-            lines.Add(
-                $"  {AssistantService.Local(entry.CreatedAt, context.Offset)} {AssistantService.WordBreak().Replace(entry.EventType.ToString(), " ").ToLowerInvariant()} by {who}"
-                + (entry.OldValue is null && entry.NewValue is null ? string.Empty : $": {context.Session.Redact(entry.OldValue, 60)} to {context.Session.Redact(entry.NewValue, 60)}")
-                + (string.IsNullOrWhiteSpace(entry.Reason) ? string.Empty : $" ({context.Session.Redact(entry.Reason, 150)})"));
+            lines.Add($"  {AssistantService.Local(entry.CreatedAt, context.Offset)} by {who}: {AiWords.Event(entry, context.Session.Redact)}");
         }
 
         return lines;
@@ -380,7 +438,7 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
             join userRole in db.UserRoles on user.Id equals userRole.UserId
             join role in db.Roles on userRole.RoleId equals role.Id
             where user.Id == id
-            select new { user.Id, user.FullName, Role = role.Name!, user.Department, user.IsActive, user.IsAvailable, user.ReportingManagerId, user.LockoutEnd, user.LockoutEnabled, user.LastAssignedAt, user.CreatedAt })
+            select new { user.Id, user.FullName, Role = role.Name!, user.Department, user.IsActive, user.IsAvailable, user.ReportingManagerId, user.LockoutEnd, user.LockoutEnabled, user.LastAssignedAt, user.CreatedAt, user.MustChangePassword })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new LookException($"{token} no longer exists.");
 
@@ -393,6 +451,7 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
         {
             $"{token} {person.Role} | {(person.IsActive ? "active" : "inactive")} | {(person.IsAvailable ? "available" : "not available")}"
                 + (locked ? $" | locked until {AssistantService.Local(person.LockoutEnd!.Value, context.Offset)}" : string.Empty)
+                + (person.MustChangePassword ? " | has not chosen their own password yet" : string.Empty)
                 + (string.IsNullOrWhiteSpace(person.Department) ? string.Empty : $" | department {context.Session.Redact(person.Department, 60)}")
                 + (manager is null ? " | no reporting manager" : $" | reports to {context.Person(person.ReportingManagerId!.Value, manager)}")
                 + $" | account created {AssistantService.Local(person.CreatedAt, context.Offset)}"
@@ -409,6 +468,18 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
         lines.Add(work.Count == 0
             ? "Holds no open requests."
             : $"Holds {work.Sum(row => row.Count).ToString(CultureInfo.InvariantCulture)} open: {string.Join(", ", work.OrderByDescending(row => row.Count).Select(row => $"{StatusTransitions.Label(row.Status, row.HoldReason)} {row.Count.ToString(CultureInfo.InvariantCulture)}"))}; overdue {overdue.ToString(CultureInfo.InvariantCulture)}; at risk {atRisk.ToString(CultureInfo.InvariantCulture)}.");
+
+        var replied = await db.Requests.Where(request => request.AssigneeId == id).Where(RequesterReplies.HasReplied(db)).CountAsync(cancellationToken);
+        if (replied > 0)
+        {
+            lines.Add($"{Plural(replied, "of them is", "of them are")} still on hold although the Requester has answered.");
+        }
+
+        var asks = await db.ReassignAsks.CountAsync(ask => ask.Request!.AssigneeId == id && ask.Outcome == ReassignAskOutcome.Pending, cancellationToken);
+        if (asks > 0)
+        {
+            lines.Add($"Asks for {Plural(asks, "request", "requests")} to go to someone else.");
+        }
 
         var handled = await db.AssigneeSubCategories.AsNoTracking().Where(link => link.AssigneeId == id).Select(link => link.SubCategory!.Name).OrderBy(name => name).ToListAsync(cancellationToken);
         if (person.Role == Roles.Assignee)
@@ -466,7 +537,7 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
             from user in db.Users.AsNoTracking()
             join userRole in db.UserRoles on user.Id equals userRole.UserId
             join role in db.Roles on userRole.RoleId equals role.Id
-            select new { user.Id, user.FullName, user.Email, user.Department, Role = role.Name!, user.IsActive, user.IsAvailable, user.ReportingManagerId, user.LockoutEnd, user.LockoutEnabled };
+            select new { user.Id, user.FullName, user.Email, user.Department, Role = role.Name!, user.IsActive, user.IsAvailable, user.ReportingManagerId, user.LockoutEnd, user.LockoutEnabled, user.MustChangePassword };
         var filters = new List<string>();
 
         if (Arg(call, "role") is { } roleText)
@@ -484,7 +555,8 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
                 "inactive" => query.Where(user => !user.IsActive),
                 "locked" => query.Where(user => user.LockoutEnabled && user.LockoutEnd > now),
                 "unavailable" => query.Where(user => user.Role == Roles.Assignee && !user.IsAvailable),
-                _ => throw new LookException("state must be active, inactive, locked or unavailable."),
+                "temporarypassword" => query.Where(user => user.IsActive && user.MustChangePassword),
+                _ => throw new LookException("state must be active, inactive, locked, unavailable or temporaryPassword."),
             };
             filters.Add(state);
         }
@@ -530,6 +602,7 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
                 $"{context.Person(row.Id, row.FullName)} {row.Role} | {(row.IsActive ? "active" : "inactive")}"
                 + (row.Role == Roles.Assignee ? $" | {(row.IsAvailable ? "available" : "not available")}" : string.Empty)
                 + (locked ? " | locked" : string.Empty)
+                + (row.MustChangePassword ? " | has not chosen their own password yet" : string.Empty)
                 + (string.IsNullOrWhiteSpace(row.Department) ? string.Empty : $" | {context.Session.Redact(row.Department, 60)}")
                 + (row.ReportingManagerId is { } managerId && managers.TryGetValue(managerId, out var manager) ? $" | reports to {context.Person(managerId, manager)}" : " | no reporting manager"));
         }
@@ -672,6 +745,10 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
                     + $"{(approval.Kind == ApprovalKind.AssigneeHold ? "asked by the Assignee" : "needed by the sub-category")} | waiting since {AssistantService.Local(approval.RequestedAt, context.Offset)}"
                     + (tooLong ? " | WAITING TOO LONG" : string.Empty));
                 lines.Add($"  title: {context.Session.Redact(request.Title, TitleLength)}");
+                if ((approval.RequestNote ?? request.VpnReason) is { Length: > 0 } why)
+                {
+                    lines.Add($"  asked because: {context.Session.Redact(why, 200).Replace('\n', ' ')}");
+                }
             }
 
             return lines;
@@ -692,7 +769,7 @@ public sealed class AdminAssistantTools(AppDbContext db, ISettingsService settin
             var token = context.Request(request, SlaCalculator.Evaluate(request, now, atRiskPercent), approval.Decision.ToString());
             lines.Add(
                 $"{token} {approval.Decision} {AssistantService.Local(approval.DecidedAt!.Value, context.Offset)} by {(approval.DecidedBy is null ? "?" : context.Person(approval.DecidedBy.Id, approval.DecidedBy.FullName))}"
-                + (string.IsNullOrWhiteSpace(approval.DecisionReason) ? string.Empty : $", reason: {context.Session.Redact(approval.DecisionReason, 150)}"));
+                + (string.IsNullOrWhiteSpace(approval.DecisionReason) ? string.Empty : $", {(approval.Decision == ApprovalDecision.Approved ? "note" : "reason")}: {context.Session.Redact(approval.DecisionReason, 150)}"));
         }
 
         return lines;

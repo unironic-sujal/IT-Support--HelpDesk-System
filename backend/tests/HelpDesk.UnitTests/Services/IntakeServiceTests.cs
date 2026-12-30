@@ -82,6 +82,22 @@ public class IntakeServiceTests
         rig.Ai.Verify(item => item.IntakeTurnAsync(It.IsAny<IntakeRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData("I forgot my password.", true)]
+    [InlineData("I am locked out of my account.", true)]
+    [InlineData("The password rules of the payroll system reject everything.", false)]
+    public async Task Someone_who_forgot_a_password_hears_about_the_link_on_the_sign_in_page_and_can_still_raise_the_request(string text, bool expected)
+    {
+        var rig = await CreateAsync();
+        Answers(rig, Turn("Anything else?", 6, "Password problem", "I cannot sign in with my password.", null, null));
+
+        var answer = await rig.AskAsync(Chat(text));
+
+        Assert.True(answer.Ready);
+        Assert.StartsWith(IntakeService.ReadyReply, answer.Reply);
+        Assert.Equal(expected, answer.Reply.Contains("Forgot your password?", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_complete_hardware_draft_is_ready_and_the_real_asset_tag_is_back_in_it()
     {

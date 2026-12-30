@@ -44,7 +44,9 @@ public sealed record DigestFacts(
     int OutagesOverdue = 0,
     int CriticalOrHigh = 0,
     int VpnEndingSoon = 0,
-    int VpnWindowDays = 0)
+    int VpnWindowDays = 0,
+    int RequesterReplied = 0,
+    int ReassignAsked = 0)
 {
     /// <summary>The ratings are on a scale of 1 to 5. A score of 2 or lower is a low one.</summary>
     public const int LowScore = 2;
@@ -83,8 +85,10 @@ public sealed record DigestFacts(
             new DigestFact("Open with Critical or High priority now", Number(CriticalOrHigh)),
             new DigestFact("Open and not assigned to anyone now", Number(Unassigned)),
             new DigestFact("On hold now", Number(OnHold)),
+            new DigestFact("On hold although the requester has answered now", Number(RequesterReplied)),
             new DigestFact("Waiting for an approval now", Number(WaitingForApproval)),
             new DigestFact("Approvals waiting longer than the reminder time", Number(ApprovalsWaitingTooLong)),
+            new DigestFact("Asked to be handed to someone else now", Number(ReassignAsked)),
         ]);
 
         if (VpnWindowDays > 0)

@@ -44,6 +44,12 @@ public class RuleBasedIntakeTests
     [InlineData("My password does not work any more", Password)]
     [InlineData("The server is down and nobody can work", Outage)]
     [InlineData("Can I get permission to use the shared drive", Access)]
+    [InlineData("I cannot connect to the office VPN from home.", Network)]
+    [InlineData("The VPN keeps disconnecting", Network)]
+    [InlineData("My old VPN does not work any more, I need VPN access for a project", Vpn)]
+    [InlineData("I want to extend my VPN", Vpn)]
+    [InlineData("My account is locked", Password)]
+    [InlineData("Nobody on our floor can reach the file server", Outage)]
     public void The_sub_category_is_the_one_whose_name_fits_what_was_written(string text, int expected)
     {
         Assert.Equal(expected, Run(User(text)).SubCategoryId);
@@ -140,13 +146,49 @@ public class RuleBasedIntakeTests
     [Fact]
     public void An_access_request_asks_for_the_system_and_takes_the_answer()
     {
-        var asked = Run(User("I need access to the finance shared folder."));
-        var answered = Run(User("I need access to the finance shared folder."), Bot(IntakeFields.TargetSystem), User("Finance share"));
+        var asked = Run(User("I need access to a shared folder."));
+        var answered = Run(User("I need access to a shared folder."), Bot(IntakeFields.TargetSystem), User("Finance share"));
 
         Assert.Equal(Access, asked.SubCategoryId);
         Assert.StartsWith("Which system or application", asked.Reply);
         Assert.Equal("Finance share", answered.TargetSystem);
         Assert.Equal("Thank you, I have what I need.", answered.Reply);
+    }
+
+    [Theory]
+    [InlineData("I need access to the finance shared folder.", "Finance shared folder")]
+    [InlineData("Please give me access to Salesforce for the new project", "Salesforce")]
+    [InlineData("I need a new account for the payroll system", "Payroll system")]
+    public void A_system_the_person_already_named_is_not_asked_for_again(string text, string expected)
+    {
+        var turn = Run(User(text));
+
+        Assert.Equal(Access, turn.SubCategoryId);
+        Assert.Equal(expected, turn.TargetSystem);
+        Assert.Equal("Thank you, I have what I need.", turn.Reply);
+    }
+
+    [Theory]
+    [InlineData("I need access to the system")]
+    [InlineData("I need access to a new application")]
+    [InlineData("I need account access")]
+    public void A_name_that_does_not_say_which_system_is_asked_for(string text)
+    {
+        var turn = Run(User(text));
+
+        Assert.Null(turn.TargetSystem);
+        Assert.StartsWith("Which system or application", turn.Reply);
+    }
+
+    [Fact]
+    public void A_vpn_reason_given_at_the_start_is_used_and_a_short_one_is_not()
+    {
+        var given = Run(User("I need VPN access for 2 months from tomorrow because I work at the client site."));
+        var tooShort = Run(User("I need VPN access for 2 months from tomorrow because work"));
+
+        Assert.Equal("I work at the client site", given.VpnReason);
+        Assert.Equal("Thank you, I have what I need.", given.Reply);
+        Assert.Null(tooShort.VpnReason);
     }
 
     [Fact]
@@ -188,6 +230,9 @@ public class RuleBasedIntakeTests
     [InlineData("Jan 5", "2027-01-05")]
     [InlineData("1 Dec", "2027-12-01")]
     [InlineData("1 Dec 2025", "2025-12-01")]
+    [InlineData("next Friday", "2026-12-18")]
+    [InlineData("Monday", "2026-12-21")]
+    [InlineData("Monday 28 December", "2026-12-28")]
     public void A_start_date_is_understood_in_the_ways_people_write_it(string answer, string expected)
     {
         var turn = Run(User("I need VPN access"), Bot(IntakeFields.VpnStartDate), User(answer));

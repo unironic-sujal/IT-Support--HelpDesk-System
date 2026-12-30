@@ -356,6 +356,110 @@ public class AssistantServiceTests
         Assert.Equal(ThreadVoice.InternalNote, Assert.Single(ticket.Notes).Voice);
     }
 
+    private static Task HoldAsync(Rig rig, int id, HoldReason reason, string message) =>
+        rig.Host.Workflow.ChangeStatusAsync(Sam, Roles.Assignee, id, new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, reason, message, null), CancellationToken.None);
+
+    [Fact]
+    public async Task An_internal_note_after_the_requesters_message_does_not_end_the_wait_for_a_reply()
+    {
+        var rig = await CreateAsync();
+        var id = await rig.Host.RaiseHardwareAsync();
+        await CommentAsync(rig, id, Ravi, Roles.Requester, "Any news?");
+        rig.Host.Clock.Advance(TimeSpan.FromMinutes(5));
+        await CommentAsync(rig, id, Sam, Roles.Assignee, "Check the warranty", isInternal: true);
+
+        await rig.AskAsync("who waits for me?");
+
+        Assert.True(rig.Asked.Single().Workspace.Open[0].WaitingForMyReply);
+    }
+
+    [Fact]
+    public async Task A_question_asked_with_a_hold_waits_on_the_requester_until_they_answer_and_then_on_the_assignee()
+    {
+        var rig = await CreateAsync();
+        var id = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.StartAsync(id);
+        await HoldAsync(rig, id, HoldReason.Information, "Which laptop model is it?");
+
+        await rig.AskAsync("what is on hold?");
+        rig.Host.Clock.Advance(TimeSpan.FromMinutes(5));
+        await CommentAsync(rig, id, Ravi, Roles.Requester, "A Latitude 5440");
+        rig.Host.Clock.Advance(TimeSpan.FromHours(2));
+        await rig.AskAsync("has anyone answered?");
+
+        var before = rig.Asked[0].Workspace;
+        Assert.Equal("information from the requester", before.Open[0].WaitingOn);
+        Assert.False(before.Open[0].HoldAnswered);
+        Assert.Equal((0, 1), (before.Counts.HoldsAnswered, before.Counts.HoldsWaitingForRequester));
+        Assert.Equal("asked for information when putting it on hold", Assert.Single(before.Open[0].Notes).About);
+
+        var after = rig.Asked[1].Workspace;
+        Assert.Equal("the Assignee, to read the requester's answer and resume work", after.Open[0].WaitingOn);
+        Assert.True(after.Open[0].HoldAnswered);
+        Assert.Equal((1, 0), (after.Counts.HoldsAnswered, after.Counts.HoldsWaitingForRequester));
+        Assert.Contains("The requester answered your question 2h ago, so work can resume", after.Open[0].Reasons);
+        Assert.Equal(1, await rig.Host.Db.Requests.Where(RequesterReplies.HasReplied(rig.Host.Db)).CountAsync());
+    }
+
+    [Fact]
+    public async Task A_hold_for_a_third_party_is_counted_apart()
+    {
+        var rig = await CreateAsync();
+        var id = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.StartAsync(id);
+        await HoldAsync(rig, id, HoldReason.ThirdParty, "Waiting for Dell");
+
+        await rig.AskAsync("what is on hold?");
+
+        var workspace = rig.Asked.Single().Workspace;
+        Assert.Equal("a third party", workspace.Open[0].WaitingOn);
+        Assert.Equal((1, 1, 0), (workspace.Counts.OtherHolds, workspace.Counts.HoldsForThirdParty, workspace.Counts.HoldsWaitingForRequester));
+    }
+
+    [Fact]
+    public async Task A_pending_ask_to_reassign_is_shown_with_its_reason_redacted_and_is_gone_once_taken_back()
+    {
+        var rig = await CreateAsync();
+        var id = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.ReassignAsks.AskAsync(Sam, Roles.Assignee, id, new ReassignAskDto("Neha Assignee knows this one, mail neha@example.com", null), CancellationToken.None);
+
+        await rig.AskAsync("what did I ask to reassign?");
+        await rig.Host.ReassignAsks.WithdrawAsync(Sam, Roles.Assignee, id, new WithdrawReassignAskDto(null), CancellationToken.None);
+        await rig.AskAsync("what did I ask to reassign?");
+
+        var asked = rig.Asked[0].Workspace;
+        Assert.Equal(1, asked.Counts.ReassignAsked);
+        Assert.Equal("2026-12-01 09:00", asked.Open[0].Reassign!.Since);
+        Assert.Contains("knows this one", asked.Open[0].Reassign!.Reason);
+        Assert.DoesNotContain("Neha", AiPrompt.Data(rig.Asked[0]));
+        Assert.DoesNotContain("neha@example.com", AiPrompt.Data(rig.Asked[0]));
+
+        Assert.Equal(0, rig.Asked[1].Workspace.Counts.ReassignAsked);
+        Assert.Null(rig.Asked[1].Workspace.Open[0].Reassign);
+    }
+
+    [Fact]
+    public async Task The_picture_says_whether_new_requests_come_to_this_assignee_and_for_which_active_sub_categories()
+    {
+        var rig = await CreateAsync();
+        var linked = await rig.Host.Db.SubCategories.OrderBy(item => item.SortOrder).Take(2).ToListAsync();
+        linked[1].IsActive = false;
+        rig.Host.Db.AssigneeSubCategories.RemoveRange(rig.Host.Db.AssigneeSubCategories.Where(link => link.AssigneeId == Sam));
+        rig.Host.Db.AssigneeSubCategories.AddRange(linked.Select(item => new AssigneeSubCategory { AssigneeId = Sam, SubCategoryId = item.Id }));
+        await rig.Host.Db.SaveChangesAsync();
+
+        await rig.AskAsync("am I available?");
+        var sam = await rig.Host.Db.Users.SingleAsync(user => user.Id == Sam);
+        sam.IsAvailable = false;
+        await rig.Host.Db.SaveChangesAsync();
+        var answer = await rig.AskAsync("am I available?");
+
+        Assert.Equal([linked[0].Name], rig.Asked[0].Workspace.Self!.SubCategories);
+        Assert.True(rig.Asked[0].Workspace.Self!.GetsNewRequests);
+        Assert.False(rig.Asked[1].Workspace.Self!.GetsNewRequests);
+        Assert.StartsWith("You are marked as not available", answer.Text);
+    }
+
     [Fact]
     public async Task A_request_on_hold_for_an_approval_says_who_it_waits_on_without_naming_them_to_the_model()
     {
@@ -421,10 +525,27 @@ public class AssistantServiceTests
     }
 
     [Fact]
-    public async Task A_very_long_queue_lists_the_sixty_most_pressing_and_counts_the_rest()
+    public async Task In_a_very_long_queue_an_answered_hold_is_still_given_although_it_ranks_past_the_cut_off()
     {
         var rig = await CreateAsync();
-        for (var index = 0; index < AssistantService.MostOpenShown + 2; index++)
+        var id = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.StartAsync(id);
+        await HoldAsync(rig, id, HoldReason.Information, "Which laptop model is it?");
+        rig.Host.Clock.Advance(TimeSpan.FromMinutes(5));
+        await CommentAsync(rig, id, Ravi, Roles.Requester, "A Latitude 5440");
+        await AddBulkAsync(rig, AssistantService.MostOpenShown + 2, Priority.Critical);
+
+        await rig.AskAsync("has anyone answered?");
+
+        var workspace = rig.Asked.Single().Workspace;
+        var answered = Assert.Single(workspace.Open, ticket => ticket.HoldAnswered);
+        Assert.True(answered.Rank > AssistantService.MostOpenShown);
+        Assert.Equal(2, workspace.OpenNotShown);
+    }
+
+    private static async Task AddBulkAsync(Rig rig, int count, Priority priority = Priority.Medium)
+    {
+        for (var index = 0; index < count; index++)
         {
             rig.Host.Db.Requests.Add(new Request
             {
@@ -435,7 +556,7 @@ public class AssistantServiceTests
                 SubCategoryId = 1,
                 RequesterId = Ravi,
                 AssigneeId = Sam,
-                Priority = Priority.Medium,
+                Priority = priority,
                 Status = RequestStatus.New,
                 SlaTargetMinutes = 1440,
                 CreatedAt = rig.Host.Clock.GetUtcNow(),
@@ -444,6 +565,13 @@ public class AssistantServiceTests
         }
 
         await rig.Host.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task A_very_long_queue_lists_the_sixty_most_pressing_and_counts_the_rest()
+    {
+        var rig = await CreateAsync();
+        await AddBulkAsync(rig, AssistantService.MostOpenShown + 2);
 
         await rig.AskAsync("how many?");
 

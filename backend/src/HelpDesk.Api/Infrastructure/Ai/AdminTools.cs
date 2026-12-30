@@ -22,12 +22,15 @@ public static class AdminTools
     [
         Spec(
             "requests",
-            "Finds requests anywhere in the help desk and counts them. Gives the number of matches and up to 'limit' of them, each with its token, title, requester, assignee, sub-category, priority, status, service level and age.",
+            "Finds requests anywhere in the help desk and counts them. Gives the number of matches and up to 'limit' of them, each with its token, title, requester, assignee, sub-category, priority, status, service level and age, whether the Requester has answered a question that put it on hold, and the reason when its Assignee asks to hand it over.",
             ("status", "New, InProgress, OnHold, Resolved or Open (every status but Resolved)"),
             ("hold", "Approval, Information or ThirdParty: only requests on that kind of hold"),
             ("priority", "Critical, High, Medium or Low"),
             ("assignee", "a person token such as [NAME_2], or none for requests with no Assignee"),
+            ("requester", "a person token such as [NAME_2]: only requests this person raised"),
             ("subCategory", "the name of a sub-category, as listed under Sub-categories"),
+            ("reply", "Awaited: on hold until the Requester answers. Answered: the Requester has answered, but it is still on hold"),
+            ("reassignAsked", "true: only requests whose Assignee asks for them to go to someone else"),
             ("sla", "Overdue or AtRisk (open requests only)"),
             ("olderThanDays", "only requests created more than this many days ago"),
             ("createdWithinDays", "only requests created in the last this many days"),
@@ -38,17 +41,17 @@ public static class AdminTools
             ("limit", "how many to list, 1 to 25 (default 12)")),
         Spec(
             "request",
-            "Everything about one request: its details, the conversation including internal notes, what happened to it, its approvals and its rating.",
+            "Everything about one request: its details, the conversation including internal notes, what happened to it, its approvals with why they were asked for, an open ask to hand it over, how many files it has and its rating.",
             ("request", "the request token, such as [REQ_3]")),
         Spec(
             "person",
-            "One member of staff or one user in depth: role, availability, their open work by status, the sub-categories they handle, how many they resolved lately, their ratings with the comments, and what they raised.",
+            "One member of staff or one user in depth: role, availability, their open work by status, what they ask to hand over, the sub-categories they handle, how many they resolved lately, their ratings with the comments, and what they raised.",
             ("who", "a person token such as [NAME_2]")),
         Spec(
             "users",
-            "Lists the user directory with counts: role, department, whether the account is active, available or locked, and the reporting manager.",
+            "Lists the user directory with counts: role, department, whether the account is active, available, locked or still on a password an Admin set, and the reporting manager.",
             ("role", "Requester, Assignee or Admin"),
-            ("state", "active, inactive, locked or unavailable"),
+            ("state", "active, inactive, locked, unavailable or temporaryPassword (has not chosen their own password yet)"),
             ("noManager", "true: only people with no reporting manager"),
             ("search", "words from a name, department or email"),
             ("limit", "how many to list, 1 to 25 (default 12)")),
@@ -62,7 +65,7 @@ public static class AdminTools
             ("subCategory", "the name of one sub-category (otherwise all of them)")),
         Spec(
             "approvals",
-            "The approvals waiting for a decision (who must decide, since when, whether they waited too long) or the ones decided lately with their reasons.",
+            "The approvals waiting for a decision (who must decide, why it is needed, since when, whether they waited too long) or the ones decided lately with their reasons.",
             ("state", "pending (default) or decided"),
             ("days", "for decided approvals, how many days back, 1 to 90 (default 14)")),
         Spec(
@@ -78,9 +81,9 @@ public static class AdminTools
             ("maxScore", "only scores up to this one, 1 to 5")),
         Spec(
             "audit",
-            "The audit log: what Admins changed on accounts and the catalogue, newest first.",
+            "The audit log: what Admins changed on accounts and the catalogue, and when people chose their own password or used a reset link, newest first.",
             ("days", "how many days back, 1 to 90 (default 7)"),
-            ("action", "one audit action, such as PasswordSet or UserDeactivated"),
+            ("action", "one audit action, such as PasswordSet (by an Admin), PasswordChanged (by the person), PasswordReset (with an emailed link) or UserDeactivated"),
             ("who", "a person token such as [NAME_2], matching the Admin who acted or the person it was done to"),
             ("limit", "how many to list, 1 to 30 (default 15)")),
         Spec(

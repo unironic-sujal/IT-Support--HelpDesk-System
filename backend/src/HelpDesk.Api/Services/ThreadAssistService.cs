@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Enums;
@@ -27,11 +26,14 @@ public interface IThreadAssistService
 
 /// <summary>
 /// The model sees redacted text only. For the catch-up it reads the last 30 messages with who wrote them. For the draft it writes
-/// the body of the reply and the code adds the greeting and the sign-off, so no name is ever sent to the model to be used.
+/// the body of the reply and the code adds the greeting and the sign-off, so no name is ever sent to the model to be used. Whose turn it
+/// is, is worked out here and given as a fact (see <see cref="ThreadFacts"/>), so neither help has to guess it from the messages.
 /// </summary>
-public sealed partial class ThreadAssistService(AppDbContext db, IAiService ai, IAiFeatures features, IAiInteractionLog log) : IThreadAssistService
+public sealed class ThreadAssistService(AppDbContext db, IAiService ai, IAiFeatures features, IAiInteractionLog log) : IThreadAssistService
 {
     public const int MostMessages = 30;
+
+    private sealed record PublicMessage(int AuthorId, CommentKind Kind, DateTimeOffset CreatedAt);
 
     private sealed record Loaded(string RequesterName, ThreadRequest Thread, int Count, AiRedactionSession Session);
 
@@ -89,6 +91,10 @@ public sealed partial class ThreadAssistService(AppDbContext db, IAiService ai, 
                 item.RequesterId,
                 item.AssigneeId,
                 item.Status,
+                item.HoldReason,
+                item.ResolvedAt,
+                item.ResolutionType,
+                item.ReopenCount,
                 item.Title,
                 item.Description,
                 SubCategory = item.SubCategory!.Name,
@@ -113,7 +119,7 @@ public sealed partial class ThreadAssistService(AppDbContext db, IAiService ai, 
             .Where(comment => comment.RequestId == requestId && (includeInternal || !comment.IsInternal))
             .OrderByDescending(comment => comment.CreatedAt)
             .ThenByDescending(comment => comment.Id)
-            .Select(comment => new { comment.AuthorId, comment.IsInternal, comment.Body, comment.CreatedAt })
+            .Select(comment => new { comment.AuthorId, comment.IsInternal, comment.Body, comment.CreatedAt, comment.Kind, comment.HoldReason })
             .Take(MostMessages)
             .ToListAsync(cancellationToken);
         rows.Reverse();
@@ -125,19 +131,108 @@ public sealed partial class ThreadAssistService(AppDbContext db, IAiService ai, 
             .Select(row => new ThreadMessage(
                 row.IsInternal ? ThreadVoice.InternalNote : row.AuthorId == request.RequesterId ? ThreadVoice.Requester : ThreadVoice.Support,
                 row.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
-                session.Redact(row.Body, 500)))
+                session.Redact(row.Body, 500),
+                AiWords.About(row.Kind, row.HoldReason)))
             .ToList();
+
+        // Whoever wrote the last public message decides whose turn it is, the same way as RequesterReplies does for the queue.
+        var last = await db.RequestComments
+            .AsNoTracking()
+            .Where(comment => comment.RequestId == requestId && !comment.IsInternal)
+            .OrderByDescending(comment => comment.CreatedAt)
+            .ThenByDescending(comment => comment.Id)
+            .Select(comment => new PublicMessage(comment.AuthorId, comment.Kind, comment.CreatedAt))
+            .FirstOrDefaultAsync(cancellationToken);
+        var requesterWroteLast = last is not null && last.AuthorId == request.RequesterId;
+        var wroteAfterClosing = requesterWroteLast && request.ResolvedAt is { } resolvedAt && last!.CreatedAt > resolvedAt;
+
+        ThreadMoment moment;
+        string waitingOn;
+        switch (request.Status)
+        {
+            case RequestStatus.Resolved when request.ResolutionType == ResolutionType.RejectedByApprover:
+                moment = ThreadMoment.ClosedByRejection;
+                waitingOn = wroteAfterClosing ? "support (the requester wrote after the approval was rejected)" : "nobody (it was closed because the approval was rejected, and it cannot be reopened)";
+                break;
+            case RequestStatus.Resolved:
+                moment = wroteAfterClosing ? ThreadMoment.WroteAfterResolved : ThreadMoment.Resolved;
+                waitingOn = wroteAfterClosing ? "support (the requester wrote after it was resolved)" : "nobody (it is resolved)";
+                break;
+            case RequestStatus.BlockedWaitingForApproval when request.HoldReason == HoldReason.Information:
+                moment = requesterWroteLast ? ThreadMoment.Answered : ThreadMoment.AskedForInformation;
+                waitingOn = requesterWroteLast ? "support (the requester has answered)" : "the requester (support asked for information and has no answer yet)";
+                break;
+            case RequestStatus.BlockedWaitingForApproval when request.HoldReason == HoldReason.ThirdParty:
+                moment = ThreadMoment.WaitingForThirdParty;
+                waitingOn = "a third party";
+                break;
+            case RequestStatus.BlockedWaitingForApproval:
+                moment = ThreadMoment.WaitingForApproval;
+                waitingOn = await ApprovalWaitAsync(requestId, includeInternal, session, cancellationToken);
+                break;
+            default:
+                var reopened = last?.Kind == CommentKind.Reopening;
+                moment = reopened && requesterWroteLast ? ThreadMoment.Reopened
+                    : requesterWroteLast ? ThreadMoment.RequesterWrote
+                    : request.Status == RequestStatus.New ? ThreadMoment.NotStarted
+                    : ThreadMoment.InProgress;
+                waitingOn = request.AssigneeId is null ? "an Admin (nobody is assigned yet)"
+                    : reopened ? "support (it was reopened and nobody has replied yet)"
+                    : requesterWroteLast ? "support (the requester's last message has no reply yet)"
+                    : request.Status == RequestStatus.New ? "support (work has not started)"
+                    : "support (it is in progress)";
+                break;
+        }
+
+        // Between staff, so it never goes with something the Requester will read.
+        var ask = includeInternal
+            ? await db.ReassignAsks.AsNoTracking()
+                .Where(item => item.RequestId == requestId && item.Outcome == ReassignAskOutcome.Pending)
+                .Select(item => item.Reason)
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
 
         var thread = new ThreadRequest(
             session.Redact(request.Title, 150),
             session.Redact(request.Description, 2000),
-            WordBreak().Replace(request.Status.ToString(), " "),
+            StatusText(request.Status, request.HoldReason, request.ResolutionType),
             request.SubCategory,
-            messages);
+            messages,
+            new ThreadFacts(moment, waitingOn, request.ReopenCount, ask is null ? null : session.Redact(ask, 250)));
 
         return new Loaded(request.RequesterName, thread, messages.Count, session);
     }
 
-    [GeneratedRegex("(?<=[a-z])(?=[A-Z])", RegexOptions.CultureInvariant)]
-    private static partial Regex WordBreak();
+    /// <summary>Who must approve. Staff read who it is and since when; a draft for the Requester only needs the kind of approver.</summary>
+    private async Task<string> ApprovalWaitAsync(int requestId, bool forStaff, AiRedactionSession session, CancellationToken cancellationToken)
+    {
+        var approval = await db.RequestApprovals
+            .AsNoTracking()
+            .Where(item => item.RequestId == requestId && item.Decision == ApprovalDecision.Pending)
+            .OrderByDescending(item => item.RequestedAt)
+            .Select(item => new { item.ApproverType, item.RequestedAt, Approver = item.Approver!.FullName })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (approval is null)
+        {
+            return "an approval";
+        }
+
+        var kind = approval.ApproverType == ApproverType.ReportingManager ? "the requester's reporting manager" : "an Admin";
+        return forStaff
+            ? $"an approval from {session.Redact(approval.Approver, 100)} ({kind}) since {approval.RequestedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}"
+            : $"an approval by {kind}";
+    }
+
+    /// <summary>The status as it is on screen, with what a hold waits for.</summary>
+    private static string StatusText(RequestStatus status, HoldReason? holdReason, ResolutionType? resolution)
+    {
+        var label = StatusTransitions.Label(status, holdReason);
+        return (status, holdReason) switch
+        {
+            (RequestStatus.BlockedWaitingForApproval, HoldReason.Information) => $"{label} (for information from the requester)",
+            (RequestStatus.BlockedWaitingForApproval, HoldReason.ThirdParty) => $"{label} (for a third party)",
+            (RequestStatus.Resolved, _) when resolution == ResolutionType.RejectedByApprover => $"{label} (closed by a rejected approval)",
+            _ => label,
+        };
+    }
 }

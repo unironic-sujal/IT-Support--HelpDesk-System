@@ -406,6 +406,100 @@ public class AdminAssistantServiceTests
 
         var flagged = Assert.Single(items, item => item.Text.StartsWith("1 request has an Assignee who asks", StringComparison.Ordinal));
         Assert.Equal("ReassignAsked", flagged.Link!.Query["view"]);
+
+        rig.Host.Clock.Advance(TimeSpan.FromHours(5));
+        Assert.Contains(await rig.AttentionAsync(), item => item.Text.EndsWith("(asked 5 hours ago).", StringComparison.Ordinal));
+    }
+
+    private static async Task<int> HeldForInformationAsync(Rig rig)
+    {
+        var id = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.StartAsync(id);
+        await rig.Host.Workflow.ChangeStatusAsync(Sam, Roles.Assignee, id, new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, HoldReason.Information, "Which update was it?", null), CancellationToken.None);
+        return id;
+    }
+
+    [Fact]
+    public async Task A_hold_counts_as_waiting_for_the_requester_only_until_they_answer()
+    {
+        var rig = await CreateAsync();
+        var id = await HeldForInformationAsync(rig);
+
+        await rig.AskAsync("how are we doing?");
+        rig.Host.Clock.Advance(TimeSpan.FromHours(1));
+        await rig.Host.Comments.AddAsync(Ravi, Roles.Requester, id, new AddCommentDto("The one from Monday.", false), CancellationToken.None);
+        await rig.AskAsync("how are we doing?");
+
+        var before = rig.Asked[0].Overview;
+        var after = rig.Asked[1].Overview;
+        Assert.Equal((1, 0), (before.Counts.WaitingForRequester, before.Counts.RequesterReplied));
+        Assert.Equal((0, 1), (after.Counts.WaitingForRequester, after.Counts.RequesterReplied));
+        var sam = after.Staff.Single(person => person.Open == 1);
+        Assert.Equal((0, 1), (sam.WaitingForRequester, sam.RequesterReplied));
+    }
+
+    [Fact]
+    public async Task An_unanswered_question_is_flagged_after_the_reminder_time_and_an_answer_nobody_picked_up_after_a_day()
+    {
+        var rig = await CreateAsync();
+        var id = await HeldForInformationAsync(rig);
+        rig.Host.Clock.Advance(TimeSpan.FromDays(4));
+
+        var waiting = await rig.AttentionAsync();
+        Assert.Contains(waiting, item => item.Text.Contains("for the Requester's reply", StringComparison.Ordinal));
+        Assert.DoesNotContain(waiting, item => item.Text.Contains("although the Requester answered", StringComparison.Ordinal));
+
+        await rig.Host.Comments.AddAsync(Ravi, Roles.Requester, id, new AddCommentDto("The one from Monday.", false), CancellationToken.None);
+        var fresh = await rig.AttentionAsync();
+        Assert.DoesNotContain(fresh, item => item.Text.Contains("for the Requester's reply", StringComparison.Ordinal));
+        Assert.DoesNotContain(fresh, item => item.Text.Contains("although the Requester answered", StringComparison.Ordinal));
+
+        // A second message does not start the wait again: the first answer is the one that was missed.
+        rig.Host.Clock.Advance(TimeSpan.FromHours(23));
+        await rig.Host.Comments.AddAsync(Ravi, Roles.Requester, id, new AddCommentDto("Any news?", false), CancellationToken.None);
+        rig.Host.Clock.Advance(TimeSpan.FromHours(2));
+        var missed = Assert.Single(await rig.AttentionAsync(), item => item.Text.Contains("although the Requester answered", StringComparison.Ordinal));
+        Assert.Equal("1 request is still on hold although the Requester answered more than 24 hours ago.", missed.Text);
+        Assert.Equal(("BlockedWaitingForApproval", "All Requests: on hold"), (missed.Link!.Query["status"], missed.Link.Label));
+    }
+
+    [Fact]
+    public async Task Low_satisfaction_sends_the_admin_to_the_trends_tab()
+    {
+        var rig = await CreateAsync();
+        for (var index = 0; index < 3; index++)
+        {
+            var id = await rig.Host.RaiseHardwareAsync();
+            await rig.Host.StartAsync(id);
+            await rig.Host.ResolveAsync(id);
+            await rig.Host.Ratings.RateAsync(Ravi, Roles.Requester, id, new RateRequestDto(1, null), CancellationToken.None);
+        }
+
+        var low = Assert.Single(await rig.AttentionAsync(), item => item.Text.StartsWith("Satisfaction is low", StringComparison.Ordinal));
+
+        Assert.Equal("/dashboard/trends", low.Link!.Path);
+    }
+
+    [Fact]
+    public async Task A_link_that_searches_for_a_person_carries_their_real_name_and_one_for_dates_carries_the_dates()
+    {
+        var rig = await CreateAsync();
+        await rig.Host.RaiseHardwareAsync();
+        rig.Respond = request => Rig.Model(new AdminTurn(
+            true,
+            "Here.",
+            [],
+            [
+                AdminSample.Link(AdminLinks.Requests, ("search", TokenOf(request, "busiest"))),
+                AdminSample.Link(AdminLinks.Requests, ("createdFrom", "2026-12-01")),
+            ],
+            []));
+
+        var answer = await rig.AskAsync("what is new?");
+
+        Assert.Equal("Sam Assignee", answer.Links[0].Query["search"]);
+        Assert.Equal("2026-12-01", answer.Links[1].Query["createdFrom"]);
+        Assert.Equal("All Requests: created from 2026-12-01", answer.Links[1].Label);
     }
 
     [Fact]
@@ -471,6 +565,75 @@ public class AdminAssistantToolsTests
     }
 
     [Fact]
+    public async Task Requests_can_be_found_by_who_raised_them_whose_turn_it_is_and_by_an_ask_to_hand_over()
+    {
+        var rig = await NewRigAsync();
+        var held = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.StartAsync(held);
+        await rig.Host.Workflow.ChangeStatusAsync(Sam, Roles.Assignee, held, new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, HoldReason.Information, "Which update was it?", null), CancellationToken.None);
+        var asked = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.ReassignAsks.AskAsync(Sam, Roles.Assignee, asked, new ReassignAskDto("Not my area, call me on 9876543210.", null), CancellationToken.None);
+        var context = rig.Context();
+        var ravi = context.Person(Ravi, "Ravi Requester");
+        var priya = context.Person(Priya, "Priya Requester");
+
+        var awaited = await rig.LookAsync(context, "requests", ("reply", "Awaited"));
+        rig.Host.Clock.Advance(TimeSpan.FromMinutes(5));
+        await rig.Host.Comments.AddAsync(Ravi, Roles.Requester, held, new AddCommentDto("The one from Monday.", false), CancellationToken.None);
+        var answered = await rig.LookAsync(context, "requests", ("reply", "Answered"));
+        var handOver = await rig.LookAsync(context, "requests", ("reassignAsked", "true"));
+
+        Assert.Equal("1 request matches (waiting for the Requester's answer).", awaited.Lines[0]);
+        Assert.Contains(awaited.Lines, line => line.Contains("Blocked / Waiting (waiting for the Requester's answer)", StringComparison.Ordinal));
+        Assert.Equal("1 request matches (on hold although the Requester has answered).", answered.Lines[0]);
+        Assert.Contains(answered.Lines, line => line.Contains("(the Requester has answered, so its Assignee can go on)", StringComparison.Ordinal));
+        Assert.Equal("1 request matches (the Assignee asks to hand it over).", handOver.Lines[0]);
+        Assert.Contains(handOver.Lines, line => line.Contains("its Assignee asks for it to go to someone else since", StringComparison.Ordinal) && line.Contains("Not my area", StringComparison.Ordinal));
+        Assert.DoesNotContain(handOver.Lines, line => line.Contains("9876543210", StringComparison.Ordinal));
+        Assert.StartsWith("2 requests match", (await rig.LookAsync(context, "requests", ("requester", ravi))).Lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("0 requests match", (await rig.LookAsync(context, "requests", ("requester", priya))).Lines[0], StringComparison.Ordinal);
+        Assert.Contains("reply must be Awaited or Answered", (await rig.LookAsync(context, "requests", ("reply", "Maybe"))).Lines.Single());
+
+        var sam = await rig.LookAsync(context, "person", ("who", context.Person(Sam, "Sam Assignee")));
+        Assert.Contains("1 of them is still on hold although the Requester has answered.", sam.Lines);
+        Assert.Contains("Asks for 1 request to go to someone else.", sam.Lines);
+    }
+
+    [Fact]
+    public async Task An_approval_an_assignee_asked_for_shows_why_and_the_message_of_the_hold_says_what_it_is()
+    {
+        var rig = await NewRigAsync();
+        var id = await rig.Host.RaiseHardwareAsync();
+        await rig.Host.StartAsync(id);
+        await rig.Host.Workflow.ChangeStatusAsync(Sam, Roles.Assignee, id, new ChangeStatusDto(RequestStatus.BlockedWaitingForApproval, HoldReason.Approval, "It needs a new battery.", null), CancellationToken.None);
+        var context = rig.Context();
+
+        var pending = await rig.LookAsync(context, "approvals");
+        var token = pending.Lines[1].Split(' ')[0];
+        var detail = string.Join('\n', (await rig.LookAsync(context, "request", ("request", token))).Lines);
+
+        Assert.Contains("  asked because: It needs a new battery.", pending.Lines);
+        Assert.Contains("asked because: It needs a new battery.", detail);
+        Assert.Contains("(put it on hold to ask for approval): It needs a new battery.", detail);
+        Assert.Contains("put on hold, waiting for approval", detail);
+    }
+
+    [Fact]
+    public async Task Accounts_still_on_a_password_an_admin_set_are_marked_and_can_be_listed()
+    {
+        var rig = await NewRigAsync();
+        (await rig.Host.Db.Users.SingleAsync(user => user.Id == Priya)).MustChangePassword = true;
+        await rig.Host.Db.SaveChangesAsync();
+        var context = rig.Context();
+
+        var list = await rig.LookAsync(context, "users", ("state", "temporaryPassword"));
+
+        Assert.StartsWith("1 user matches (temporaryPassword)", list.Lines[0], StringComparison.Ordinal);
+        Assert.Contains("has not chosen their own password yet", list.Lines[1]);
+        Assert.Contains("has not chosen their own password yet", (await rig.LookAsync(context, "person", ("who", context.Person(Priya, "Priya Requester")))).Lines[0]);
+    }
+
+    [Fact]
     public async Task One_request_shows_its_internal_notes_history_and_approvals_with_private_details_removed()
     {
         var rig = await NewRigAsync();
@@ -488,7 +651,7 @@ public class AdminAssistantToolsTests
         Assert.Contains("internal note", text);
         Assert.Contains("requester", text);
         Assert.Contains("description: It shows a black screen after the update.", text);
-        Assert.Contains("status changed", text);
+        Assert.Contains("work started", text);
         Assert.Contains("SLA target", text);
         Assert.DoesNotContain("9876543210", text);
         Assert.DoesNotContain("ravi@example.com", text);

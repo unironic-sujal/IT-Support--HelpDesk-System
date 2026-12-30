@@ -22,7 +22,8 @@ public sealed record PictureStaff(
     int ResolvedLast30Days,
     double? AverageRating,
     int Ratings,
-    int SubCategories);
+    int SubCategories,
+    int RequesterReplied);
 
 /// <summary>A sub-category with its open work and who can take it.</summary>
 public sealed record PictureSubCategory(int Id, string Name, int Open, int Unassigned, int Linked, int Available);
@@ -39,6 +40,8 @@ public sealed record AdminPicture(
     DateTimeOffset? OldestUnassignedAt,
     int RepliesWaitingTooLong,
     int ReplyWaitingWorkingDays,
+    int AnswersNotPickedUp,
+    DateTimeOffset? OldestReassignAskAt,
     double? RecentRatingAverage,
     int RecentRatingCount,
     int ReopenedLast7Days,
@@ -49,6 +52,9 @@ public static class AdminPictureLoader
 {
     public const int RecentRatingDays = 14;
     public const int StaffRatingDays = 30;
+
+    /// <summary>An answer from the Requester that leaves the request on hold this long has been missed: the clock is stopped, so nothing else warns about it.</summary>
+    public const int AnswerMissedAfterHours = 24;
 
     public static async Task<AdminPicture> LoadAsync(AppDbContext db, ISettingsService settings, DateTimeOffset now, TimeSpan offset, CancellationToken cancellationToken)
     {
@@ -65,7 +71,6 @@ public static class AdminPictureLoader
                 New = group.Count(request => request.Status == RequestStatus.New),
                 InProgress = group.Count(request => request.Status == RequestStatus.InProgress),
                 Approval = group.Count(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Approval),
-                Information = group.Count(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Information),
                 ThirdParty = group.Count(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.ThirdParty),
                 Unassigned = group.Count(request => request.AssigneeId == null && request.Status != RequestStatus.Resolved),
                 Overdue = group.Count(request => request.Status != RequestStatus.Resolved && request.SlaDueAt != null && request.SlaDueAt < now),
@@ -79,12 +84,19 @@ public static class AdminPictureLoader
             .FirstOrDefaultAsync(cancellationToken);
 
         var tooLong = await AdminQueue.ApprovalsWaitingTooLongAsync(db, settings, now, cancellationToken);
-        var reassignAsked = await db.ReassignAsks.CountAsync(ask => ask.Outcome == ReassignAskOutcome.Pending, cancellationToken);
+        var reassignAsks = await db.ReassignAsks.AsNoTracking().Where(ask => ask.Outcome == ReassignAskOutcome.Pending).Select(ask => ask.AskedAt).ToListAsync(cancellationToken);
+
+        // Holds for information, told apart by whose turn it is. Counted apart: SQL Server cannot count over a subquery.
+        var held = await db.Requests.AsNoTracking()
+            .Where(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Information)
+            .Select(request => new { request.Id, request.AssigneeId, request.UpdatedAt })
+            .ToListAsync(cancellationToken);
+        var replied = held.Count == 0 ? [] : (await db.Requests.AsNoTracking().Where(RequesterReplies.HasReplied(db)).Select(request => request.Id).ToListAsync(cancellationToken)).ToHashSet();
         var counts = raw is null
             ? new AdminCounts(0, 0, 0, 0, 0, 0, 0, 0, 0, tooLong.Count, 0, 0, 0, 0, 0)
             : new AdminCounts(
-                raw.Open, raw.New, raw.InProgress, raw.Approval, raw.Information, raw.ThirdParty, raw.Unassigned, raw.Overdue, raw.AtRisk,
-                tooLong.Count, raw.ReopenedOpen, raw.CreatedToday, raw.ResolvedToday, raw.Created7, raw.Resolved7, reassignAsked);
+                raw.Open, raw.New, raw.InProgress, raw.Approval, held.Count(request => !replied.Contains(request.Id)), raw.ThirdParty, raw.Unassigned, raw.Overdue, raw.AtRisk,
+                tooLong.Count, raw.ReopenedOpen, raw.CreatedToday, raw.ResolvedToday, raw.Created7, raw.Resolved7, reassignAsks.Count, held.Count(request => replied.Contains(request.Id)));
 
         // Staff: every Assignee and every active Admin, with the work each holds.
         var people = await (
@@ -104,7 +116,6 @@ public static class AdminPictureLoader
                 Open = group.Count(),
                 Overdue = group.Count(request => request.SlaDueAt != null && request.SlaDueAt < now),
                 AtRisk = group.Count(request => request.SlaAtRiskAt != null && request.SlaAtRiskAt <= now && request.SlaDueAt != null && request.SlaDueAt >= now),
-                Waiting = group.Count(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Information),
             })
             .ToDictionaryAsync(row => row.Id, cancellationToken);
 
@@ -138,11 +149,12 @@ public static class AdminPictureLoader
                     work?.Open ?? 0,
                     work?.Overdue ?? 0,
                     work?.AtRisk ?? 0,
-                    work?.Waiting ?? 0,
+                    held.Count(request => request.AssigneeId == person.Id && !replied.Contains(request.Id)),
                     resolved30.GetValueOrDefault(person.Id),
                     rating is null ? null : Math.Round(rating.Average, 1),
                     rating?.Count ?? 0,
-                    links.Count(link => link.AssigneeId == person.Id));
+                    links.Count(link => link.AssigneeId == person.Id),
+                    held.Count(request => request.AssigneeId == person.Id && replied.Contains(request.Id)));
             })
             .Where(person => person.Active || person.Open > 0)
             .OrderByDescending(person => person.Open)
@@ -178,23 +190,22 @@ public static class AdminPictureLoader
             .Where(request => request.AssigneeId == null && request.Status != RequestStatus.Resolved)
             .MinAsync(request => (DateTimeOffset?)request.CreatedAt, cancellationToken);
 
-        // A question that waited longer than the reminder time: the same moment the Requester's own reminder is due.
-        var held = await db.Requests.AsNoTracking()
-            .Where(request => request.Status == RequestStatus.BlockedWaitingForApproval && request.HoldReason == HoldReason.Information)
-            .Select(request => new { request.Id, request.UpdatedAt })
-            .ToListAsync(cancellationToken);
+        // A question that waited longer than the reminder time and is still unanswered: the same moment the Requester's own reminder is due.
+        var awaited = held.Where(request => !replied.Contains(request.Id)).ToList();
         var waitingTooLong = 0;
-        if (held.Count > 0)
+        if (awaited.Count > 0)
         {
-            var ids = held.Select(request => request.Id).ToList();
+            var ids = awaited.Select(request => request.Id).ToList();
             var starts = (await db.RequestHistories.AsNoTracking()
                     .Where(entry => ids.Contains(entry.RequestId) && entry.EventType == HistoryEventType.StatusChanged)
                     .Select(entry => new { entry.RequestId, entry.CreatedAt })
                     .ToListAsync(cancellationToken))
                 .GroupBy(entry => entry.RequestId)
                 .ToDictionary(group => group.Key, group => group.Max(entry => entry.CreatedAt));
-            waitingTooLong = held.Count(request => ReplyReminderService.DueAt(starts.GetValueOrDefault(request.Id, request.UpdatedAt), settings) <= now);
+            waitingTooLong = awaited.Count(request => ReplyReminderService.DueAt(starts.GetValueOrDefault(request.Id, request.UpdatedAt), settings) <= now);
         }
+
+        var missed = await AnswersNotPickedUpAsync(db, replied, now.AddHours(-AnswerMissedAfterHours), cancellationToken);
 
         var recent = await db.RequestRatings.AsNoTracking()
             .Where(rating => rating.RatedAt >= now.AddDays(-RecentRatingDays))
@@ -216,11 +227,34 @@ public static class AdminPictureLoader
             oldestUnassigned,
             waitingTooLong,
             settings.GetInt(SettingKeys.ReplyReminderAfterWorkingDays),
+            missed,
+            reassignAsks.Count == 0 ? null : reassignAsks.Min(),
             recent is null ? null : Math.Round(recent.Average, 1),
             recent?.Count ?? 0,
             reopened,
             audit.Where(item => item.Action is AuditActions.PasswordSet or AuditActions.PasswordReset or AuditActions.UserUnlocked).Sum(item => item.Count),
             audit.Where(item => item.Action == AuditActions.UserDeactivated).Sum(item => item.Count));
+    }
+
+    /// <summary>How many of the answered requests got their answer (the first message after support last wrote) before the given moment.</summary>
+    private static async Task<int> AnswersNotPickedUpAsync(AppDbContext db, HashSet<int> replied, DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        if (replied.Count == 0)
+        {
+            return 0;
+        }
+
+        var ids = replied.ToList();
+        var comments = await db.RequestComments.AsNoTracking()
+            .Where(comment => ids.Contains(comment.RequestId) && !comment.IsInternal)
+            .OrderByDescending(comment => comment.CreatedAt)
+            .ThenByDescending(comment => comment.Id)
+            .Select(comment => new { comment.RequestId, ByRequester = comment.AuthorId == comment.Request!.RequesterId, comment.CreatedAt })
+            .ToListAsync(cancellationToken);
+
+        return comments
+            .GroupBy(comment => comment.RequestId)
+            .Count(thread => thread.TakeWhile(comment => comment.ByRequester).LastOrDefault() is { } first && first.CreatedAt <= before);
     }
 }
 
@@ -284,7 +318,19 @@ public static class AdminAttentionRules
 
         if (counts.ReassignAsked > 0)
         {
-            items.Add(new AdminAttentionItem("medium", $"{Plural(counts.ReassignAsked, "request has an Assignee who asks", "requests have an Assignee who asks")} for it to be given to someone else.", Link(AdminLinks.Requests, ("view", "ReassignAsked"))));
+            var age = picture.OldestReassignAskAt is { } asked ? $" ({(counts.ReassignAsked == 1 ? "asked" : "the oldest asked")} {Duration(now - asked)} ago)" : string.Empty;
+            items.Add(new AdminAttentionItem(
+                "medium",
+                $"{Plural(counts.ReassignAsked, "request has an Assignee who asks for it", "requests have an Assignee who asks for them")} to be given to someone else{age}.",
+                Link(AdminLinks.Requests, ("view", "ReassignAsked"))));
+        }
+
+        if (picture.AnswersNotPickedUp > 0)
+        {
+            items.Add(new AdminAttentionItem(
+                "medium",
+                $"{Plural(picture.AnswersNotPickedUp, "request is", "requests are")} still on hold although the Requester answered more than {AdminPictureLoader.AnswerMissedAfterHours.ToString(CultureInfo.InvariantCulture)} hours ago.",
+                Link(AdminLinks.Requests, ("status", "BlockedWaitingForApproval"))));
         }
 
         foreach (var person in picture.Staff.Where(person => person is { Role: "Assignee", Available: false } && person.Open > 0))
@@ -322,7 +368,7 @@ public static class AdminAttentionRules
             items.Add(new AdminAttentionItem(
                 "medium",
                 $"Satisfaction is low: {picture.RecentRatingAverage.Value.ToString("0.0", CultureInfo.InvariantCulture)} of 5 from {picture.RecentRatingCount.ToString(CultureInfo.InvariantCulture)} ratings in the last {AdminPictureLoader.RecentRatingDays.ToString(CultureInfo.InvariantCulture)} days.",
-                Link(AdminLinks.Dashboard)));
+                Link(AdminLinks.Trends)));
         }
 
         if (picture.ReopenedLast7Days >= 3)

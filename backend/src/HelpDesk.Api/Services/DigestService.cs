@@ -102,6 +102,7 @@ public sealed class DigestService(AppDbContext db, IAiService ai, IAiFeatures fe
         var openOutages = await open.CountAsync(request => request.SubCategory!.IsOutage, cancellationToken);
         var outagesOverdue = await open.CountAsync(request => request.SubCategory!.IsOutage && request.SlaDueAt != null && request.SlaDueAt < now, cancellationToken);
         var onHold = await open.CountAsync(request => request.Status == RequestStatus.BlockedWaitingForApproval, cancellationToken);
+        var replied = await db.Requests.AsNoTracking().Where(RequesterReplies.HasReplied(db)).CountAsync(cancellationToken);
         var criticalOrHigh = await open.CountAsync(request => request.Priority == Priority.Critical || request.Priority == Priority.High, cancellationToken);
 
         var vpnDays = settings.GetInt(SettingKeys.ReportsVpnExpiringSoonDays);
@@ -161,7 +162,9 @@ public sealed class DigestService(AppDbContext db, IAiService ai, IAiFeatures fe
             outagesOverdue,
             criticalOrHigh,
             vpnEnding,
-            vpnDays);
+            vpnDays,
+            replied,
+            queue.ReassignAsked);
     }
 
     /// <summary>

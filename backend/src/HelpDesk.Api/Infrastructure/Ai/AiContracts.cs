@@ -40,11 +40,11 @@ public enum ThreadVoice
     InternalNote,
 }
 
-/// <summary>One message of a request's conversation. When is a date and time in UTC; the text is already redacted.</summary>
-public sealed record ThreadMessage(ThreadVoice Voice, string When, string Text);
+/// <summary>One message of a request's conversation. When is a date and time in UTC; the text is already redacted. About says what it went with (see <see cref="AiWords"/>).</summary>
+public sealed record ThreadMessage(ThreadVoice Voice, string When, string Text, string? About = null);
 
-/// <summary>A request and its conversation as a model sees them: redacted, oldest message first.</summary>
-public sealed record ThreadRequest(string Title, string Description, string Status, string SubCategory, IReadOnlyList<ThreadMessage> Messages);
+/// <summary>A request and its conversation as a model sees them: redacted, oldest message first, with what the code worked out about it.</summary>
+public sealed record ThreadRequest(string Title, string Description, string Status, string SubCategory, IReadOnlyList<ThreadMessage> Messages, ThreadFacts? Facts = null);
 
 /// <summary>A conversation to answer, and what the member of staff wants the reply to say (redacted, may be empty).</summary>
 public sealed record ReplyDraftRequest(ThreadRequest Thread, string? Hint);

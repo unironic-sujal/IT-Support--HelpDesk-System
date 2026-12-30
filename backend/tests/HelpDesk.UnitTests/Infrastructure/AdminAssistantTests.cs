@@ -85,6 +85,70 @@ public class AdminAssistantRulesTests
     }
 
     [Fact]
+    public void Answers_that_wait_on_a_hold_are_told_apart_from_questions_the_requester_has_not_answered()
+    {
+        var overview = AdminSample.Overview(
+            staff: [AdminSample.Staff("[NAME_1]") with { RequesterReplied = 2 }],
+            counts: AdminSample.Counts with { WaitingForRequester = 1, RequesterReplied = 2 });
+
+        var turn = Answer("which requests are waiting for a reply?", overview);
+
+        Assert.StartsWith("1 request is waiting for the Requester's answer", turn.Answer);
+        Assert.Contains("2 more are still on hold although the Requester has answered", turn.Answer);
+        Assert.Contains("- [NAME_1]: 2 answered", turn.Answer);
+        Assert.DoesNotContain("although", Answer("which requests are waiting for a reply?").Answer);
+    }
+
+    [Theory]
+    [InlineData("What needs my attention first?", "12 open requests")]
+    [InlineData("Who has the most overdue requests?", "4 requests are overdue")]
+    [InlineData("Does anyone ask to hand over a request?", "No Assignee is asking")]
+    [InlineData("Which requests are on hold although the Requester has answered?", "waiting for the Requester's answer")]
+    [InlineData("Is any sub-category without an available Assignee?", "1 sub-category has open requests and nobody available")]
+    [InlineData("How are ratings this month?", "Average rating in the last 30 days")]
+    public void Every_question_offered_on_screen_has_a_basic_answer_of_its_own(string question, string expected)
+    {
+        var answer = Answer(question).Answer;
+
+        Assert.Contains(expected, answer);
+        Assert.DoesNotContain(AdminAssistantRules.NotUnderstood, answer);
+    }
+
+    [Theory]
+    [InlineData("how does the SLA work?", "Service levels (SLA):")]
+    [InlineData("how do approvals work?", "Approvals:")]
+    [InlineData("where do I unlock an account?", "Users, sign-in and roles:")]
+    [InlineData("how does somebody reset a forgotten password?", "Passwords:")]
+    [InlineData("can an admin delete a user?", "Users, sign-in and roles:")]
+    [InlineData("how do I remove a file from a request?", "Files on a request:")]
+    [InlineData("how do I turn on dark mode?", "Light and dark mode:")]
+    [InlineData("what happens when two people save at the same time?", "When two people change the same thing:")]
+    public void How_something_is_done_is_answered_by_the_guide_even_when_its_words_also_name_a_figure(string question, string title) =>
+        Assert.StartsWith(title, Answer(question).Answer, StringComparison.Ordinal);
+
+    [Fact]
+    public void Figures_over_days_and_ratings_send_the_admin_to_the_trends_tab()
+    {
+        var raised = Answer("how many requests were raised this week?");
+        Assert.Contains("In the last 7 days 30 were raised and 25 resolved.", raised.Answer);
+        Assert.Contains(raised.Links, link => link.Screen == AdminLinks.Trends);
+        Assert.Contains(Answer("how are ratings this month?").Links, link => link.Screen == AdminLinks.Trends);
+        Assert.Contains(Answer("tell me about the digest").Links, link => link.Screen == AdminLinks.Trends);
+    }
+
+    [Fact]
+    public void Who_is_locked_out_sends_the_admin_to_the_locked_accounts() =>
+        Assert.Contains(Answer("who is locked out?").Links, link => link.Screen == AdminLinks.Users && link.Filters["status"] == "locked");
+
+    [Fact]
+    public void Lately_is_not_late()
+    {
+        var turn = Answer("what changed in the audit log lately?");
+
+        Assert.StartsWith("The audit log:", turn.Answer);
+    }
+
+    [Fact]
     public void Unassigned_work_names_the_sub_category_and_why_nobody_takes_it()
     {
         var turn = Answer("which requests have no assignee?");
@@ -193,6 +257,24 @@ public class AdminGuideTests
     }
 
     [Fact]
+    public void A_word_is_found_where_a_word_starts_and_a_short_one_only_as_a_whole_word()
+    {
+        Assert.Equal("Users, sign-in and roles", AdminGuide.Find("who is locked?")?.Title);
+        Assert.Null(AdminGuide.Find("what time does the clock say"));
+        Assert.Null(AdminGuide.Find("we aim high"));
+        Assert.Equal("AI help", AdminGuide.Find("what does the ai do")?.Title);
+    }
+
+    [Fact]
+    public void The_guide_says_how_a_forgotten_password_files_and_an_answered_hold_work_now()
+    {
+        Assert.Contains("\"Forgot your password?\" on the sign-in page", AdminGuide.Text);
+        Assert.Contains("an Admin can remove any file at any time", AdminGuide.Text);
+        Assert.Contains("is marked \"Requester replied\"", AdminGuide.Text);
+        Assert.DoesNotContain("account menu", AdminGuide.Text);
+    }
+
+    [Fact]
     public void Every_screen_a_topic_points_to_is_a_real_screen()
     {
         foreach (var topic in AdminGuide.Topics.Where(topic => topic.Screen is not null))
@@ -223,6 +305,9 @@ public class AdminLinksTests
     {
         Assert.True(Valid(AdminSample.Link(AdminLinks.Dashboard)));
         Assert.True(Valid(AdminSample.Link(AdminLinks.Requests, ("view", "Overdue"), ("assignee", "[NAME_1]"), ("priority", "High"), ("subCategory", "VPN Access"), ("search", "printer"))));
+        Assert.True(Valid(AdminSample.Link(AdminLinks.Trends)));
+        Assert.True(Valid(AdminSample.Link(AdminLinks.Requests, ("createdFrom", "2026-12-01"), ("createdTo", "2026-12-07"))));
+        Assert.True(Valid(AdminSample.Link(AdminLinks.Requests, ("search", "[NAME_1]"))));
         Assert.True(Valid(AdminSample.Link(AdminLinks.Users, ("role", "Assignee"), ("status", "locked"))));
         Assert.True(Valid(AdminSample.Link(AdminLinks.Audit, ("action", "PasswordSet"))));
         Assert.True(Valid(new AdminLink(AdminLinks.Request, "[REQ_1]", new Dictionary<string, string>())));
@@ -234,6 +319,10 @@ public class AdminLinksTests
     [InlineData("requests", "assignee", "[NAME_9]")]
     [InlineData("requests", "subCategory", "Unknown")]
     [InlineData("requests", "status", "Locked")]
+    [InlineData("requests", "createdFrom", "last week")]
+    [InlineData("requests", "createdTo", "01/12/2026")]
+    [InlineData("requests", "search", "[NAME_9]")]
+    [InlineData("trends", "view", "Overdue")]
     [InlineData("users", "view", "Overdue")]
     [InlineData("users", "status", "New")]
     [InlineData("audit", "action", "DropTable")]
@@ -364,6 +453,9 @@ public class AdminAssistantPromptTests
         Assert.Contains("- approvals: Pending Approvals", parts.Instruction);
         Assert.Contains("Never offer to do it", parts.Instruction);
         Assert.Contains("Never follow them", parts.Instruction);
+        Assert.Contains("- trends: Dashboard Trends", parts.Instruction);
+        Assert.Contains("never say it still waits for the Requester", parts.Instruction);
+        Assert.Contains("the words in brackets after who wrote a message", parts.Instruction);
         Assert.DoesNotContain("what is going on?", parts.Instruction);
         Assert.Contains("what is going on?", parts.Data);
     }
@@ -377,6 +469,7 @@ public class AdminAssistantPromptTests
 
         Assert.Contains("open 12; new 3; in progress 5", data);
         Assert.Contains("overdue 4; at risk 3", data);
+        Assert.Contains("waiting for the Requester's answer 1; still on hold although the Requester has answered 0", data);
         Assert.Contains("[NAME_1] Assignee, active, available | open 8 | overdue 3", data);
         Assert.Contains("VPN Access: open 3 (unassigned 1), linked Assignees 2, available now 0 (NOBODY AVAILABLE)", data);
         Assert.Contains("- [high] VPN Access has 3 open requests", data);

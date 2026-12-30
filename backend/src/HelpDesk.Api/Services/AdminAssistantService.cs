@@ -186,7 +186,8 @@ public sealed class AdminAssistantService(
                 person.ResolvedLast30Days,
                 person.AverageRating,
                 person.Ratings,
-                person.SubCategories))
+                person.SubCategories,
+                person.RequesterReplied))
             .ToList();
 
         var gaps = picture.SubCategories
@@ -324,9 +325,23 @@ public sealed class AdminAssistantService(
                     query["subCategoryId"] = context.SubCategoryId(value)!.Value.ToString(CultureInfo.InvariantCulture);
                     parts.Add(value);
                     break;
+                case "search":
+                    // The screens search by name and reference too, so a token becomes the real one.
+                    query[name] = context.Finish(value);
+                    parts.Add($"\"{query[name]}\"");
+                    break;
+                case "createdFrom":
+                case "createdTo":
+                    query[name] = value;
+                    parts.Add($"created {(name == "createdFrom" ? "from" : "to")} {value}");
+                    break;
+                case "status" when value == nameof(RequestStatus.BlockedWaitingForApproval):
+                    query[name] = value;
+                    parts.Add("on hold");
+                    break;
                 default:
                     query[name] = value;
-                    parts.Add(name == "search" ? $"\"{value}\"" : AssistantService.WordBreak().Replace(value, " "));
+                    parts.Add(AssistantService.WordBreak().Replace(value, " "));
                     break;
             }
         }
@@ -334,6 +349,7 @@ public sealed class AdminAssistantService(
         var path = link.Screen switch
         {
             AdminLinks.Dashboard => "/dashboard",
+            AdminLinks.Trends => "/dashboard/trends",
             AdminLinks.Requests => "/admin/requests",
             AdminLinks.Users => "/admin/users",
             AdminLinks.Catalogue => "/admin/sub-categories",
