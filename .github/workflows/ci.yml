@@ -172,7 +172,11 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
+      # Without this setting Docker wraps each image in an index together with a build attestation, and the
+      # registry answers "denied" when a workflow pushes such an index to a package that is still new.
       - name: Build and publish the production images
+        env:
+          BUILDX_NO_DEFAULT_ATTESTATIONS: '1'
         run: |
           version="${GITHUB_SHA::7}"
           source="org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
