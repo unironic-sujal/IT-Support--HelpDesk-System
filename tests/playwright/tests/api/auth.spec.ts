@@ -97,6 +97,19 @@ test.describe('current user and headers', () => {
     expect((await me.json()).email).toBe(users.requester.email);
   });
 
+  test('the health answer gives nothing away, and the build and environment are for Admins', async ({ request }) => {
+    const health = await request.get(`${apiUrl}/health`);
+    expect(health.status()).toBe(200);
+    expect(Object.keys(await health.json()).sort()).toEqual(['checkedAtUtc', 'status']);
+
+    const info = `${apiUrl}/api/system/info`;
+    expect((await request.get(info)).status()).toBe(401);
+    expect((await request.get(info, { headers: bearer(await loginAs(request, users.requester, '10.10.0.40')) })).status()).toBe(403);
+    const answer = await request.get(info, { headers: bearer(await loginAs(request, users.admin, '10.10.0.41')) });
+    expect(answer.status()).toBe(200);
+    expect(await answer.json()).toHaveProperty('buildNumber');
+  });
+
   test('sends the security headers', async ({ request }) => {
     const response = await request.get(`${apiUrl}/health`);
     const headers = response.headers();

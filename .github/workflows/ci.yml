@@ -90,6 +90,13 @@ jobs:
       - name: Validate compose file
         run: docker compose --env-file .env.example config --quiet
 
+      - name: Validate the production set-up
+        run: |
+          docker compose -f deploy/compose.yml --env-file deploy/.env.example --profile deploy config --quiet
+          docker run --rm -e DOMAIN=helpdesk.example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+          shellcheck -x --source-path=SCRIPTDIR deploy/*.sh
+          az bicep build --file deploy/azure/main.bicep --stdout > /dev/null
+
       - name: Build images
         run: docker compose --env-file .env.example build
 
@@ -147,3 +154,31 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose down -v
+
+  # Only a version that passed every check above is published. deploy/deploy.sh installs it on the server.
+  publish:
+    name: publish
+    needs: [backend, frontend, docker-build, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Sign in to the container registry
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and publish the production images
+        run: |
+          version="${GITHUB_SHA::7}"
+          source="org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          api="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/helpdesk-api"
+          web="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/helpdesk-web"
+          docker build --label "$source" --build-arg BUILD_NUMBER="$version" -t "$api:$version" -t "$api:latest" backend
+          docker build --label "$source" -t "$web:$version" -t "$web:latest" frontend
+          docker push --all-tags "$api"
+          docker push --all-tags "$web"

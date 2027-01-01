@@ -1,0 +1,109 @@
+# The production stack: HTTPS in front, no database, no test tools and no demo accounts. The database is Azure SQL.
+# Settings come from deploy/.env (see .env.example). Start and update it with ./deploy.sh.
+name: helpdesk-prod
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+x-api: &api
+  <<: *service
+  image: ${IMAGE_PREFIX:-ghcr.io/unironic-sujal}/helpdesk-api:${VERSION:-latest}
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+
+x-api-environment: &api-environment
+  AllowedHosts: "${DOMAIN:?Set DOMAIN in .env};localhost"
+  Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
+  Notifications__PublicBaseUrl: https://${DOMAIN}
+  Logging__Console__FormatterName: json
+
+services:
+  # The only service that can be reached from outside. It gets and renews the certificate by itself.
+  proxy:
+    <<: *service
+    image: caddy:2-alpine
+    depends_on: [web]
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  web:
+    <<: *service
+    image: ${IMAGE_PREFIX:-ghcr.io/unironic-sujal}/helpdesk-web:${VERSION:-latest}
+    depends_on: [api]
+
+  # ./deploy.sh runs this on its own before it starts a new version, and then it stops: it updates the tables, creates the first
+  # users in an empty database and prepares the login of the api service. Only this step has the administrator's login.
+  migrate:
+    <<: *api
+    profiles: [deploy]
+    restart: "no"
+    environment:
+      <<: *api-environment
+      ConnectionStrings__Default: "Server=tcp:${SQL_SERVER:?Set SQL_SERVER in .env},1433;Database=${SQL_DATABASE:-HelpDesk};User Id=${SQL_ADMIN_USER:?Set SQL_ADMIN_USER in .env};Password=${SQL_ADMIN_PASSWORD:?Set SQL_ADMIN_PASSWORD in .env};Encrypt=True;TrustServerCertificate=${SQL_TRUST_CERTIFICATE:-False};Connect Timeout=30"
+      Database__MigrateOnly: "true"
+      Database__AppUser: helpdesk_app
+      Database__AppPassword: ${SQL_APP_PASSWORD:?Set SQL_APP_PASSWORD in .env}
+      Seed__Mode: Once
+      Seed__AdminPassword: ${FIRST_ADMIN_PASSWORD:?Set FIRST_ADMIN_PASSWORD in .env}
+      Seed__Emails__Asha: ${EMAIL_ASHA:?Set EMAIL_ASHA in .env}
+      Seed__Emails__Meera: ${EMAIL_MEERA:?Set EMAIL_MEERA in .env}
+      Seed__Emails__Ravi: ${EMAIL_RAVI:?Set EMAIL_RAVI in .env}
+      Seed__Emails__Priya: ${EMAIL_PRIYA:?Set EMAIL_PRIYA in .env}
+      Seed__Emails__Sam: ${EMAIL_SAM:?Set EMAIL_SAM in .env}
+      Seed__Emails__Neha: ${EMAIL_NEHA:?Set EMAIL_NEHA in .env}
+      Seed__Emails__Omar: ${EMAIL_OMAR:?Set EMAIL_OMAR in .env}
+
+  api:
+    <<: *api
+    mem_limit: 500m
+    environment:
+      <<: *api-environment
+      ConnectionStrings__Default: "Server=tcp:${SQL_SERVER},1433;Database=${SQL_DATABASE:-HelpDesk};User Id=helpdesk_app;Password=${SQL_APP_PASSWORD};Encrypt=True;TrustServerCertificate=${SQL_TRUST_CERTIFICATE:-False};Connect Timeout=30;Max Pool Size=25"
+      Security__TrustedProxies__0: 172.30.0.0/24
+      Smtp__Host: ${SMTP_HOST:?Set SMTP_HOST in .env}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__UseSsl: ${SMTP_STARTTLS:-true}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__From: ${SMTP_FROM:?Set SMTP_FROM in .env}
+      Ai__Provider: ${AI_PROVIDER:-RuleBased}
+      Ai__ApiKey: ${AI_API_KEY:-}
+      Ai__Model: ${AI_MODEL:-}
+      Ai__Endpoint: ${AI_ENDPOINT:-}
+    volumes:
+      - uploads:/app/uploads
+    networks:
+      default:
+        # nginx looks the address up once, so it must not change when a new version replaces this container.
+        ipv4_address: 172.30.0.10
+    healthcheck:
+      # The image has no curl or wget.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  uploads:
+  caddy-data:
+  caddy-config:
