@@ -12,6 +12,7 @@ namespace HelpDesk.Api.Infrastructure.Security;
 
 public static class SecurityServiceCollectionExtensions
 {
+    public const string TrustedProxiesKey = "Security:TrustedProxies";
     public const string CorsPolicyName = "frontend";
     public const string LoginRateLimitPolicy = "login";
     public const string ResetRateLimitPolicy = "reset";
@@ -31,12 +32,22 @@ public static class SecurityServiceCollectionExtensions
                 .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")));
 
         // The API sits behind nginx, so the real client address arrives in X-Forwarded-For.
-        // This trusts any proxy in front of the API. Restrict KnownProxies in a real deployment.
+        // Without Security:TrustedProxies any caller may name the client (the demo and the tests do). A real deployment lists the
+        // networks of its own proxies: the client is then the first address from the right that is not one of them.
+        var trustedProxies = (configuration.GetSection(TrustedProxiesKey).Get<string[]>() ?? [])
+            .Where(network => !string.IsNullOrWhiteSpace(network))
+            .Select(network => System.Net.IPNetwork.Parse(network))
+            .ToList();
         services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             options.KnownIPNetworks.Clear();
             options.KnownProxies.Clear();
+            if (trustedProxies.Count > 0)
+            {
+                trustedProxies.ForEach(options.KnownIPNetworks.Add);
+                options.ForwardLimit = null;
+            }
         });
 
         services.AddRateLimiter(options =>

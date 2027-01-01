@@ -54,7 +54,7 @@ public class EndpointAccessTests
         "GET /api/requests/{requestId:int}/attachments/{attachmentId:int} => signed-in",
         "GET /api/subcategories => signed-in",
         "GET /api/subcategories/filter-options => signed-in",
-        "GET /api/system/info => anonymous",
+        "GET /api/system/info => role Admin",
         "POST /api/admin/catalog/sub-categories => role Admin",
         "POST /api/admin/users => role Admin",
         "POST /api/admin/users/{id:int}/password => role Admin",
@@ -113,14 +113,14 @@ public class EndpointAccessTests
     }
 
     [Fact]
-    public void Only_sign_in_the_password_reset_and_the_status_page_are_open_to_anyone_on_every_deployment()
+    public void Only_sign_in_and_the_password_reset_are_open_to_anyone_on_every_deployment()
     {
         var open = EndpointInventory.Describe()
             .Where(line => line.EndsWith("=> anonymous", StringComparison.Ordinal))
             .ToList();
 
         Assert.Equal(
-            ["GET /api/system/info => anonymous", "POST /api/auth/forgot-password => anonymous", "POST /api/auth/login => anonymous", "POST /api/auth/reset-password => anonymous"],
+            ["POST /api/auth/forgot-password => anonymous", "POST /api/auth/login => anonymous", "POST /api/auth/reset-password => anonymous"],
             open.Order(StringComparer.Ordinal));
     }
 

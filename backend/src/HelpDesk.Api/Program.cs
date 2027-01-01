@@ -25,7 +25,10 @@ if (string.IsNullOrWhiteSpace(connectionString))
         "ConnectionStrings:Default is not set. Use user-secrets for local runs or the ConnectionStrings__Default environment variable in Docker.");
 }
 
-builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(
+    connectionString,
+    // A cloud database drops a connection now and then (a failover, a busy moment). Those calls are tried again.
+    sql => sql.EnableRetryOnFailure(maxRetryCount: 4, maxRetryDelay: TimeSpan.FromSeconds(5), errorNumbersToAdd: null)));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ISettingsService, SettingsService>();
 builder.Services.AddHelpDeskIdentity();
@@ -129,6 +132,16 @@ app.UseMiddleware<PasswordChangeRequiredMiddleware>();
 
 app.MapControllers();
 app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponseWriter.WriteAsync }).AllowAnonymous();
+
+// A deployment runs this first, on its own, with the administrator's login. The API itself then starts with a login that can do less.
+if (app.Configuration.GetValue<bool>("Database:MigrateOnly"))
+{
+    using var scope = app.Services.CreateScope();
+    var initializer = scope.ServiceProvider.GetRequiredService<DbInitializer>();
+    await initializer.InitializeAsync();
+    await initializer.EnsureAppLoginAsync();
+    return;
+}
 
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {

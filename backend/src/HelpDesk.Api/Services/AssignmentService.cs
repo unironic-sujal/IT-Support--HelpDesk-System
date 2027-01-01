@@ -37,15 +37,29 @@ public sealed class AssignmentService(AppDbContext db) : IAssignmentService
             return name;
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await db.Database.ExecuteSqlRawAsync(
-            "EXEC sp_getapplock @Resource = 'HelpDesk.AutoAssign', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;",
-            cancellationToken);
+        string? assigned = null;
+        var chosen = false;
 
-        var assigned = await AssignAsync(request, now, cancellationToken);
-        afterAssign?.Invoke(assigned);
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        // When the connection drops, the whole transaction runs again. The choice is made once and the changes count as saved only after
+        // the commit, so a second run saves the same rows and not a second assignment.
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await db.Database.ExecuteSqlRawAsync(
+                "EXEC sp_getapplock @Resource = 'HelpDesk.AutoAssign', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;",
+                cancellationToken);
+
+            if (!chosen)
+            {
+                assigned = await AssignAsync(request, now, cancellationToken);
+                afterAssign?.Invoke(assigned);
+                chosen = true;
+            }
+
+            await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
+        db.ChangeTracker.AcceptAllChanges();
         return assigned;
     }
 
