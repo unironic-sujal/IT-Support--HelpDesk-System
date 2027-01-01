@@ -1,3 +1,4 @@
+using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -5,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace HelpDesk.Api.Controllers;
 
-[AllowAnonymous]
+[Authorize(Roles = Roles.Admin)]
 [ApiController]
 [Route("api/system")]
 public sealed class SystemController(ISystemInfoService systemInfo) : ControllerBase

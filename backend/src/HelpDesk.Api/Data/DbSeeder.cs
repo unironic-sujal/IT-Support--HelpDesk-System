@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -7,7 +8,8 @@ namespace HelpDesk.Api.Data;
 
 /// <summary>
 /// Creates the seed users, then their reporting-manager links, then the assignee links.
-/// Safe to run on every startup: it only adds what is missing.
+/// By default it runs on every startup and puts back what is missing, which suits the demo and the tests. With Seed:Mode set to
+/// "Once" (a real deployment) it only fills a database without any users, so nothing an Admin changes later is ever undone.
 /// </summary>
 public sealed class DbSeeder(
     UserManager<ApplicationUser> userManager,
@@ -49,15 +51,114 @@ public sealed class DbSeeder(
         [9] = [Sam, Omar],
     };
 
+    public const string ModeKey = "Seed:Mode";
+    public const string OnceMode = "Once";
+
     /// <summary>The emails of the seed users, so a test reset can tell them from users made through the screens.</summary>
     public static IReadOnlyList<string> SeedEmails { get; } = SeedUsers.Select(seed => seed.Email).ToList();
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
+        if (string.Equals(configuration[ModeKey], OnceMode, StringComparison.OrdinalIgnoreCase))
+        {
+            await CreateFirstUsersAsync(cancellationToken);
+            return;
+        }
+
         await CreateUsersAsync();
-        var usersByEmail = await ApplyReportingManagersAsync(cancellationToken);
-        await InsertAssigneeLinksAsync(usersByEmail, cancellationToken);
+        var usersByEmail = await ApplyReportingManagersAsync(SeedUsers, cancellationToken);
+        await InsertAssigneeLinksAsync(email => usersByEmail[email], cancellationToken);
     }
+
+    /// <summary>
+    /// The first users of a real deployment, with their own email addresses. Only the Admin gets a password, and has to replace it at
+    /// the first sign-in. The others have none: each chooses one with "Forgot your password?", so no password is ever shared.
+    /// </summary>
+    private async Task CreateFirstUsersAsync(CancellationToken cancellationToken)
+    {
+        if (await db.Users.AnyAsync(cancellationToken))
+        {
+            return;
+        }
+
+        var addresses = RealAddresses();
+        var people = SeedUsers
+            .Select(seed => seed with { Email = addresses[seed.Email], ManagerEmail = addresses[seed.ManagerEmail] })
+            .ToArray();
+
+        if (!db.Database.IsRelational())
+        {
+            await CreateAllAsync();
+            return;
+        }
+
+        // All or nothing: half a set of users would look like a finished one at the next start.
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await CreateAllAsync();
+            await transaction.CommitAsync(cancellationToken);
+        });
+
+        async Task CreateAllAsync()
+        {
+            foreach (var person in people)
+            {
+                var user = NewUser(person);
+                user.MustChangePassword = true;
+
+                var created = person.Role == Roles.Admin
+                    ? await userManager.CreateAsync(user, PasswordFor(person.Role))
+                    : await userManager.CreateAsync(user);
+                EnsureSucceeded(created, $"create the first user {person.FullName}");
+                EnsureSucceeded(await userManager.AddToRoleAsync(user, person.Role), $"add {person.FullName} to role {person.Role}");
+            }
+
+            var usersByEmail = await ApplyReportingManagersAsync(people, cancellationToken);
+            await InsertAssigneeLinksAsync(email => usersByEmail[addresses[email]], cancellationToken);
+            logger.LogInformation("Created the first {Count} users", people.Length);
+        }
+    }
+
+    /// <summary>The real address of each seed user, from Seed:Emails:{first name}. Every problem is reported at once.</summary>
+    private Dictionary<string, string> RealAddresses()
+    {
+        var addresses = new Dictionary<string, string>();
+        var problems = new List<string>();
+        foreach (var seed in SeedUsers)
+        {
+            var key = $"Seed:Emails:{seed.FullName.Split(' ')[0]}";
+            var address = configuration[key]?.Trim();
+            if (!MailAddress.TryCreate(address, out var parsed) || parsed.Address != address)
+            {
+                problems.Add($"{key} is not a valid email address");
+            }
+            else if (addresses.Values.Contains(address, StringComparer.OrdinalIgnoreCase))
+            {
+                problems.Add($"{key} is the same as the address of another user");
+            }
+            else
+            {
+                addresses[seed.Email] = address;
+            }
+        }
+
+        return problems.Count == 0
+            ? addresses
+            : throw new InvalidOperationException($"The first users cannot be created: {string.Join("; ", problems)}.");
+    }
+
+    private ApplicationUser NewUser(SeedUser seed) => new()
+    {
+        UserName = seed.Email,
+        Email = seed.Email,
+        EmailConfirmed = true,
+        FullName = seed.FullName,
+        IsActive = true,
+        IsAvailable = true,
+        CreatedAt = clock.GetUtcNow(),
+    };
 
     private async Task CreateUsersAsync()
     {
@@ -68,17 +169,7 @@ public sealed class DbSeeder(
                 continue;
             }
 
-            var user = new ApplicationUser
-            {
-                UserName = seed.Email,
-                Email = seed.Email,
-                EmailConfirmed = true,
-                FullName = seed.FullName,
-                IsActive = true,
-                IsAvailable = true,
-                CreatedAt = clock.GetUtcNow(),
-            };
-
+            var user = NewUser(seed);
             EnsureSucceeded(await userManager.CreateAsync(user, PasswordFor(seed.Role)), $"create seed user {seed.Email}");
             EnsureSucceeded(await userManager.AddToRoleAsync(user, seed.Role), $"add {seed.Email} to role {seed.Role}");
 
@@ -86,14 +177,14 @@ public sealed class DbSeeder(
         }
     }
 
-    private async Task<Dictionary<string, ApplicationUser>> ApplyReportingManagersAsync(CancellationToken cancellationToken)
+    private async Task<Dictionary<string, ApplicationUser>> ApplyReportingManagersAsync(SeedUser[] people, CancellationToken cancellationToken)
     {
-        var emails = SeedUsers.Select(seed => seed.Email).ToArray();
+        var emails = people.Select(seed => seed.Email).ToArray();
         var usersByEmail = await db.Users
             .Where(user => emails.Contains(user.Email!))
             .ToDictionaryAsync(user => user.Email!, cancellationToken);
 
-        foreach (var seed in SeedUsers)
+        foreach (var seed in people)
         {
             var user = usersByEmail[seed.Email];
             var managerId = usersByEmail[seed.ManagerEmail].Id;
@@ -114,7 +205,7 @@ public sealed class DbSeeder(
         return usersByEmail;
     }
 
-    private async Task InsertAssigneeLinksAsync(Dictionary<string, ApplicationUser> usersByEmail, CancellationToken cancellationToken)
+    private async Task InsertAssigneeLinksAsync(Func<string, ApplicationUser> userOf, CancellationToken cancellationToken)
     {
         var existing = await db.AssigneeSubCategories
             .Select(link => new { link.AssigneeId, link.SubCategoryId })
@@ -125,7 +216,7 @@ public sealed class DbSeeder(
         {
             foreach (var email in emails)
             {
-                var assigneeId = usersByEmail[email].Id;
+                var assigneeId = userOf(email).Id;
                 if (known.Add((assigneeId, subCategoryId)))
                 {
                     db.AssigneeSubCategories.Add(new AssigneeSubCategory
