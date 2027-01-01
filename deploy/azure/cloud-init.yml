@@ -1,0 +1,30 @@
+#cloud-config
+# First start of the server: Docker, swap (it has 1 GB of memory), security updates and the nightly backup.
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - git
+  - jq
+  - unattended-upgrades
+
+swap:
+  filename: /swapfile
+  size: 2G
+  maxsize: 2G
+
+write_files:
+  - path: /etc/apt/apt.conf.d/52helpdesk-updates
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "21:30";
+  - path: /etc/cron.d/helpdesk-backup
+    content: |
+      SHELL=/bin/bash
+      PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      30 20 * * * azureuser bash /opt/helpdesk/deploy/backup-uploads.sh 2>&1 | logger -t helpdesk-backup
+
+runcmd:
+  - usermod -aG docker azureuser
+  - install -d -o azureuser -g azureuser /opt/helpdesk
+  - systemctl enable --now docker

@@ -343,8 +343,8 @@ file because the CSP allows no inline script. `theme.spec.ts` fails when text on
   commit the regenerated font.
 - Reusable pieces (badge, field, pagination, empty/error/skeleton states, stat card, page header, avatar, toasts) are in
   `frontend/src/app/shared/ui`.
-- The sign-in page shows one-click demo accounts while `showDemoAccounts` is `true` in
-  `frontend/src/environments/environment.ts`. Switch it off for a real deployment.
+- The sign-in page shows one-click demo accounts in development and in the Docker stack, which builds the web app with the
+  `demo` configuration (`environment.demo.ts`). A plain production build has none.
 
 ## Security
 
@@ -392,6 +392,10 @@ file because the CSP allows no inline script. `theme.spec.ts` fails when text on
 - **Packages.** The backend build fails on a high or critical advisory (`backend/Directory.Build.props`, NuGet audit).
   Run `dotnet list package --vulnerable --include-transitive` and `npm audit` (in `frontend` and `tests/playwright`) to
   check; all report nothing at the time of writing.
+- **Status.** `/health` and the status page tell anyone whether the API works, and nothing else. The build number and the environment
+  are for Admins.
+- **Database login.** In a real deployment the API signs in to the database with a login that can read and write rows but cannot
+  change tables, and cannot change or delete audit entries. Only the migration step has the administrator's login.
 - **API docs.** The OpenAPI document and Swagger UI are served only when `Features__ApiDocs` is `true`.
 
 ## Quick start (everything in Docker)
@@ -413,6 +417,9 @@ docker compose ps
 | SQL Server | localhost,1433 (user sa) |
 
 Reset everything, including the database: `docker compose down -v`.
+
+This stack is for development, the demo and the tests. To run the HelpDesk for real users, follow
+[deploy/README.md](deploy/README.md): HTTPS, Azure SQL, real email, backups, and no test tools or demo accounts.
 
 ## Local development
 
@@ -436,10 +443,12 @@ Local secrets live in user-secrets, never in files:
 | --- | --- |
 | `MSSQL_SA_PASSWORD` | SQL Server sa password (Compose) |
 | `SEED_ADMIN_PASSWORD`, `SEED_REQUESTER_PASSWORD`, `SEED_ASSIGNEE_PASSWORD` | Passwords for the seed users |
-| `BUILD_NUMBER` | Shown by `/health` and `/api/system/info` |
+| `BUILD_NUMBER` | Shown to Admins by `/api/system/info` and the status page |
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_ENDPOINT` | AI provider (`RuleBased` default, or `Gemini`), its key, and optionally the model and API address |
 | `ConnectionStrings__Default` | Database connection (set by Compose) |
 | `Database__MigrateOnStartup` | Apply migrations and seed on startup |
+| `Database__MigrateOnly` | Apply migrations, seed, prepare the login in `Database__AppUser` and `Database__AppPassword`, then stop (used by a real deployment) |
+| `Seed__Mode` | `Once` creates the first users only in an empty database, with the addresses in `Seed__Emails__Asha` and so on. Otherwise the demo users are restored at every start |
 | `Features__DevEndpoints` | Developer-only endpoints under `/api/dev` (never enable outside dev and test) |
 | `Smtp__Host`, `Smtp__Port`, `Smtp__User`, `Smtp__Password` | Mail server |
 | `Notifications__PublicBaseUrl` | Where the web app is served; emails link to it (default http://localhost:8080, use http://localhost:4200 with ng serve) |
@@ -448,7 +457,8 @@ Local secrets live in user-secrets, never in files:
 | `Features__ApiDocs` | Serves the OpenAPI document and Swagger UI (on in Development and in the Docker stack, off by default) |
 | `Features__TestEndpoints` | Turns on `POST /api/test/reset` for the Playwright tests (never outside dev and test) |
 | `Security__HttpsRedirection` | `true` redirects HTTP to HTTPS and sends HSTS (set it where TLS is terminated) |
-| `Cors__AllowedOrigins__0` | An origin that may call the API from a browser (defaults are in `appsettings.json`) |
+| `Security__TrustedProxies__0` | Network of a proxy in front of the API (for example `172.30.0.0/24`). When set, `X-Forwarded-For` and `X-Forwarded-Proto` count only from there |
+| `Cors__AllowedOrigins__0` | An origin that may call the API from a browser. Not needed when the web app and the API share an address, as in every set-up here |
 
 ## Seed users
 
@@ -513,14 +523,9 @@ The 80% service-layer coverage target is tracked, not enforced.
 - Files are not scanned for malware. Uploads are limited by type (checked from the contents), size and count, stored outside
   the web root under a random name and only sent back through the API, but a real deployment should add a scanner
   (for example ClamAV) before an attachment is made available.
-- The Docker stack is a demo set-up. It turns on `/api/dev`, `/api/test` and Swagger (`Features__DevEndpoints`,
-  `Features__TestEndpoints`, `Features__ApiDocs`) and the sign-in page's one-click demo accounts. Set them to `false` for
-  a real deployment (the `/api/dev` AI routes are rate limited, but open to anyone while they are on).
-- `showDemoAccounts` is `true` in `frontend/src/environments/environment.ts`, the file the production build uses; switch it
-  off before a real deployment.
-- nginx serves plain HTTP. Put TLS in front of it (a load balancer or reverse proxy), set `Security__HttpsRedirection` and
-  add a `Strict-Transport-Security` header where TLS ends.
-- `GET /api/system/info` answers without signing in (name, build number, environment name, the time and the number of sub-categories; no personal data).
+- The Docker stack in the root folder is a demo set-up: plain HTTP, `/api/dev`, `/api/test`, Swagger and one-click demo accounts.
+  Never put it on the internet. `deploy/` has the set-up for real users.
+- Emails wait in memory until they are sent, so a restart at that moment can lose one.
 - The AI privacy rule rests on pattern-based redaction. It catches emails, web and IP addresses, phone numbers, long
   numbers, asset tags and the names in the user directory, but not a name that is not in the directory or a secret written in
   plain words. The chat tells people what is hidden; it cannot make them careful.

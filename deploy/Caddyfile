@@ -1,0 +1,8 @@
+# Caddy gets a certificate for the domain, renews it, and sends http:// to https:// by itself.
+# It replaces any X-Forwarded-For a visitor sends with the visitor's real address.
+{$DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+	header -Via
+	reverse_proxy web:80
+}
