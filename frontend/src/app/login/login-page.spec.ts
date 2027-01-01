@@ -1,9 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { NEVER, throwError } from 'rxjs';
+import { throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { HealthService } from '../core/api/health.service';
 import { AuthService } from '../core/auth/auth.service';
 import { LoginPage } from './login-page';
 
@@ -21,11 +20,7 @@ function setup(detail: string) {
   const auth = { login: vi.fn(() => throwError(() => refused)) };
   TestBed.configureTestingModule({
     imports: [LoginPage],
-    providers: [
-      provideRouter([]),
-      { provide: AuthService, useValue: auth },
-      { provide: HealthService, useValue: { getSystemInfo: () => NEVER } },
-    ],
+    providers: [provideRouter([]), { provide: AuthService, useValue: auth }],
   });
 
   const fixture = TestBed.createComponent(LoginPage);
@@ -41,6 +36,13 @@ describe('LoginPage', () => {
       /locked|accounts lock|attempts|minutes/i,
     );
     expect(find(element, 'login-forgot-link')?.getAttribute('href')).toBe('/forgot-password');
+  });
+
+  it('does not show visitors how long a session lasts or which version is running', () => {
+    const { element } = setup('');
+
+    expect(element.textContent).toContain('Internal Portal');
+    expect(element.textContent).not.toMatch(/session|build|spec v/i);
   });
 
   it('shows the answer of the API when a sign-in is refused', async () => {

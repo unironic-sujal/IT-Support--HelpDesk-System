@@ -62,6 +62,8 @@ services:
   web:
     build:
       context: ./frontend
+      args:
+        CONFIGURATION: production,demo
     depends_on:
       - api
     ports:

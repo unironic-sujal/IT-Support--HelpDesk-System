@@ -3,18 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, of, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
-export interface HealthCheckEntry {
-  name: string;
-  status: string;
-  durationMs: number;
-}
-
 export interface HealthResponse {
   status: string;
-  buildNumber: string;
   checkedAtUtc: string;
-  totalDurationMs: number;
-  checks: HealthCheckEntry[];
 }
 
 export interface SystemInfo {
@@ -39,6 +30,7 @@ export class HealthService {
     );
   }
 
+  /** Admins only. */
   getSystemInfo(): Observable<SystemInfo> {
     return this.http.get<SystemInfo>(`${this.baseUrl}/api/system/info`);
   }

@@ -132,7 +132,7 @@ import { ThemeToggle } from '../shared/ui/theme-toggle';
                     formControlName="email"
                     autocomplete="username"
                     inputmode="email"
-                    placeholder="name@helpdesk.local"
+                    placeholder="name@company.com"
                     data-testid="forgot-password-email-input"
                   />
                 </div>
