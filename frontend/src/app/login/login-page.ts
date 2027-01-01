@@ -1,25 +1,16 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, finalize, map, of } from 'rxjs';
+import { finalize } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { safeReturnUrl } from '../core/auth/return-url';
 import { toApiProblem } from '../core/api/api-problem';
 import { applyServerErrors } from '../core/api/apply-server-errors';
-import { HealthService } from '../core/api/health.service';
 import { AuthService } from '../core/auth/auth.service';
 import { visibleError } from '../core/forms/error-text';
 import { Field } from '../shared/ui/field';
 import { Icon } from '../shared/ui/icon';
 import { ThemeToggle } from '../shared/ui/theme-toggle';
-
-interface DemoAccount {
-  role: string;
-  name: string;
-  email: string;
-  testId: string;
-}
 
 @Component({
   selector: 'app-login-page',
@@ -34,13 +25,7 @@ export class LoginPage {
   private readonly route = inject(ActivatedRoute);
 
   protected readonly visibleError = visibleError;
-  protected readonly demoAccounts: DemoAccount[] = environment.showDemoAccounts
-    ? [
-        { role: 'Requester', name: 'Ravi', email: 'ravi.requester@helpdesk.local', testId: 'login-demo-requester-btn' },
-        { role: 'Assignee', name: 'Sam', email: 'sam.assignee@helpdesk.local', testId: 'login-demo-assignee-btn' },
-        { role: 'Admin', name: 'Asha', email: 'admin@helpdesk.local', testId: 'login-demo-admin-btn' },
-      ]
-    : [];
+  protected readonly demoAccounts = environment.demoAccounts;
 
   protected readonly form = this.formBuilder.group({
     email: ['', [Validators.required, Validators.email, Validators.maxLength(256)]],
@@ -52,16 +37,6 @@ export class LoginPage {
     this.route.snapshot.queryParamMap.get('reason') === 'expired'
       ? 'Your session expired. Please sign in again.'
       : null,
-  );
-  /** The build number for the footer of the brand pane. Silent when the API cannot be reached. */
-  protected readonly build = toSignal(
-    inject(HealthService)
-      .getSystemInfo()
-      .pipe(
-        map((info) => info.buildNumber),
-        catchError(() => of(null)),
-      ),
-    { initialValue: null },
   );
 
   protected fill(email: string): void {

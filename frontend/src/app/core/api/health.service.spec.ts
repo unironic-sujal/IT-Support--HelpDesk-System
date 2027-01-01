@@ -6,10 +6,7 @@ import { HealthResponse, HealthService } from './health.service';
 
 const healthy: HealthResponse = {
   status: 'Healthy',
-  buildNumber: '42',
   checkedAtUtc: '2026-12-01T09:30:00Z',
-  totalDurationMs: 5,
-  checks: [{ name: 'database', status: 'Healthy', durationMs: 4 }],
 };
 
 describe('HealthService', () => {

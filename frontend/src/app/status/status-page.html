@@ -36,20 +36,13 @@
             </app-badge>
           </dd>
         </div>
-        <div class="flex flex-col gap-0.5">
-          <dt class="font-label text-label-md text-on-surface-variant">Build</dt>
-          <dd class="font-mono text-mono-md text-on-surface" data-testid="status-build-text">{{ report.buildNumber }}</dd>
-        </div>
-      </dl>
-
-      <ul class="flex flex-col divide-y divide-outline-variant rounded-md border border-outline-variant">
-        @for (check of report.checks; track check.name) {
-          <li class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm" data-testid="status-check-item">
-            <span class="font-body text-body-md text-on-surface">{{ check.name }}</span>
-            <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums">{{ check.status }} ({{ check.durationMs }} ms)</span>
-          </li>
+        @if (info(); as details) {
+          <div class="flex flex-col gap-0.5">
+            <dt class="font-label text-label-md text-on-surface-variant">Build</dt>
+            <dd class="font-mono text-mono-md text-on-surface" data-testid="status-build-text">{{ details.buildNumber }}</dd>
+          </div>
         }
-      </ul>
+      </dl>
     }
 
     @if (info(); as details) {

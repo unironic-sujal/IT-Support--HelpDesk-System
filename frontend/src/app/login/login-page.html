@@ -36,10 +36,7 @@
       </div>
     </div>
 
-    <div class="flex items-center justify-between border-t border-on-brand/20 pt-gutter-lg">
-      <span class="font-mono text-mono-sm tabular-nums text-on-brand-muted" data-testid="login-build-text">
-        Spec v1.0@if (build(); as number) { · Build {{ number }} }
-      </span>
+    <div class="border-t border-on-brand/20 pt-gutter-lg">
       <span class="font-label text-label-md text-on-brand-muted">Internal Portal</span>
     </div>
   </aside>
@@ -71,13 +68,13 @@
                 formControlName="email"
                 autocomplete="username"
                 inputmode="email"
-                placeholder="name@helpdesk.local"
+                placeholder="name@company.com"
                 data-testid="login-email-input"
               />
             </div>
           </app-field>
 
-          <app-field label="Password" counter="60-min session" [error]="visibleError(form.controls.password, 'Password')">
+          <app-field label="Password" [error]="visibleError(form.controls.password, 'Password')">
             <div class="relative flex items-center">
               <app-icon name="lock" [size]="18" class="pointer-events-none absolute left-3 text-on-surface-variant" />
               <input
