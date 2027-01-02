@@ -1135,6 +1135,51 @@ namespace HelpDesk.Api.Data.Migrations
                     b.ToTable("RevokedTokens", (string)null);
                 });
 
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.SignInEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Device")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("IX_SignInEvents_CreatedAt");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("IX_SignInEvents_User");
+
+                    b.ToTable("SignInEvents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SignInEvents_Outcome", "[Outcome] BETWEEN 1 AND 6");
+                        });
+                });
+
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.SlaWarning", b =>
                 {
                     b.Property<int>("RequestId")
@@ -1813,6 +1858,16 @@ namespace HelpDesk.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Request");
+                });
+
+            modelBuilder.Entity("HelpDesk.Api.Domain.Entities.SignInEvent", b =>
+                {
+                    b.HasOne("HelpDesk.Api.Domain.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("HelpDesk.Api.Domain.Entities.SlaWarning", b =>

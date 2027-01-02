@@ -354,6 +354,7 @@ public sealed class AdminAssistantService(
             AdminLinks.Users => "/admin/users",
             AdminLinks.Catalogue => "/admin/sub-categories",
             AdminLinks.Audit => "/admin/audit",
+            AdminLinks.SignIns => "/admin/sign-ins",
             AdminLinks.Routing => "/admin/routing",
             AdminLinks.Approvals => "/approvals",
             _ => null,

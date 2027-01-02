@@ -4,6 +4,7 @@ using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Constants;
 using HelpDesk.Api.Domain.Entities;
+using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Infrastructure.Auth;
 using HelpDesk.Api.Infrastructure.Email;
@@ -11,6 +12,7 @@ using HelpDesk.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Xunit;
 
@@ -20,6 +22,7 @@ public class AuthServiceTests
 {
     private const string Password = "Test_Pass_1!";
     private const string Email = "ravi@helpdesk.local";
+    private static readonly SignInClient Client = new("203.0.113.7", "Chrome on Windows");
 
     private sealed record Rig(IAuthService Auth, UserManager<ApplicationUser> Users, AppDbContext Db, RecordingOutbox Outbox, NoWaitClock Clock);
 
@@ -58,6 +61,7 @@ public class AuthServiceTests
         services.Configure<NotificationOptions>(options => options.PublicBaseUrl = "https://helpdesk.test/");
         var outbox = new RecordingOutbox();
         services.AddSingleton<IEmailOutbox>(outbox);
+        services.AddSingleton<ISignInRecorder, SignInRecorder>();
         services.AddScoped<IAuthService, AuthService>();
 
         var scope = services.BuildServiceProvider().CreateScope();
@@ -88,7 +92,7 @@ public class AuthServiceTests
     }
 
     private static Task<LoginResponse> LoginAsync(IAuthService auth, string email, string password) =>
-        auth.LoginAsync(new LoginRequest(email, password), CancellationToken.None);
+        auth.LoginAsync(new LoginRequest(email, password), Client, CancellationToken.None);
 
     [Fact]
     public async Task Valid_credentials_return_a_token_and_the_user_without_any_password_data()
@@ -227,6 +231,54 @@ public class AuthServiceTests
         {
             await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(auth, Email, "Wrong_Pass_1!"));
         }
+    }
+
+    private static async Task<List<SignInEvent>> HistoryAsync(Rig rig) => await rig.Db.SignInEvents.AsNoTracking().OrderBy(item => item.Id).ToListAsync();
+
+    [Fact]
+    public async Task Every_attempt_leaves_one_line_that_says_how_it_ended_and_never_the_password()
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users);
+        var id = (await UserAsync(rig)).Id;
+
+        await LoginAsync(rig.Auth, $" {Email} ", Password);
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, Email, "Wrong_Pass_1!"));
+        }
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, Email, Password));
+
+        var history = await HistoryAsync(rig);
+        Assert.Equal(
+            [SignInOutcome.SignedIn, .. Enumerable.Repeat(SignInOutcome.WrongPassword, 4), SignInOutcome.AccountLocked, SignInOutcome.RefusedWhileLocked],
+            history.Select(item => item.Outcome));
+        Assert.All(history, item => Assert.Equal((id, Email, "203.0.113.7", "Chrome on Windows"), (item.UserId, item.Email, item.IpAddress, item.Device)));
+        Assert.DoesNotContain("Pass_1!", JsonSerializer.Serialize(history));
+    }
+
+    [Theory]
+    [InlineData(true, "nobody@helpdesk.local", SignInOutcome.UnknownAccount)]
+    [InlineData(false, Email, SignInOutcome.InactiveAccount)]
+    public async Task An_unknown_or_inactive_account_is_told_apart_in_the_history_only(bool active, string email, SignInOutcome outcome)
+    {
+        var rig = await CreateRigAsync();
+        await CreateUserAsync(rig.Users, active);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() => LoginAsync(rig.Auth, email, Password));
+
+        var line = Assert.Single(await HistoryAsync(rig));
+        Assert.Equal((outcome, email, outcome == SignInOutcome.InactiveAccount), (line.Outcome, line.Email, line.UserId is not null));
+    }
+
+    [Fact]
+    public async Task A_history_that_cannot_be_written_does_not_keep_anyone_out()
+    {
+        var broken = new ServiceCollection().BuildServiceProvider();
+        var recorder = new SignInRecorder(broken.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System, NullLogger<SignInRecorder>.Instance);
+
+        await recorder.RecordAsync(1, Email, SignInOutcome.SignedIn, Client);
     }
 
     private const string NewPassword = "Fresh_Pass_2@";

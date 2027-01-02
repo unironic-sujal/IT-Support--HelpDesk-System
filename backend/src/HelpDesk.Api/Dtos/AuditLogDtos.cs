@@ -33,5 +33,3 @@ public sealed record AuditLogEntryDto(
     string? Subject,
     string? Detail,
     DateTimeOffset CreatedAt);
-
-public sealed record AuditLogExport(byte[] Content, string FileName, int RowCount, bool Truncated);

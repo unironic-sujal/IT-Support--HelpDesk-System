@@ -17,7 +17,7 @@ public sealed class AuthController(IAuthService auth, IPasswordResetService pass
     [HttpPost("login")]
     [ProducesResponseType<LoginResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<LoginResponse>> Login([FromBody] LoginRequest request, CancellationToken cancellationToken) =>
-        Ok(await auth.LoginAsync(request, cancellationToken));
+        Ok(await auth.LoginAsync(request, SignInClient.From(HttpContext), cancellationToken));
 
     [AllowWhenPasswordChangeRequired]
     [HttpGet("me")]

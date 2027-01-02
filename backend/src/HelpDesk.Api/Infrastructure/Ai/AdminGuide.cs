@@ -59,6 +59,11 @@ public static class AdminGuide
             "The audit log lists every change an Admin made to an account or to the catalogue, and each time a person chose their own password or used a reset link (who, what, to whom, when, newest first) and can be filtered by area, action and dates and exported as CSV (the newest 5,000 at most). It is read-only, never holds a password and is for Admins only.",
             AdminLinks.Audit),
         new(
+            "The sign-in history",
+            ["sign-in history", "signed in", "sign-ins", "sign ins", "logged in", "logins", "login history", "failed sign", "failed login", "ip address", "guessing", "last login"],
+            "The Sign-in history tab of System lists every attempt to sign in, newest first: when, the person and the address that was typed, how it ended (signed in, wrong password, the wrong password that locked the account, refused while locked, no such account or an inactive account), the IP address and the browser. It can be searched by name, email or IP address, filtered by result and dates and exported as CSV (the newest 5,000 at most). Attempts stopped by the limit of sign-ins per minute are not in it. Lines are deleted after 90 days, a password is never kept, and only Admins see it. This assistant cannot read it: open the tab to see who signed in.",
+            AdminLinks.SignIns),
+        new(
             "The dashboard: right now",
             ["dashboard", "right now", "workload", "vpn access ending", "counts"],
             "The Operations Dashboard has two tabs. \"Right now\" shows the situation at this moment: open outages, open, unassigned, overdue, at risk, on hold, reopened and resolved counts, approvals waiting too long and Assignees who ask to hand a request over (each count opens its list), the workload per Assignee, and VPN access that ends soon. \"Trends\" shows how things moved over days.",

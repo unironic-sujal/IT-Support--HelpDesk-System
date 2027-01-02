@@ -23,6 +23,8 @@ public class EndpointAccessTests
         "GET /api/admin/reports/digest => role Admin",
         "GET /api/admin/reports/volumes => role Admin",
         "GET /api/admin/routing => role Admin",
+        "GET /api/admin/sign-ins => role Admin",
+        "GET /api/admin/sign-ins/export => role Admin",
         "GET /api/admin/users => role Admin",
         "GET /api/admin/users/options => role Admin",
         "GET /api/admin/users/summary => role Admin",

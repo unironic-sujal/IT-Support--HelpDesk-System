@@ -5,6 +5,7 @@ using FluentValidation.Results;
 using HelpDesk.Api.Common.Errors;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Entities;
+using HelpDesk.Api.Domain.Enums;
 using HelpDesk.Api.Dtos;
 using HelpDesk.Api.Infrastructure.Auth;
 using HelpDesk.Api.Infrastructure.Email;
@@ -17,7 +18,8 @@ namespace HelpDesk.Api.Services;
 
 public interface IAuthService
 {
-    Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken);
+    /// <summary>Signs someone in, or refuses. Either way one line is left in the sign-in history.</summary>
+    Task<LoginResponse> LoginAsync(LoginRequest request, SignInClient client, CancellationToken cancellationToken);
 
     Task<AuthUserDto> GetProfileAsync(int userId, string role, CancellationToken cancellationToken);
 
@@ -34,6 +36,7 @@ public sealed class AuthService(
     IJwtTokenService tokens,
     IEmailOutbox outbox,
     IOptions<NotificationOptions> notifications,
+    ISignInRecorder signIns,
     TimeProvider clock,
     ILogger<AuthService> logger) : IAuthService
 {
@@ -63,12 +66,12 @@ public sealed class AuthService(
     /// </summary>
     private static readonly TimeSpan RevocationGrace = TimeSpan.FromMinutes(1);
 
-    public async Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
+    public async Task<LoginResponse> LoginAsync(LoginRequest request, SignInClient client, CancellationToken cancellationToken)
     {
         var started = clock.GetTimestamp();
         try
         {
-            return await CheckAndSignInAsync(request);
+            return await CheckAndSignInAsync(request, client);
         }
         catch (UnauthorizedException)
         {
@@ -82,13 +85,15 @@ public sealed class AuthService(
         }
     }
 
-    private async Task<LoginResponse> CheckAndSignInAsync(LoginRequest request)
+    private async Task<LoginResponse> CheckAndSignInAsync(LoginRequest request, SignInClient client)
     {
-        var user = await userManager.FindByEmailAsync(request.Email.Trim());
+        var email = request.Email.Trim();
+        var user = await userManager.FindByEmailAsync(email);
         if (user is null || !user.IsActive)
         {
             CheckDecoy(request.Password);
             logger.LogInformation("Login refused: unknown or inactive account");
+            await signIns.RecordAsync(user?.Id, email, user is null ? SignInOutcome.UnknownAccount : SignInOutcome.InactiveAccount, client);
             throw new UnauthorizedException(SignInRefused);
         }
 
@@ -97,15 +102,19 @@ public sealed class AuthService(
         {
             CheckDecoy(request.Password);
             logger.LogInformation("Login refused for user {UserId}: the account is locked", user.Id);
+            await signIns.RecordAsync(user.Id, email, SignInOutcome.RefusedWhileLocked, client);
             throw new UnauthorizedException(SignInRefused);
         }
 
         if (!await userManager.CheckPasswordAsync(user, request.Password))
         {
-            if (!await CountWrongPasswordAsync(user))
+            var locked = await CountWrongPasswordAsync(user);
+            if (!locked)
             {
                 logger.LogInformation("Login failed for user {UserId}", user.Id);
             }
+
+            await signIns.RecordAsync(user.Id, email, locked ? SignInOutcome.AccountLocked : SignInOutcome.WrongPassword, client);
 
             throw new UnauthorizedException(SignInRefused);
         }
@@ -114,6 +123,7 @@ public sealed class AuthService(
 
         var response = await SignInAsync(user);
         logger.LogInformation("User {UserId} signed in as {Role}", user.Id, response.User.Role);
+        await signIns.RecordAsync(user.Id, email, SignInOutcome.SignedIn, client);
         return response;
     }
 
