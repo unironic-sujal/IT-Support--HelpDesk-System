@@ -1,0 +1,204 @@
+<div class="flex flex-col gap-gutter-lg animate-enter">
+  <app-system-header titleTestId="signins-title-text">
+    <button
+      type="button"
+      class="btn-secondary"
+      [disabled]="exporting() || !result()?.totalCount"
+      (click)="exportCsv()"
+      data-testid="signins-export-btn"
+    >
+      <app-icon name="download" [size]="18" />
+      {{ exporting() ? 'Preparing…' : 'Export CSV' }}
+    </button>
+  </app-system-header>
+
+  <section
+    class="card flex flex-wrap items-end justify-between gap-gutter-md p-gutter-md"
+    aria-label="Filter the sign-in history"
+  >
+    <div class="relative flex min-w-[260px] max-w-md flex-1 items-center">
+      <app-icon
+        name="search"
+        [size]="18"
+        class="pointer-events-none absolute left-3 text-on-surface-variant"
+      />
+      <input
+        type="search"
+        class="field-control pl-10"
+        placeholder="Search name, email, or IP address..."
+        aria-label="Search the sign-in history"
+        maxlength="100"
+        [value]="filters().search"
+        (input)="onSearch($event)"
+        data-testid="signins-search-input"
+      />
+    </div>
+    <div class="flex flex-wrap items-end gap-gutter-sm">
+      <select
+        class="field-control w-auto shrink-0"
+        aria-label="Filter by result"
+        (change)="setFilter('result', $event)"
+        data-testid="signins-result-select"
+      >
+        <option value="" [selected]="filters().result === ''">Any result</option>
+        @for (choice of results; track choice.code) {
+          <option [value]="choice.code" [selected]="filters().result === choice.code">
+            {{ choice.label }}
+          </option>
+        }
+      </select>
+      <label class="flex flex-col gap-1 font-label text-label-md text-on-surface-variant">
+        From
+        <input
+          type="date"
+          class="field-control w-auto"
+          [value]="filters().from"
+          [max]="filters().to || null"
+          (change)="setFilter('from', $event)"
+          data-testid="signins-from-input"
+        />
+      </label>
+      <label class="flex flex-col gap-1 font-label text-label-md text-on-surface-variant">
+        To
+        <input
+          type="date"
+          class="field-control w-auto"
+          [value]="filters().to"
+          [min]="filters().from || null"
+          (change)="setFilter('to', $event)"
+          data-testid="signins-to-input"
+        />
+      </label>
+      @if (filtered()) {
+        <button type="button" class="btn-ghost" (click)="clear()" data-testid="signins-clear-btn">
+          Clear filters
+        </button>
+      }
+    </div>
+    @if (rangeInvalid()) {
+      <p
+        class="basis-full font-body text-body-md text-error"
+        role="alert"
+        data-testid="signins-range-error-text"
+      >
+        The end date must not be before the start date.
+      </p>
+    }
+    <p
+      class="basis-full font-body text-body-sm text-on-surface-variant"
+      data-testid="signins-note-text"
+    >
+      Kept for 90 days, then deleted. Passwords are never recorded.
+    </p>
+  </section>
+
+  <div class="card overflow-hidden" data-testid="signins-table">
+    @if (errorMessage(); as message) {
+      <app-error-state
+        heading="The sign-in history could not be loaded"
+        [message]="message"
+        (retry)="load()"
+        data-testid="signins-error"
+      />
+    } @else if (loading() && !result()) {
+      <app-table-skeleton />
+    } @else if (result(); as data) {
+      @if (data.items.length === 0) {
+        <app-empty-state
+          [icon]="filtered() ? 'search_off' : 'inbox'"
+          [heading]="filtered() ? 'No sign-ins match' : 'No sign-ins yet'"
+          [message]="
+            filtered()
+              ? 'Try a different search or dates, or clear the filters.'
+              : 'Every attempt to sign in appears here, with when it was, where it came from and how it ended.'
+          "
+          data-testid="signins-empty-card"
+        >
+          @if (filtered()) {
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="clear()"
+              data-testid="signins-empty-clear-btn"
+            >
+              Clear filters
+            </button>
+          }
+        </app-empty-state>
+      } @else {
+        <div
+          class="overflow-x-auto transition-opacity duration-state-change"
+          [class.opacity-60]="loading()"
+          [attr.aria-busy]="loading()"
+        >
+          <table class="w-full border-collapse text-left">
+            <thead class="table-head">
+              <tr>
+                <th scope="col" class="table-th">When</th>
+                <th scope="col" class="table-th">Person</th>
+                <th scope="col" class="table-th">Result</th>
+                <th scope="col" class="table-th">IP address</th>
+                <th scope="col" class="table-th">Device</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-outline-variant">
+              @for (event of data.items; track event.id) {
+                <tr class="table-row" data-testid="signins-row">
+                  <td class="table-td whitespace-nowrap">
+                    <time
+                      class="font-mono text-mono-sm text-on-surface-variant"
+                      [attr.datetime]="event.createdAt"
+                      data-testid="signins-when-text"
+                      >{{ event.createdAt | date: 'd MMM y, HH:mm:ss' }}</time
+                    >
+                  </td>
+                  <td class="table-td">
+                    <div class="flex min-w-56 flex-col">
+                      <span
+                        class="font-body text-title-md"
+                        [class]="event.userName ? 'text-on-surface' : 'text-on-surface-variant'"
+                        data-testid="signins-name-text"
+                        >{{ event.userName ?? 'No account' }}</span
+                      >
+                      <span
+                        class="break-all font-mono text-mono-sm text-on-surface-variant"
+                        data-testid="signins-email-text"
+                        >{{ event.email }}</span
+                      >
+                    </div>
+                  </td>
+                  <td class="table-td whitespace-nowrap">
+                    <span [class]="badge(event)" data-testid="signins-result-text">{{
+                      label(event)
+                    }}</span>
+                  </td>
+                  <td
+                    class="table-td whitespace-nowrap font-mono text-mono-sm"
+                    data-testid="signins-ip-text"
+                  >
+                    {{ event.ipAddress ?? 'Unknown' }}
+                  </td>
+                  <td
+                    class="table-td whitespace-nowrap font-body text-body-md text-on-surface-variant"
+                    data-testid="signins-device-text"
+                  >
+                    {{ event.device }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <app-pagination
+          noun="sign-ins"
+          [page]="data.page"
+          [pageSize]="data.pageSize"
+          [total]="data.totalCount"
+          (pageChange)="setPage($event)"
+          (pageSizeChange)="setPageSize($event)"
+        />
+      }
+    }
+  </div>
+</div>

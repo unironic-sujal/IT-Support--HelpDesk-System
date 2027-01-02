@@ -5,7 +5,7 @@ import { PageHeader } from '../shared/ui/page-header';
 
 /**
  * The top of System Management: the title, the main action of the open tab (projected), and the Users & Roles,
- * Sub-categories and Audit log tabs. Each tab is its own route, so a link or a refresh lands on the right one.
+ * Sub-categories, Audit log and Sign-in history tabs. Each tab is its own route, so a link or a refresh lands on the right one.
  */
 @Component({
   selector: 'app-system-header',
@@ -14,13 +14,13 @@ import { PageHeader } from '../shared/ui/page-header';
     <div class="flex flex-col gap-gutter-lg">
       <app-page-header
         heading="System Management"
-        subheading="Manage user accounts, single-role assignments, reporting managers, IT Support sub-category rules, and review the audit log."
+        subheading="Manage user accounts, single-role assignments, reporting managers, IT Support sub-category rules, and review the audit log and the sign-in history."
         [titleTestId]="titleTestId()"
       >
         <ng-content />
       </app-page-header>
 
-      <nav class="inline-flex w-fit rounded-md border border-outline-variant bg-surface-container-low p-1" aria-label="System management sections">
+      <nav class="inline-flex w-fit max-w-full flex-wrap rounded-md border border-outline-variant bg-surface-container-low p-1" aria-label="System management sections">
         <a
           routerLink="/admin/users"
           routerLinkActive="bg-surface-container-lowest text-primary"
@@ -54,6 +54,16 @@ import { PageHeader } from '../shared/ui/page-header';
           data-testid="system-tab-audit-link"
         >
           Audit log
+        </a>
+        <a
+          routerLink="/admin/sign-ins"
+          routerLinkActive="bg-surface-container-lowest text-primary"
+          #signInsTab="routerLinkActive"
+          [attr.aria-current]="signInsTab.isActive ? 'page' : null"
+          class="rounded px-gutter-lg py-gutter-xs font-label text-label-lg text-on-surface-variant transition-colors hover:text-on-surface"
+          data-testid="system-tab-signins-link"
+        >
+          Sign-in history
         </a>
       </nav>
     </div>

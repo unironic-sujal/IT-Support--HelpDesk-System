@@ -1,16 +1,10 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map, tap } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { saveBlob } from '../files/save-blob';
+import { CsvExportResult, saveCsv } from '../files/csv-response';
 import { AuditFilters, AuditLogEntry } from './audit.models';
 import { PagedResult } from './requests.models';
-
-/** What the export tells the screen: how many lines it holds and whether more matched than the 5,000 it can carry. */
-export interface AuditExportResult {
-  rows: number;
-  truncated: boolean;
-}
 
 @Injectable({ providedIn: 'root' })
 export class AuditService {
@@ -24,14 +18,10 @@ export class AuditService {
   }
 
   /** Fetches the CSV with the signed-in user's token and saves it. The same filters as the list, without paging. */
-  exportCsv(filters: AuditFilters): Observable<AuditExportResult> {
-    return this.http.get(`${this.url}/export`, { params: this.params(filters), responseType: 'blob', observe: 'response' }).pipe(
-      tap((response) => saveBlob(response.body as Blob, fileNameOf(response.headers.get('content-disposition')))),
-      map((response) => ({
-        rows: Number(response.headers.get('x-export-rows') ?? 0),
-        truncated: response.headers.get('x-export-truncated') === 'true',
-      })),
-    );
+  exportCsv(filters: AuditFilters): Observable<CsvExportResult> {
+    return this.http
+      .get(`${this.url}/export`, { params: this.params(filters), responseType: 'blob', observe: 'response' })
+      .pipe(map((response) => saveCsv(response, 'audit-log.csv')));
   }
 
   private params(filters: AuditFilters): HttpParams {
@@ -54,9 +44,4 @@ export class AuditService {
 
     return params;
   }
-}
-
-function fileNameOf(disposition: string | null): string {
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition ?? '');
-  return match ? decodeURIComponent(match[1]) : 'audit-log.csv';
 }

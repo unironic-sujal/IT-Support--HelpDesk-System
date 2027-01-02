@@ -16,6 +16,7 @@ import {
 } from '../../core/api/audit.models';
 import { AuditService } from '../../core/api/audit.service';
 import { PagedResult } from '../../core/api/requests.models';
+import { csvSavedMessage } from '../../core/files/csv-response';
 import { Notifier } from '../../core/ui/notifier';
 import { badgeClasses } from '../../shared/ui/badge';
 import { Icon } from '../../shared/ui/icon';
@@ -160,12 +161,7 @@ export class AuditPage {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (done) =>
-          this.notifier.success(
-            done.truncated
-              ? `Saved the newest ${done.rows.toLocaleString()} lines. More lines match: narrow the dates to get the rest.`
-              : `Saved ${done.rows.toLocaleString()} ${done.rows === 1 ? 'line' : 'lines'}.`,
-          ),
+        next: (done) => this.notifier.success(csvSavedMessage(done)),
         error: (error: unknown) => this.notifier.error(toApiProblem(error).detail ?? 'The audit log could not be exported.'),
       });
   }
