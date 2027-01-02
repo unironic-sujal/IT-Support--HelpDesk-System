@@ -92,6 +92,12 @@ export const routes: Routes = [
         loadComponent: () => import('./admin/audit/audit-page').then((m) => m.AuditPage),
       },
       {
+        path: 'admin/sign-ins',
+        title: 'Sign-in history',
+        canActivate: [roleGuard('Admin')],
+        loadComponent: () => import('./admin/sign-ins/sign-ins-page').then((m) => m.SignInsPage),
+      },
+      {
         path: 'admin/routing',
         title: 'Assignee Routing',
         canActivate: [roleGuard('Admin')],
