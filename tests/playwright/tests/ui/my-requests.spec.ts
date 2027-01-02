@@ -111,10 +111,9 @@ test('a request that waits for the Requester is flagged, and the banner narrows 
   await expect(page.getByTestId('my-requests-needs-reply-filter')).toBeVisible();
   await expect(page.getByTestId('my-requests-needs-reply-banner')).toHaveCount(0);
   const rows = page.getByTestId('my-requests-row');
+  // The unfiltered list stays on screen until the narrowed one arrives, so this waits for the last row without the mark to go.
+  await expect(rows.filter({ hasNot: page.getByTestId('my-requests-reply-needed-text') })).toHaveCount(0);
   await expect(rows.first()).toBeVisible();
-  for (const row of await rows.all()) {
-    await expect(row.getByTestId('my-requests-reply-needed-text')).toBeVisible();
-  }
 
   await page.getByTestId('my-requests-needs-reply-clear-btn').click();
   await expect(page).not.toHaveURL(/needsReply/);
