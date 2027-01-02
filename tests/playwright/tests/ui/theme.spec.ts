@@ -95,7 +95,7 @@ test.describe('Light and dark', () => {
     await page.goto('/login');
     await check('/login');
     await signInAs(page, users.admin, '10.133.3.1');
-    for (const path of ['/dashboard', '/dashboard/trends', '/admin/requests', '/admin/routing', '/admin/audit', '/approvals', '/admin/users']) {
+    for (const path of ['/dashboard', '/dashboard/trends', '/admin/requests', '/admin/routing', '/admin/audit', '/admin/sign-ins', '/approvals', '/admin/users']) {
       await page.goto(path);
       await expect(toggle(page)).toBeVisible();
       await check(path);

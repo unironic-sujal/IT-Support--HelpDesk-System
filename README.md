@@ -116,6 +116,11 @@ when more matched). Text in the file that starts like a spreadsheet formula is p
 it instead of running it. The log is read-only, never holds a password, and is for Admins only (`GET /api/admin/audit` and
 `/api/admin/audit/export`).
 
+Sign-in history is the fourth tab. It lists every attempt to sign in, newest first: when, the person and the address that was typed, how it
+ended (signed in, wrong password, the wrong password that locked the account, refused while locked, no such account, inactive account), the
+IP address and the browser. It is searched by name, email or IP address, filtered by result and dates (UTC days) and exported as CSV like the
+audit log. It is for Admins only (`GET /api/admin/sign-ins` and `/api/admin/sign-ins/export`).
+
 Everyone has a notification bell in the top bar. It shows how many lines are unread and, when opened, the latest ones,
 newest first, with "Unread" and "All" views, "Show older" and "Mark all as read". A line is left for every email the
 automation sends (new assignment, status change, resolution, reopen, approval asked and decided, reminder) and for every
@@ -369,6 +374,11 @@ file because the CSP allows no inline script. `theme.spec.ts` fails when text on
   told by one email per lock instead: when it happened, that it ends by itself, how to reset the password (which unlocks the account at
   once) and to tell IT support if it was not them. An Admin sees who is locked on the Users screen and can unlock them. Someone who is
   already signed in and types their current password wrongly is told plainly that the account is locked.
+- **Sign-in history.** Every attempt that reaches the password check leaves one line in `SignInEvents`; attempts stopped by the limit of
+  sign-ins per minute do not. A line never holds a password. The browser is kept as a few known words ("Chrome on Windows"), never
+  as the header the caller sent. An IP address is personal data, so a daily job deletes lines after 90 days (a fixed time, not a setting). A
+  line is saved apart from the sign-in itself: a fault there is logged and keeps nobody out. People who type a password into the email
+  box are refused before anything is written, unless what they typed looks like an email address.
 - **Forgotten passwords.** `POST /api/auth/forgot-password` takes an email address and always answers 202, whether or not an
   active account has that address, so it cannot be used to find out who has one; only an active account is emailed. The
   email holds a link, `{Notifications__PublicBaseUrl}/reset-password#token=...`, with the token after the `#` so that it
@@ -395,7 +405,8 @@ file because the CSP allows no inline script. `theme.spec.ts` fails when text on
 - **Status.** `/health` and the status page tell anyone whether the API works, and nothing else. The build number and the environment
   are for Admins.
 - **Database login.** In a real deployment the API signs in to the database with a login that can read and write rows but cannot
-  change tables, and cannot change or delete audit entries. Only the migration step has the administrator's login.
+  change tables, cannot change or delete audit entries, and cannot change the sign-in history (it does delete old lines). Only the
+  migration step has the administrator's login.
 - **API docs.** The OpenAPI document and Swagger UI are served only when `Features__ApiDocs` is `true`.
 
 ## Quick start (everything in Docker)
