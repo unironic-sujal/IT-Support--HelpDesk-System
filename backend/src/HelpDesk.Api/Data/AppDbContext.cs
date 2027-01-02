@@ -44,6 +44,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
+    public DbSet<SignInEvent> SignInEvents => Set<SignInEvent>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

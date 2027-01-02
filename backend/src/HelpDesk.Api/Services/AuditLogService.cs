@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Text;
+using HelpDesk.Api.Common;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Domain.Entities;
 using HelpDesk.Api.Dtos;
@@ -12,7 +11,7 @@ public interface IAuditLogService
     Task<PagedResult<AuditLogEntryDto>> ListAsync(AuditLogQuery query, CancellationToken cancellationToken);
 
     /// <summary>Every line that matches the filters (newest first, at most <see cref="AuditLogService.MaxExportRows"/>) as a CSV file.</summary>
-    Task<AuditLogExport> ExportAsync(AuditLogQuery query, CancellationToken cancellationToken);
+    Task<CsvExport> ExportAsync(AuditLogQuery query, CancellationToken cancellationToken);
 }
 
 /// <summary>Read-only view of the append-only audit trail: what Admins did to accounts and to the catalogue.</summary>
@@ -23,8 +22,6 @@ public sealed class AuditLogService(AppDbContext db, TimeProvider clock) : IAudi
     public const int MaxExportRows = 5000;
 
     public static readonly IReadOnlyList<string> Areas = [UsersArea, CatalogArea];
-
-    private static readonly char[] FormulaStarts = ['=', '+', '-', '@', '\t', '\r'];
 
     public async Task<PagedResult<AuditLogEntryDto>> ListAsync(AuditLogQuery query, CancellationToken cancellationToken)
     {
@@ -38,33 +35,16 @@ public sealed class AuditLogService(AppDbContext db, TimeProvider clock) : IAudi
         return new PagedResult<AuditLogEntryDto>(items, query.Page, query.PageSize, total);
     }
 
-    public async Task<AuditLogExport> ExportAsync(AuditLogQuery query, CancellationToken cancellationToken)
+    public async Task<CsvExport> ExportAsync(AuditLogQuery query, CancellationToken cancellationToken)
     {
         var entries = Filter(query);
         var total = await entries.CountAsync(cancellationToken);
         var rows = await Ordered(entries).Take(MaxExportRows).ToListAsync(cancellationToken);
 
-        var csv = new StringBuilder();
-        csv.Append("When (UTC),Area,Action,Done by,Done to,Subject,Detail\r\n");
-        foreach (var row in rows)
-        {
-            csv.Append(string.Join(',', new[]
-            {
-                Cell(row.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
-                Cell(row.Area),
-                Cell(row.Action),
-                Cell(row.ActorName),
-                Cell(row.TargetName),
-                Cell(row.Subject),
-                Cell(row.Detail),
-            }));
-            csv.Append("\r\n");
-        }
-
-        var fileName = $"audit-log-{clock.GetUtcNow():yyyyMMdd-HHmm}.csv";
-        // A byte order mark makes Excel read the file as UTF-8.
-        var content = new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray();
-        return new AuditLogExport(content, fileName, rows.Count, total > rows.Count);
+        var content = CsvFile.Build(
+            "When (UTC),Area,Action,Done by,Done to,Subject,Detail",
+            rows.Select(row => new[] { CsvFile.Time(row.CreatedAt), row.Area, row.Action, row.ActorName, row.TargetName, row.Subject, row.Detail }));
+        return new CsvExport(content, $"audit-log-{clock.GetUtcNow():yyyyMMdd-HHmm}.csv", rows.Count, total > rows.Count);
     }
 
     private IQueryable<AuditEntry> Filter(AuditLogQuery query)
@@ -122,19 +102,4 @@ public sealed class AuditLogService(AppDbContext db, TimeProvider clock) : IAudi
                 entry.SubjectType,
                 entry.Detail,
                 entry.CreatedAt));
-
-    /// <summary>
-    /// Quotes a CSV cell. A cell that starts like a formula gets a leading apostrophe, so a spreadsheet shows the text
-    /// instead of running it (an Admin can type such text into a name or a description).
-    /// </summary>
-    private static string Cell(string? value)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            return string.Empty;
-        }
-
-        var text = value.IndexOfAny(FormulaStarts) == 0 ? "'" + value : value;
-        return "\"" + text.Replace("\"", "\"\"") + "\"";
-    }
 }

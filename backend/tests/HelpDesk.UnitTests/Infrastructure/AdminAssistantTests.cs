@@ -268,6 +268,8 @@ public class AdminGuideTests
         Assert.Null(AdminGuide.Find("what time does the clock say"));
         Assert.Null(AdminGuide.Find("we aim high"));
         Assert.Equal("AI help", AdminGuide.Find("what does the ai do")?.Title);
+        Assert.Equal("The sign-in history", AdminGuide.Find("who signed in yesterday")?.Title);
+        Assert.Equal("The sign-in history", AdminGuide.Find("where do I see failed sign-ins")?.Title);
     }
 
     [Fact]
@@ -315,6 +317,8 @@ public class AdminLinksTests
         Assert.True(Valid(AdminSample.Link(AdminLinks.Requests, ("search", "[NAME_1]"))));
         Assert.True(Valid(AdminSample.Link(AdminLinks.Users, ("role", "Assignee"), ("status", "locked"))));
         Assert.True(Valid(AdminSample.Link(AdminLinks.Audit, ("action", "PasswordSet"))));
+        Assert.True(Valid(AdminSample.Link(AdminLinks.SignIns, ("result", "Failed"))));
+        Assert.False(Valid(AdminSample.Link(AdminLinks.SignIns, ("result", "Hacked"))));
         Assert.True(Valid(new AdminLink(AdminLinks.Request, "[REQ_1]", new Dictionary<string, string>())));
     }
 

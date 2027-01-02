@@ -70,6 +70,7 @@ public sealed class DbInitializer(
 
     /// <summary>
     /// Creates (or updates) the login the running API uses, which can read and write rows but cannot change tables or the audit log.
+    /// It cannot change a line of the sign-in history either, only delete old ones.
     /// Only the migration step has the administrator's login. Needs a database that allows contained users, as Azure SQL does.
     /// </summary>
     public async Task EnsureAppLoginAsync(CancellationToken cancellationToken = default)
@@ -95,7 +96,8 @@ public sealed class DbInitializer(
                 + N'ALTER ROLE db_datareader ADD MEMBER ' + QUOTENAME(@name) + N';'
                 + N'ALTER ROLE db_datawriter ADD MEMBER ' + QUOTENAME(@name) + N';'
                 + N'GRANT UPDATE ON OBJECT::dbo.RequestNumberSeq TO ' + QUOTENAME(@name) + N';'
-                + N'DENY UPDATE, DELETE ON OBJECT::dbo.AuditEntries TO ' + QUOTENAME(@name) + N';';
+                + N'DENY UPDATE, DELETE ON OBJECT::dbo.AuditEntries TO ' + QUOTENAME(@name) + N';'
+                + N'DENY UPDATE ON OBJECT::dbo.SignInEvents TO ' + QUOTENAME(@name) + N';';
             EXEC sp_executesql @statement;
             """,
             [new SqlParameter("@name", name), new SqlParameter("@password", password)],

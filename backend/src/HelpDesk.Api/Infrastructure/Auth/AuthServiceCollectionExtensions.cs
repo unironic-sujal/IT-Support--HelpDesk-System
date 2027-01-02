@@ -96,6 +96,9 @@ public static class AuthServiceCollectionExtensions
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddSingleton<ISignInRecorder, SignInRecorder>();
+        services.AddScoped<ISignInHistoryService, SignInHistoryService>();
+        services.AddHostedService<SignInHistoryCleanup>();
         services.AddScoped<IPasswordResetService, PasswordResetService>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();

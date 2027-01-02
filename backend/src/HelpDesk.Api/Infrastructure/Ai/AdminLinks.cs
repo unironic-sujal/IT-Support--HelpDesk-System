@@ -1,5 +1,6 @@
 using System.Globalization;
 using HelpDesk.Api.Domain.Entities;
+using HelpDesk.Api.Services;
 
 namespace HelpDesk.Api.Infrastructure.Ai;
 
@@ -16,12 +17,13 @@ public static class AdminLinks
     public const string Users = "users";
     public const string Catalogue = "catalogue";
     public const string Audit = "audit";
+    public const string SignIns = "sign-ins";
     public const string Routing = "routing";
     public const string Approvals = "approvals";
 
     public const int MaxLinks = 4;
 
-    public static readonly IReadOnlyList<string> Screens = [Dashboard, Trends, Requests, Request, Users, Catalogue, Audit, Routing, Approvals];
+    public static readonly IReadOnlyList<string> Screens = [Dashboard, Trends, Requests, Request, Users, Catalogue, Audit, SignIns, Routing, Approvals];
 
     public static readonly IReadOnlyList<string> Views = ["Open", "Unassigned", "WaitingForApproval", "ApprovalWaitingTooLong", "AtRisk", "Overdue", "Reopened", "ReassignAsked", "RequesterReplied"];
 
@@ -39,6 +41,7 @@ public static class AdminLinks
         [Requests] = ["view", "status", "priority", "assignee", "subCategory", "createdFrom", "createdTo", "search"],
         [Users] = ["role", "status", "search"],
         [Audit] = ["action"],
+        [SignIns] = ["result"],
     };
 
     private static readonly Dictionary<string, string> TitleOf = new(StringComparer.Ordinal)
@@ -50,6 +53,7 @@ public static class AdminLinks
         [Users] = "Users",
         [Catalogue] = "Sub-categories",
         [Audit] = "Audit log",
+        [SignIns] = "Sign-in history",
         [Routing] = "Assignee Routing",
         [Approvals] = "Pending Approvals",
     };
@@ -67,6 +71,7 @@ public static class AdminLinks
         (Users, "role") => Roles,
         (Users, "status") => UserStates,
         (Audit, "action") => AuditActions.All,
+        (SignIns, "result") => SignInHistoryService.Results,
         _ => null,
     };
 
