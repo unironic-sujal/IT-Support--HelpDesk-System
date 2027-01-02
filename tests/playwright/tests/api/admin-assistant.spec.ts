@@ -48,6 +48,7 @@ const screens: Record<string, string[]> = {
   '/admin/users': ['role', 'status', 'search'],
   '/admin/sub-categories': [],
   '/admin/audit': ['action'],
+  '/admin/sign-ins': ['result'],
   '/admin/routing': [],
   '/approvals': [],
 };

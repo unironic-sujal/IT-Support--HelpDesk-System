@@ -99,6 +99,11 @@ test.describe('The strict Content-Security-Policy does not break the app', () =>
     await expect(page.getByTestId('audit-table')).toBeVisible();
     await page.waitForLoadState('networkidle');
 
+    await page.goto('/admin/sign-ins');
+    await settle(page, 'signins-title-text');
+    await expect(page.getByTestId('signins-table')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
     await page.goto('/admin/sub-categories');
     await settle(page, 'subcats-title-text');
     await page.getByTestId('subcats-create-btn').click();
